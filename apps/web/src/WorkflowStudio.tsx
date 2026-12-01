@@ -3011,6 +3011,7 @@ export function WorkflowStudio({
                       setFlowSettings(false);
                       setSelectedWire(edge.id);
                     }}
+                    autoPanOnConnect={false}
                     reconnectRadius={7}
                     edgesReconnectable={!busy}
                     onReconnect={(edge, connection) =>
