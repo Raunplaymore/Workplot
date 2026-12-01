@@ -1,0 +1,112 @@
+.modal {
+  box-sizing: border-box;
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+}
+.modal::backdrop {
+  background: rgb(12 14 19 / 68%);
+}
+.modal header,
+.modal footer {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.modal header {
+  justify-content: space-between;
+}
+.modal h2 {
+  margin: 0;
+}
+.modal footer {
+  margin-top: 1rem;
+  justify-content: flex-end;
+}
+.modal fieldset {
+  min-width: 0;
+  margin: 0.8rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+}
+.modal label {
+  margin-block: 0.4rem;
+}
+.modal label.option {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.5rem;
+}
+.modal label.option input {
+  width: 1rem;
+  flex: none;
+}
+
+.interview {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1rem;
+}
+.interview header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.interview small {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.interview h2 {
+  margin: 0;
+  font-size: var(--type-section);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.interview :is(input:not([type='radio']), textarea) {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  background: var(--surface);
+}
+.interview textarea {
+  max-block-size: 50dvh;
+  line-height: 1.55;
+}
+.interview fieldset {
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+  border: 0;
+}
+.interview footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.interview footer button {
+  min-block-size: 44px;
+  padding-inline: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.interview footer button:last-child:enabled {
+  background: var(--focus);
+  color: var(--on-accent);
+  border-color: transparent;
+  font-weight: 650;
+}

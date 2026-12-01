@@ -481,6 +481,9 @@ for (const width of [390, 1280]) {
         const approval = page.getByRole('region', {
           name: '다음 세션 자동승인',
         });
+        const details = page.getByRole('button', { name: 'Run details' });
+        await expect(approval).toBeHidden();
+        await details.press('Enter');
         await expect(approval).toHaveCount(1);
         await expect(
           page.getByRole('button', { name: 'Disable auto-approval' }),
@@ -503,6 +506,7 @@ for (const width of [390, 1280]) {
         await panel.screenshot({
           path: test.info().outputPath('session-request.png'),
         });
+        await details.press('Enter');
       }
       if (gateKind) {
         await expect(

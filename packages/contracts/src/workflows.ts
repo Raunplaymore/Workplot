@@ -20,6 +20,24 @@ export const nodeDocumentsSchema = z.strictObject({
   needs: z.array(documentLabel).max(4),
   output: documentLabel,
 });
+const questionFieldSchema = z
+  .strictObject({
+    prompt: z.string().trim().min(1).max(500),
+    kind: z.enum(['short', 'long', 'choice']),
+    choices: z
+      .array(z.string().trim().min(1).max(100))
+      .min(2)
+      .max(12)
+      .optional(),
+    required: z.boolean(),
+    adaptive: z.boolean(),
+  })
+  .refine((f) =>
+    f.kind === 'choice'
+      ? !!f.choices && new Set(f.choices).size === f.choices.length
+      : !f.choices,
+  );
+export type QuestionField = z.infer<typeof questionFieldSchema>;
 const stepFields = {
   id: stepId,
   templateOrigin: z
@@ -67,6 +85,7 @@ export const workflowDefinitionSchema = z
                 feature: z.string().trim().min(1).max(2000),
               })
               .optional(),
+            questionSet: z.array(questionFieldSchema).min(1).max(12).optional(),
             templateDocuments: nodeDocumentsSchema.optional(),
             instructions: z
               .string()
@@ -448,7 +467,7 @@ const retryCheckpointSchema = runRetrySchema.extend({
   timedOut: z.literal(true).optional(),
   quotaRetryAt: z.number().int().positive().optional(),
   answerContext: z.string().optional(),
-  questionCount: z.number().int().min(0).max(2).optional(),
+  questionCount: z.number().int().min(0).max(14).optional(),
   stepId,
   documentHashes: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(32),
 });
@@ -619,6 +638,13 @@ export const runViewSchema = z.strictObject({
       id: z.uuid(),
       kind: z.enum(['review', 'question']),
       startNextSession: z.literal(true).optional(),
+      form: z
+        .object({
+          index: z.number().int().nonnegative(),
+          total: z.number().int().positive(),
+          field: questionFieldSchema,
+        })
+        .optional(),
       repeatsSession: z.uuid().optional(),
       text: z.string(),
     })

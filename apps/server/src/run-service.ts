@@ -956,6 +956,7 @@ export function createRunService(
         kind: Gate['kind'],
         text: string,
         nextSession = false,
+        form?: Gate['form'],
       ) {
         signal.throwIfAborted();
         const recovering =
@@ -986,6 +987,7 @@ export function createRunService(
           id: recovering ? restore!.checkpoint.gateId : randomUUID(),
           kind,
           text,
+          ...(form && { form }),
           repeatsSession,
           ...(nextSession && { startNextSession: true as const }),
         };
@@ -1275,6 +1277,40 @@ export function createRunService(
           const observe = observer();
           const source =
             evidence?.text ?? material?.source ?? definition.input ?? '';
+          const field = step.questionSet?.[question];
+          if (field && step.questionSet) {
+            let text = field.prompt;
+            if (field.adaptive) {
+              const phrasing = await runner.write(
+                JSON.stringify({
+                  instructions:
+                    '질문 세트의 이번 문항을 앞선 실제 답에 맞춰 한국어 질문 한 개로 구체화한다. 답을 대신 작성하거나 다른 질문을 덧붙이지 않는다. 첫 문항에 이전 회차 인계가 있으면 첫 보완 과제를 질문한다. 결과는 질문 문장만 document로 돌려준다.',
+                  field,
+                  answers: answer,
+                  material: source,
+                  inputDocuments: documents,
+                }),
+                signal,
+                observe,
+                undefined,
+                true,
+              );
+              if (!phrasing.text.trim()) throw new RunnerError('output');
+              text = phrasing.text.trim();
+            }
+            closeAttempt('question');
+            const response = await wait('question', text, false, {
+              index: question,
+              total: step.questionSet.length,
+              field,
+            });
+            if (response?.decision !== 'answer')
+              throw new RunnerError('output');
+            answer +=
+              JSON.stringify({ question: text, answer: response.answer }) +
+              '\n';
+            continue;
+          }
           let taskSelection;
           if (
             !workspace &&
@@ -1533,7 +1569,8 @@ export function createRunService(
           if (response.kind === 'question') {
             if (partialTree) await worktrees.rememberChanges(partialTree);
             partialTree = undefined;
-            if (evidence || question >= 2) throw new RunnerError('output');
+            if (evidence || step.questionSet || question >= 2)
+              throw new RunnerError('output');
             retryableTask = false;
             closeAttempt('question');
             const decision = await wait('question', response.text);
@@ -2521,6 +2558,13 @@ export function createRunService(
         !active.decide ||
         (decision.decision === 'finish' && !gate.startNextSession) ||
         (gate.kind === 'question') !== (decision.decision === 'answer')
+      )
+        throw new StoreConflict();
+      if (
+        decision.decision === 'answer' &&
+        gate.form?.field.kind === 'choice' &&
+        !gate.form.field.choices?.includes(decision.answer) &&
+        (gate.form.field.required || decision.answer !== '응답 생략')
       )
         throw new StoreConflict();
       if (gate.startNextSession && decision.decision === 'accept')

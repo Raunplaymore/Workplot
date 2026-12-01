@@ -1,6 +1,12 @@
+import { IconButton } from './IconButton';
 import { WorkflowLinkPicker } from './WorkflowLinks';
 import { EditorChat, type ChatTarget } from './EditorChat';
 import { WorkflowClassification } from './WorkflowClassification';
+import {
+  QuestionSetEditor,
+  RunQuestionForm,
+  RunQuestionAnswer,
+} from './QuestionForm';
 import { StepProperties } from './StepProperties';
 import { ApprovalChanges } from './ApprovalChanges';
 import { ActiveSessionCard } from './ActiveSessionCard';
@@ -331,6 +337,26 @@ export function WorkflowStudio({
   const { record, executionSteps } = useRunDefinition(
     surface === 'detail' ? run : null,
   );
+  const formStep =
+    run &&
+    ['running', 'waiting'].includes(run.summary.status) &&
+    executionSteps.find(
+      (s) => s.id === run.stepId && s.kind === 'task' && s.questionSet,
+    );
+  const hasForm = !!(formStep || run?.gate?.form);
+  const interviewOnly = hasForm && !run?.results.length;
+  const taskFocus =
+    !logRoute &&
+    !!run &&
+    (run.gate?.kind === 'question' ||
+      (['running', 'waiting'].includes(run.summary.status) &&
+        !run.gate?.startNextSession &&
+        executionSteps.some(
+          (s) => s.kind === 'task' && s.questionSet?.length,
+        )));
+  const [detailsRun, setDetailsRun] = useState('');
+  const showRunDetails = !taskFocus || detailsRun === run?.summary.id;
+
   const [missingRun, setMissingRun] = useState('');
   const [runId, setRunId] = useState(
     () => routeRun() ?? sessionStorage.getItem('studio-run'),
@@ -399,7 +425,6 @@ export function WorkflowStudio({
     </details>
   );
   const [starting, setStarting] = useState(false);
-  const [answer, setAnswer] = useState('');
   const [preview, setPreview] = useState<{
     name: string;
     text: string;
@@ -567,11 +592,11 @@ export function WorkflowStudio({
       setError('');
       if (id && id !== runId) {
         setRunId(id);
+        setDetailsRun('');
         sessionStorage.setItem('studio-run', id);
         setRun(null);
         setPreview(null);
         setPreviewedGate('');
-        setAnswer('');
       }
       setMaterialVersion(null);
       setGitPrep(null);
@@ -866,7 +891,8 @@ export function WorkflowStudio({
       !file ||
       !runId ||
       !run?.results.includes(file) ||
-      preview?.name === file
+      (preview?.name === file &&
+        (!gateId || file !== reviewFile || previewedGate === gateId))
     )
       return;
     const c = new AbortController();
@@ -1345,7 +1371,6 @@ export function WorkflowStudio({
         openRun(id);
         requestedStart.current = null;
         setPreview(null);
-        setAnswer('');
       } finally {
         setStarting(false);
       }
@@ -1402,7 +1427,6 @@ export function WorkflowStudio({
       setRun(updated);
       if (edit) setPreview({ name: edit.file, text: edit.text });
       setEditing(undefined);
-      setAnswer('');
     });
   }
   function showFile(
@@ -1422,6 +1446,7 @@ export function WorkflowStudio({
         '',
         '#/runs/' + runId + '?file=' + encodeURIComponent(name),
       );
+      if (taskFocus) setDetailsRun('');
       setPreview({
         name,
         text,
@@ -1882,6 +1907,317 @@ export function WorkflowStudio({
     setFlowSettings(false);
     setProperties(true);
   }
+  const stopRunButton =
+    active &&
+    button(
+      'Stop run',
+      () =>
+        perform(async () => {
+          setRun(
+            runViewSchema.parse(
+              await (
+                await localRequest('/runs/' + runId + '/stop', 'POST')
+              ).json(),
+            ),
+          );
+        }),
+      busy || !connected,
+    );
+  const gateControls = run?.gate && !run.gate.form && (
+    <div className={styles.gate} data-approval={run.gate.kind === 'review'}>
+      <strong ref={reviewPrompt} tabIndex={-1}>
+        {run.gate.kind === 'review'
+          ? run.gate.startNextSession
+            ? '이번 세션을 마칠까요, 다음 세션을 시작할까요?'
+            : '검토 후 계속할까요?'
+          : 'Codex가 확인을 요청했습니다'}
+      </strong>
+      {taskFocus && run.gate.kind === 'review' ? (
+        <details>
+          <summary>Review instructions</summary>
+          <p>{run.gate.text}</p>
+        </details>
+      ) : (
+        <p>
+          {run.gate.startNextSession
+            ? run.gate.repeatsSession
+              ? '반복 감지 · 이전 세션 ' +
+                run.gate.repeatsSession.slice(0, 8) +
+                '과 이번 세션의 소스와 화면 검사 결과가 같습니다. 계속하면 미달 항목을 다른 방법으로 점검합니다.'
+              : '계획을 확인한 뒤 승인하면 다음 세션이 시작됩니다.'
+            : run.gate.text}
+        </p>
+      )}
+      {run.gate.kind === 'review' &&
+        !run.gate.startNextSession &&
+        reviewFile && (
+          <p>
+            승인 대상 · <strong>{reviewFile}</strong>
+          </p>
+        )}
+      {run.gate.kind === 'review' &&
+        !run.gate.startNextSession &&
+        reviewReady &&
+        preview &&
+        preview.name === reviewFile &&
+        (editing?.gate === run.gate.id ? (
+          <div>
+            <label>
+              승인할 수정본
+              <textarea
+                rows={8}
+                aria-label="승인할 수정본"
+                value={editing.text}
+                maxLength={128000}
+                onChange={(e) =>
+                  setEditing({ ...editing, text: e.target.value })
+                }
+              />
+            </label>
+            {reviewAuthor?.kind === 'task' && (
+              <fieldset>
+                <legend>수정 적용 범위</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="review-scope"
+                    checked={editing.rule === undefined}
+                    onChange={() => setEditing({ ...editing, rule: undefined })}
+                  />
+                  이번 결과만 수정
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="review-scope"
+                    checked={editing.rule !== undefined}
+                    onChange={() => setEditing({ ...editing, rule: '' })}
+                  />
+                  다음 실행에도 규칙 적용
+                </label>
+                {editing.rule !== undefined && (
+                  <>
+                    <label>
+                      {reviewAuthor.title}에 추가할 규칙
+                      <textarea
+                        rows={3}
+                        maxLength={Math.max(
+                          0,
+                          Math.min(
+                            2000,
+                            7998 - reviewAuthor.instructions.length,
+                          ),
+                        )}
+                        value={editing.rule}
+                        onChange={(e) =>
+                          setEditing({
+                            ...editing,
+                            rule: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                    <details>
+                      <summary>Preview node instructions</summary>
+                      <p style={{ whiteSpace: 'pre-wrap' }}>
+                        {reviewAuthor.instructions}
+                      </p>
+                      <ins style={{ whiteSpace: 'pre-wrap' }}>
+                        {editing.rule.trim()}
+                      </ins>
+                    </details>
+                  </>
+                )}
+              </fieldset>
+            )}
+            {button(
+              editing.rule === undefined
+                ? 'Approve edits'
+                : 'Save rule and approve',
+              () =>
+                decide(
+                  { gateId: run.gate!.id, decision: 'accept' },
+                  { file: preview.name, ...editing },
+                ),
+              busy ||
+                !connected ||
+                !editing.text.trim() ||
+                (editing.rule !== undefined && !editing.rule.trim()) ||
+                (editing.text === editing.original &&
+                  editing.rule === undefined),
+            )}
+            {button('Cancel edits', () => setEditing(undefined), busy)}
+          </div>
+        ) : (
+          button(
+            'Edit document',
+            () =>
+              setEditing({
+                gate: run.gate!.id,
+                original: preview.text,
+                text: preview.text,
+              }),
+            busy,
+          )
+        ))}
+      {run.gate.kind === 'review' ? (
+        <div className={styles.buttons}>
+          {run.results.length > 0 &&
+            ((!taskFocus && !run.gate.startNextSession) ||
+              preview?.name !== reviewFile ||
+              !reviewReady) &&
+            button(
+              run.gate.startNextSession
+                ? 'View next session plan'
+                : 'Open document for review',
+              () => showFile(run.results.at(-1)!),
+              busy,
+            )}
+          {run.gate.startNextSession && (
+            <p>
+              Finish session은 이번 회차를 완료합니다. Approve는 인계로 다음
+              회차를 시작하고, Decline은 실행을 중단합니다.
+            </p>
+          )}
+          {run.gate.startNextSession &&
+            button(
+              'Finish session',
+              () =>
+                decide({
+                  gateId: run.gate!.id,
+                  decision: 'finish',
+                }),
+              busy || !connected,
+            )}
+          {button(
+            run.gate.startNextSession
+              ? run.gate.repeatsSession
+                ? 'Start next session with a new approach'
+                : 'Approve and start next session'
+              : 'Approve and continue',
+            () => decide({ gateId: run.gate!.id, decision: 'accept' }),
+            busy || !connected || !reviewReady || editing?.gate === run.gate.id,
+          )}
+          {button(
+            'Decline',
+            () => decide({ gateId: run.gate!.id, decision: 'decline' }),
+            busy || !connected,
+          )}
+        </div>
+      ) : (
+        <RunQuestionAnswer
+          key={run.gate.id}
+          gateId={run.gate.id}
+          busy={busy || !connected}
+          submit={(gateId, answer) =>
+            decide({ gateId, decision: 'answer', answer })
+          }
+        />
+      )}
+    </div>
+  );
+  const documentTools = preview && (
+    <>
+      <div className={styles.resultHeader}>
+        <strong>{preview.name}</strong>
+        {run &&
+          record &&
+          comparablePrompt &&
+          run.results.includes(preview.name) && (
+            <RunPromptComparison
+              key={run.summary.id + '/' + preview.name}
+              workflowId={record.id}
+              runId={run.summary.id}
+              runVersion={record.version}
+              sourceKind={promptSource}
+              step={comparablePrompt}
+              file={preview.name}
+              result={preview.text}
+            />
+          )}
+      </div>
+      {run?.retention && run.results.includes(preview.name) && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            const kept = run.retention!.kept.includes(preview.name);
+            const action = kept
+              ? run.retention!.expired
+                ? 'delete'
+                : 'release'
+              : 'keep';
+            if (
+              action === 'delete' &&
+              !window.confirm(
+                preview.name +
+                  ' 보관 문서를 삭제할까요? 삭제하면 복구할 수 없습니다.',
+              )
+            )
+              return;
+            perform(async () => {
+              const id = run.summary.id;
+              const response = await localRequest(
+                '/runs/' +
+                  id +
+                  '/results/' +
+                  encodeURIComponent(preview.name) +
+                  '/keep',
+                'PUT',
+                action,
+              );
+              const updated = runViewSchema.parse(await response.json());
+              if (routeRun() === id) {
+                setMissingRun('');
+                setRun(updated);
+                if (action === 'delete') setPreview(null);
+              }
+            });
+          }}
+        >
+          {run.retention.kept.includes(preview.name)
+            ? run.retention.expired
+              ? 'Delete archived document'
+              : 'Unarchive'
+            : 'Archive'}
+        </button>
+      )}
+    </>
+  );
+  const documentNavigation = (
+    <>
+      {run?.retention && (
+        <div className={styles.fileHint}>
+          <p>
+            {run.retention.expired
+              ? '상세 기록 보관 기간이 끝났습니다.'
+              : run.retention.expiresAt
+                ? '상세 기록 보관 기한 · ' +
+                  new Date(run.retention.expiresAt).toLocaleString('ko-KR', {
+                    timeZone: 'Asia/Seoul',
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : '루프 종료 후 30일간 상세 기록을 보관합니다.'}
+          </p>
+          {run.retention.summary && <p>{run.retention.summary}</p>}
+        </div>
+      )}
+      {run && (
+        <DocumentFlow
+          key={run.summary.id}
+          run={run}
+          steps={executionSteps}
+          selected={preview?.name}
+          busy={busy}
+          open={showFile}
+        />
+      )}
+    </>
+  );
   return (
     <>
       {surface === 'design' &&
@@ -2241,6 +2577,19 @@ export function WorkflowStudio({
           {surface === 'detail' && (
             <>
               <span className={styles.version}>실행 {runId?.slice(0, 8)}</span>
+              {taskFocus && run && (
+                <IconButton
+                  icon={PanelRight}
+                  label="Run details"
+                  alignTip="end"
+                  touchLabel="Details"
+                  aria-controls="run-inspector"
+                  aria-expanded={showRunDetails}
+                  onClick={() =>
+                    setDetailsRun(showRunDetails ? '' : run.summary.id)
+                  }
+                />
+              )}
               <div className={styles.buttons}>
                 {run?.summary.status === 'failed' &&
                   run.failureId &&
@@ -2255,29 +2604,12 @@ export function WorkflowStudio({
                         );
                         setRun(runViewSchema.parse(await response.json()));
                         setPreview(null);
-                        setAnswer('');
+
                         setPreviewedGate('');
                       }),
                     busy || !connected || !codexAvailable,
                   )}
-                {active &&
-                  button(
-                    'Stop run',
-                    () =>
-                      perform(async () => {
-                        setRun(
-                          runViewSchema.parse(
-                            await (
-                              await localRequest(
-                                '/runs/' + runId + '/stop',
-                                'POST',
-                              )
-                            ).json(),
-                          ),
-                        );
-                      }),
-                    busy || !connected,
-                  )}
+                {(!taskFocus || !run?.gate) && stopRunButton}
               </div>
             </>
           )}
@@ -3435,6 +3767,19 @@ export function WorkflowStudio({
                                 available={connected && codexAvailable}
                               />
                             )}
+                            {step.kind === 'task' && !step.workflowRef && (
+                              <QuestionSetEditor
+                                fields={step.questionSet ?? []}
+                                save={(questionSet) =>
+                                  replaceStep({
+                                    ...step,
+                                    questionSet: questionSet.length
+                                      ? questionSet
+                                      : undefined,
+                                  })
+                                }
+                              />
+                            )}
                             <label>
                               단계 제목
                               <input
@@ -3951,7 +4296,12 @@ export function WorkflowStudio({
           </section>
         )}
         {surface === 'detail' && missingRun !== runId && (
-          <section className={styles.execution} aria-label="실행 상세">
+          <section
+            className={styles.execution}
+            aria-label="실행 상세"
+            data-task-focus={taskFocus}
+            data-details-open={showRunDetails}
+          >
             {preview && run?.gate?.kind === 'review' && (
               <div className={styles.readingBar}>
                 <span>{preview.name}</span>
@@ -3988,63 +4338,71 @@ export function WorkflowStudio({
                   )}
                 </nav>
               )}
-              <div className={styles.docTitle}>
-                <div>
-                  <small>실행 결과</small>
-                  <h2 ref={documentHeading} tabIndex={-1}>
-                    {run?.gate?.startNextSession && preview?.name === reviewFile
-                      ? '다음 세션 계획'
-                      : preview?.name ||
-                        (run?.gate?.kind === 'review'
-                          ? '문서 검토'
-                          : '결과 문서')}
-                  </h2>
-                </div>
-                {run?.summary.status === 'completed' &&
-                  !run.retention?.expired &&
-                  (run.summary.origin || run.results.length > 1) && (
-                    <a
-                      className={styles.compareLink}
-                      href={'#/runs/' + run.summary.id + '/compare'}
-                    >
-                      <Columns2 size={16} aria-hidden="true" /> 원안과 수정안
-                      비교
-                    </a>
+              {taskFocus && run && (
+                <p className={styles.taskContext}>
+                  {rows?.find((r) => r.id === run.summary.id)?.name ??
+                    record?.definition.name}
+                  {!hasForm && !run.gate && (
+                    <span role="status">
+                      {' '}
+                      ·{' '}
+                      {executionSteps.find((s) => s.id === run.stepId)?.title ??
+                        runLabels[run.summary.status]}{' '}
+                      진행 중
+                    </span>
                   )}
-              </div>
-              {run?.retention && (
-                <div className={styles.fileHint}>
-                  <p>
-                    {run.retention.expired
-                      ? '상세 기록 보관 기간이 끝났습니다.'
-                      : run.retention.expiresAt
-                        ? '상세 기록 보관 기한 · ' +
-                          new Date(run.retention.expiresAt).toLocaleString(
-                            'ko-KR',
-                            {
-                              timeZone: 'Asia/Seoul',
-                              year: 'numeric',
-                              month: 'long',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            },
-                          )
-                        : '루프 종료 후 30일간 상세 기록을 보관합니다.'}
-                  </p>
-                  {run.retention.summary && <p>{run.retention.summary}</p>}
-                </div>
+                </p>
               )}
-              {run && (
-                <DocumentFlow
-                  key={run.summary.id}
+              {taskFocus &&
+                run?.gate?.kind === 'question' &&
+                !run.gate.form &&
+                gateControls}
+              {hasForm && run && (
+                <RunQuestionForm
+                  key={run.summary.id + run.stepId}
+                  title={formStep ? formStep.title : '인터뷰'}
                   run={run}
-                  steps={executionSteps}
-                  selected={preview?.name}
-                  busy={busy}
-                  open={showFile}
+                  busy={busy || !connected}
+                  submit={(gateId, answer) =>
+                    decide({ gateId, decision: 'answer', answer })
+                  }
                 />
               )}
+              {!interviewOnly &&
+                !(taskFocus && run?.gate?.kind === 'question' && !preview) && (
+                  <div className={styles.docTitle}>
+                    <div>
+                      {!taskFocus && <small>실행 결과</small>}
+                      <h2 ref={documentHeading} tabIndex={-1}>
+                        {run?.gate?.startNextSession &&
+                        preview?.name === reviewFile
+                          ? '다음 세션 계획'
+                          : (taskFocus &&
+                            run?.gate?.kind === 'review' &&
+                            preview?.name === reviewFile
+                              ? executionSteps.find((s) => s.id === run.stepId)
+                                  ?.title
+                              : undefined) ||
+                            preview?.name ||
+                            (run?.gate?.kind === 'review'
+                              ? '문서 검토'
+                              : '결과 문서')}
+                      </h2>
+                    </div>
+                    {run?.summary.status === 'completed' &&
+                      !run.retention?.expired &&
+                      (run.summary.origin || run.results.length > 1) && (
+                        <a
+                          className={styles.compareLink}
+                          href={'#/runs/' + run.summary.id + '/compare'}
+                        >
+                          <Columns2 size={16} aria-hidden="true" /> 원안과
+                          수정안 비교
+                        </a>
+                      )}
+                  </div>
+                )}
+              {!taskFocus && !interviewOnly && documentNavigation}
               {preview && (
                 <div className={styles.result}>
                   {run?.summary.status === 'completed' &&
@@ -4107,72 +4465,7 @@ export function WorkflowStudio({
                         </button>
                       </div>
                     )}
-                  <div className={styles.resultHeader}>
-                    <strong>{preview.name}</strong>
-                    {run &&
-                      record &&
-                      comparablePrompt &&
-                      run.results.includes(preview.name) && (
-                        <RunPromptComparison
-                          key={run.summary.id + '/' + preview.name}
-                          workflowId={record.id}
-                          runId={run.summary.id}
-                          runVersion={record.version}
-                          sourceKind={promptSource}
-                          step={comparablePrompt}
-                          file={preview.name}
-                          result={preview.text}
-                        />
-                      )}
-                  </div>
-                  {run?.retention && run.results.includes(preview.name) && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        const kept = run.retention!.kept.includes(preview.name);
-                        const action = kept
-                          ? run.retention!.expired
-                            ? 'delete'
-                            : 'release'
-                          : 'keep';
-                        if (
-                          action === 'delete' &&
-                          !window.confirm(
-                            preview.name +
-                              ' 보관 문서를 삭제할까요? 삭제하면 복구할 수 없습니다.',
-                          )
-                        )
-                          return;
-                        perform(async () => {
-                          const id = run.summary.id;
-                          const response = await localRequest(
-                            '/runs/' +
-                              id +
-                              '/results/' +
-                              encodeURIComponent(preview.name) +
-                              '/keep',
-                            'PUT',
-                            action,
-                          );
-                          const updated = runViewSchema.parse(
-                            await response.json(),
-                          );
-                          if (routeRun() === id) {
-                            setMissingRun('');
-                            setRun(updated);
-                            if (action === 'delete') setPreview(null);
-                          }
-                        });
-                      }}
-                    >
-                      {run.retention.kept.includes(preview.name)
-                        ? run.retention.expired
-                          ? 'Delete archived document'
-                          : 'Unarchive'
-                        : 'Archive'}
-                    </button>
-                  )}
+                  {!taskFocus && documentTools}
                   {preview.evidenceQuote && (
                     <blockquote aria-label="선택한 검사 근거">
                       {preview.evidenceQuote}
@@ -4194,22 +4487,37 @@ export function WorkflowStudio({
                     />
                   )}
                   <MarkdownDocument key={preview.name} text={preview.text} />
-                  {run?.gate?.kind === 'review' && (
-                    <button
-                      onClick={() => {
-                        reviewPrompt.current?.focus();
-                        reviewPrompt.current?.scrollIntoView({
-                          block: 'center',
-                        });
-                      }}
-                    >
-                      Review decision
-                    </button>
-                  )}
+                  {!taskFocus &&
+                    run?.gate?.kind === 'review' &&
+                    (preview.name === reviewFile &&
+                    !run.gate.startNextSession &&
+                    editing?.gate !== run.gate.id ? (
+                      <button
+                        className={styles.primary}
+                        disabled={busy || !connected || !reviewReady}
+                        onClick={() =>
+                          decide({ gateId: run.gate!.id, decision: 'accept' })
+                        }
+                      >
+                        Approve document and continue
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          reviewPrompt.current?.focus();
+                          reviewPrompt.current?.scrollIntoView({
+                            block: 'center',
+                          });
+                        }}
+                      >
+                        Review decision
+                      </button>
+                    ))}
                 </div>
               )}
 
-              {!preview && (
+              {taskFocus && run?.gate?.kind === 'review' && gateControls}
+              {!preview && !interviewOnly && !(taskFocus && run?.gate) && (
                 <p className={styles.fileHint}>
                   {run?.results.length ? (
                     '문서를 선택하면 이곳에서 내용을 읽을 수 있습니다.'
@@ -4239,8 +4547,13 @@ export function WorkflowStudio({
                 </p>
               )}
             </div>
-            <RunDivider />
-            <aside className={styles.inspector} aria-label="실행 상세 패널">
+            {showRunDetails && <RunDivider />}
+            <aside
+              id="run-inspector"
+              hidden={!showRunDetails}
+              className={styles.inspector}
+              aria-label="실행 상세 패널"
+            >
               <small>실행 상세</small>
               {run?.summary.requestFiles?.handoff && (
                 <a href={'#/runs/' + run.summary.requestFiles.handoff.runId}>
@@ -4383,222 +4696,14 @@ export function WorkflowStudio({
                       '에 규칙 저장'}
                 </p>
               )}
-              {run?.gate && (
-                <div
-                  className={styles.gate}
-                  data-approval={run.gate.kind === 'review'}
-                >
-                  <strong ref={reviewPrompt} tabIndex={-1}>
-                    {run.gate.kind === 'review'
-                      ? run.gate.startNextSession
-                        ? '이번 세션을 마칠까요, 다음 세션을 시작할까요?'
-                        : '검토 후 계속할까요?'
-                      : 'Codex가 확인을 요청했습니다'}
-                  </strong>
-                  <p>
-                    {run.gate.startNextSession
-                      ? run.gate.repeatsSession
-                        ? '반복 감지 · 이전 세션 ' +
-                          run.gate.repeatsSession.slice(0, 8) +
-                          '과 이번 세션의 소스와 화면 검사 결과가 같습니다. 계속하면 미달 항목을 다른 방법으로 점검합니다.'
-                        : '계획을 확인한 뒤 승인하면 다음 세션이 시작됩니다.'
-                      : run.gate.text}
-                  </p>
-                  {run.gate.kind === 'review' &&
-                    !run.gate.startNextSession &&
-                    reviewFile && (
-                      <p>
-                        승인 대상 · <strong>{reviewFile}</strong>
-                      </p>
-                    )}
-                  {run.gate.kind === 'review' &&
-                    !run.gate.startNextSession &&
-                    reviewReady &&
-                    preview &&
-                    preview.name === reviewFile &&
-                    (editing?.gate === run.gate.id ? (
-                      <div>
-                        <label>
-                          승인할 수정본
-                          <textarea
-                            rows={8}
-                            aria-label="승인할 수정본"
-                            value={editing.text}
-                            maxLength={128000}
-                            onChange={(e) =>
-                              setEditing({ ...editing, text: e.target.value })
-                            }
-                          />
-                        </label>
-                        {reviewAuthor?.kind === 'task' && (
-                          <fieldset>
-                            <legend>수정 적용 범위</legend>
-                            <label>
-                              <input
-                                type="radio"
-                                name="review-scope"
-                                checked={editing.rule === undefined}
-                                onChange={() =>
-                                  setEditing({ ...editing, rule: undefined })
-                                }
-                              />
-                              이번 결과만 수정
-                            </label>
-                            <label>
-                              <input
-                                type="radio"
-                                name="review-scope"
-                                checked={editing.rule !== undefined}
-                                onChange={() =>
-                                  setEditing({ ...editing, rule: '' })
-                                }
-                              />
-                              다음 실행에도 규칙 적용
-                            </label>
-                            {editing.rule !== undefined && (
-                              <>
-                                <label>
-                                  {reviewAuthor.title}에 추가할 규칙
-                                  <textarea
-                                    rows={3}
-                                    maxLength={Math.max(
-                                      0,
-                                      Math.min(
-                                        2000,
-                                        7998 - reviewAuthor.instructions.length,
-                                      ),
-                                    )}
-                                    value={editing.rule}
-                                    onChange={(e) =>
-                                      setEditing({
-                                        ...editing,
-                                        rule: e.target.value,
-                                      })
-                                    }
-                                  />
-                                </label>
-                                <details>
-                                  <summary>Preview node instructions</summary>
-                                  <p style={{ whiteSpace: 'pre-wrap' }}>
-                                    {reviewAuthor.instructions}
-                                  </p>
-                                  <ins style={{ whiteSpace: 'pre-wrap' }}>
-                                    {editing.rule.trim()}
-                                  </ins>
-                                </details>
-                              </>
-                            )}
-                          </fieldset>
-                        )}
-                        {button(
-                          editing.rule === undefined
-                            ? 'Approve edits'
-                            : 'Save rule and approve',
-                          () =>
-                            decide(
-                              { gateId: run.gate!.id, decision: 'accept' },
-                              { file: preview.name, ...editing },
-                            ),
-                          busy ||
-                            !connected ||
-                            !editing.text.trim() ||
-                            (editing.rule !== undefined &&
-                              !editing.rule.trim()) ||
-                            (editing.text === editing.original &&
-                              editing.rule === undefined),
-                        )}
-                        {button(
-                          'Cancel edits',
-                          () => setEditing(undefined),
-                          busy,
-                        )}
-                      </div>
-                    ) : (
-                      button(
-                        'Edit document',
-                        () =>
-                          setEditing({
-                            gate: run.gate!.id,
-                            original: preview.text,
-                            text: preview.text,
-                          }),
-                        busy,
-                      )
-                    ))}
-                  {run.gate.kind === 'review' ? (
-                    <div className={styles.buttons}>
-                      {run.results.length > 0 &&
-                        (!run.gate.startNextSession ||
-                          preview?.name !== reviewFile ||
-                          !reviewReady) &&
-                        button(
-                          run.gate.startNextSession
-                            ? 'View next session plan'
-                            : 'Open document for review',
-                          () => showFile(run.results.at(-1)!),
-                          busy,
-                        )}
-                      {run.gate.startNextSession && (
-                        <p>
-                          Finish session은 이번 회차를 완료합니다. Approve는
-                          인계로 다음 회차를 시작하고, Decline은 실행을
-                          중단합니다.
-                        </p>
-                      )}
-                      {run.gate.startNextSession &&
-                        button(
-                          'Finish session',
-                          () =>
-                            decide({
-                              gateId: run.gate!.id,
-                              decision: 'finish',
-                            }),
-                          busy || !connected,
-                        )}
-                      {button(
-                        run.gate.startNextSession
-                          ? run.gate.repeatsSession
-                            ? 'Start next session with a new approach'
-                            : 'Approve and start next session'
-                          : 'Approve and continue',
-                        () =>
-                          decide({ gateId: run.gate!.id, decision: 'accept' }),
-                        busy ||
-                          !connected ||
-                          !reviewReady ||
-                          editing?.gate === run.gate.id,
-                      )}
-                      {button(
-                        'Decline',
-                        () =>
-                          decide({ gateId: run.gate!.id, decision: 'decline' }),
-                        busy || !connected,
-                      )}
-                    </div>
-                  ) : (
-                    <>
-                      <label>
-                        질문에 답하기
-                        <textarea
-                          value={answer}
-                          maxLength={4000}
-                          onChange={(event) => setAnswer(event.target.value)}
-                        />
-                      </label>
-                      {button(
-                        'Send answer',
-                        () =>
-                          decide({
-                            gateId: run.gate!.id,
-                            decision: 'answer',
-                            answer,
-                          }),
-                        busy || !connected || !answer.trim(),
-                      )}
-                    </>
-                  )}
-                </div>
+              {taskFocus && (
+                <>
+                  {run?.gate && stopRunButton}
+                  {documentNavigation}
+                  {documentTools}
+                </>
               )}
+              {!taskFocus && gateControls}
               {run && (
                 <WorkflowSettingsDialog
                   key={'settings-' + run.summary.id}
@@ -5135,9 +5240,15 @@ function RunHistory({
         />
       )}
       {!run.summary.master &&
-        executionSteps.some(
-          (s) => s.kind === 'review' && s.startNextSession,
-        ) && <SessionRequests key={run.summary.id} summary={run.summary} />}
+        executionSteps.some((s) => s.kind === 'review' && s.startNextSession) &&
+        (run.gate?.form ? (
+          <details className={styles.deferredRequests}>
+            <summary>Next session request</summary>
+            <SessionRequests key={run.summary.id} summary={run.summary} />
+          </details>
+        ) : (
+          <SessionRequests key={run.summary.id} summary={run.summary} />
+        ))}
       <h3>실행 순서 · v{run.summary.workflowVersion}</h3>
       <ol className={styles.sequence}>
         {executionSteps.map((item, index) => {

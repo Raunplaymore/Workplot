@@ -2157,3 +2157,63 @@ test('approved handoffs carry original requests, evidence and remaining work to 
     },
   );
 });
+
+test('a form passes prior answers to the adaptive question and gates review after all fields', async () => {
+  await withStudio(
+    {
+      ready: async () => '0.166.0',
+      async write(prompt) {
+        const context = JSON.parse(prompt);
+        if (context.field) {
+          expect(context.answers).toContain('좌석 예약');
+          return { kind: 'document', text: '같은 좌석이면 어떻게 할까요?' };
+        }
+        expect(context.answer).toContain('한 건만 확정');
+        return { kind: 'document', text: '좌석 예약은 한 건만 확정한다.' };
+      },
+    },
+    async ({ inject }) => {
+      const flow = structuredClone(definition);
+      const first = flow.steps[0]!;
+      if (first.kind !== 'task') throw Error('expected task');
+      first.questionSet = [
+        {
+          prompt: '사례',
+          kind: 'choice',
+          choices: ['좌석 예약', '주문'],
+          required: true,
+          adaptive: false,
+        },
+        { prompt: '예외', kind: 'long', required: true, adaptive: true },
+        { prompt: '범위', kind: 'short', required: false, adaptive: false },
+      ];
+      const w = (await inject('POST', '/workflows', flow)).json() as {
+        id: string;
+      };
+      const id = randomUUID();
+      await inject('POST', '/runs', {
+        id,
+        workflowId: w.id,
+        workflowVersion: 1,
+      });
+      for (const [index, answer] of [
+        '좌석 예약',
+        '한 건만 확정',
+        '응답 생략',
+      ].entries()) {
+        const { gate } = await until(inject, id, 'waiting');
+        expect(gate?.form?.index).toBe(index);
+        const send = (text: string) =>
+          inject('POST', '/runs/' + id + '/decision', {
+            gateId: gate!.id,
+            decision: 'answer',
+            answer: text,
+          });
+        if (index === 0) expect((await send('invalid')).statusCode).toBe(409);
+        if (index === 1) expect(gate?.text).toContain('같은 좌석');
+        expect((await send(answer)).statusCode).toBe(200);
+      }
+      expect((await until(inject, id, 'waiting')).gate?.kind).toBe('review');
+    },
+  );
+});

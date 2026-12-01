@@ -1,0 +1,50 @@
+button.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0.5rem;
+  gap: 0.35rem;
+}
+.button .touchLabel {
+  display: none;
+}
+.button::after {
+  content: attr(aria-label);
+  display: none;
+  position: absolute;
+  z-index: 4;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  inline-size: max-content;
+  max-inline-size: min(17rem, 80vw);
+  padding: 0.3rem 0.55rem;
+  border-radius: 5px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: var(--type-caption);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: start;
+  pointer-events: none;
+}
+.button[data-tip-align='end']::after {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+.button:focus-visible::after {
+  display: block;
+}
+@media (hover: hover) {
+  .button:hover::after {
+    display: block;
+  }
+}
+@media (hover: none) {
+  .button .touchLabel {
+    display: inline;
+  }
+}
