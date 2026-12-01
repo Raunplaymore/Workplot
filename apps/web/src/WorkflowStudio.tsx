@@ -514,6 +514,7 @@ export function WorkflowStudio({
   const [slotSettings, setSlotSettings] = useState<ReturnType<
     typeof slotSettingsSchema.parse
   > | null>(null);
+  const slotDialog = useRef<HTMLDialogElement>(null);
   const [slotInput, setSlotInput] = useState<string | null>(null);
   const [slotIssue, setSlotIssue] = useState('');
   const [savingSlots, setSavingSlots] = useState(false);
@@ -1656,70 +1657,95 @@ export function WorkflowStudio({
     : 0;
   const gitSlotAvailable = slotDataReady && freeSlots > 0;
   const slotInfo = (
-    <div className={styles.slotInfo} aria-label="개발 작업 슬롯">
-      <span>
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        disabled={!slotSettings}
+        onClick={() => slotDialog.current?.showModal()}
+      >
         {slotDataReady
-          ? `슬롯 ${activeRows.length}/${slotLimit} 사용 · 추가 ${freeSlots}개 가능`
-          : '슬롯 확인 중'}
-      </span>
-      {slotSettings && (
-        <details
-          onToggle={(e) => {
-            if (!e.currentTarget.open) setSlotInput(null);
-          }}
-        >
-          <summary>Slot settings</summary>
-          <p>
-            사용 가능 CPU {slotSettings.cores}코어 · 여유 메모리{' '}
-            {slotSettings.availableGiB} GiB · 추천 {slotSettings.recommended}개
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void saveSlotLimit(Number(slotInput ?? slotLimit));
-            }}
-          >
-            <label>
-              동시 실행 한도{' '}
-              <input
-                type="number"
-                min="1"
-                max={MAX_DEVELOPMENT_SLOTS}
-                required
-                value={slotInput ?? String(slotLimit)}
-                onChange={(e) => setSlotInput(e.target.value)}
-              />
-            </label>
-            <button disabled={savingSlots}>Save</button>
-            <button
-              type="button"
-              disabled={savingSlots}
-              onClick={() => setSlotInput(String(slotSettings.recommended))}
+          ? `Slots ${activeRows.length}/${slotLimit} · ${freeSlots} available`
+          : 'Checking slots…'}
+      </button>
+      <dialog
+        ref={slotDialog}
+        className={styles.slotDialog}
+        aria-label="Development slots"
+        onClose={() => setSlotInput(null)}
+      >
+        <div className={styles.slotHeading}>
+          <h2>Development slots</h2>
+          <button type="button" onClick={() => slotDialog.current?.close()}>
+            Close
+          </button>
+        </div>
+        <div className={styles.slotInfo}>
+          {slotDataReady && (
+            <p>
+              {activeRows.length} / {slotLimit} 사용 · 추가 {freeSlots}개 가능
+            </p>
+          )}
+          {slotDataReady &&
+            activeRows.map((row) => (
+              <a
+                key={row.id}
+                href={'#/runs/' + row.id}
+                onClick={() => slotDialog.current?.close()}
+              >
+                {list.find((flow) => flow.id === row.workflowId)?.name ??
+                  row.name}{' '}
+                v{row.workflowVersion} ·{' '}
+                {row.status === 'waiting'
+                  ? row.gateKind === 'question'
+                    ? '답변 대기'
+                    : '승인 대기'
+                  : row.status === 'queued'
+                    ? '시작 대기'
+                    : row.status === 'unknown'
+                      ? '상태 확인 필요'
+                      : '실행 중'}
+              </a>
+            ))}
+        </div>
+        {slotSettings && (
+          <>
+            <p>
+              사용 가능 CPU {slotSettings.cores}코어 · 여유 메모리{' '}
+              {slotSettings.availableGiB} GiB · 추천 {slotSettings.recommended}
+              개
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveSlotLimit(Number(slotInput ?? slotLimit));
+              }}
             >
-              Use recommendation
-            </button>
-          </form>
-          {slotIssue && <p role="alert">{slotIssue}</p>}
-        </details>
-      )}
-      {slotDataReady &&
-        freeSlots === 0 &&
-        activeRows.map((row) => (
-          <a key={row.id} href={'#/runs/' + row.id}>
-            {list.find((flow) => flow.id === row.workflowId)?.name ?? row.name}{' '}
-            v{row.workflowVersion} ·{' '}
-            {row.status === 'waiting'
-              ? row.gateKind === 'question'
-                ? '답변 대기'
-                : '승인 대기'
-              : row.status === 'queued'
-                ? '시작 대기'
-                : row.status === 'unknown'
-                  ? '상태 확인 필요'
-                  : '실행 중'}
-          </a>
-        ))}
-    </div>
+              <label>
+                동시 실행 한도{' '}
+                <input
+                  type="number"
+                  min="1"
+                  max={MAX_DEVELOPMENT_SLOTS}
+                  required
+                  value={slotInput ?? String(slotLimit)}
+                  onChange={(e) => setSlotInput(e.target.value)}
+                />
+              </label>
+              <button disabled={savingSlots}>Save</button>
+              <button
+                type="button"
+                disabled={savingSlots}
+                onClick={() => setSlotInput(String(slotSettings.recommended))}
+              >
+                Use recommendation
+              </button>
+            </form>
+            {slotIssue && <p role="alert">{slotIssue}</p>}
+          </>
+        )}
+      </dialog>
+    </>
   );
   function startDisabledReason(development = false): string {
     if (starting) return 'Starting the run.';
