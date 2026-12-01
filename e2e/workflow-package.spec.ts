@@ -8,80 +8,82 @@ import {
   type WorkflowPackage,
 } from '@studio/contracts';
 
+async function station(dir: string, name: string) {
+  const prompts: string[] = [];
+  const calls: string[] = [];
+  const destination = { root: join(dir, name + '-skills'), port: 0 };
+  const app = await buildApp(
+    join(dir, name + '.sqlite'),
+    resolve('apps/web/dist'),
+    async () => [
+      {
+        id: 'codex',
+        status: 'detected',
+        version: '0.166.0',
+        authentication: 'unchecked',
+      },
+    ],
+    {
+      ready: async () => '0.166.0',
+      write: async (raw) => {
+        calls.push(raw);
+        prompts.push(JSON.parse(raw).instructions);
+        return { kind: 'document', text: 'Verified team result' };
+      },
+    },
+    undefined,
+    undefined,
+    destination,
+  );
+  const url = await app.listen({ host: '127.0.0.1', port: 0 });
+  destination.port = Number(new URL(url).port);
+  const headers = { origin: url, 'x-studio-client': 'browser' };
+  const session = await app.inject({
+    method: 'POST',
+    url: '/api/session',
+    headers: { ...headers, host: new URL(url).host },
+  });
+  const cookie = String(session.headers['set-cookie']).split(';')[0]!;
+  async function create(def: WorkflowDefinition) {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/workflows',
+      headers: { ...headers, host: new URL(url).host, cookie },
+      payload: def,
+    });
+    expect(response.statusCode).toBe(201);
+    return response.json();
+  }
+  const get = async (path: string) =>
+    (
+      await app.inject({
+        method: 'GET',
+        url: '/api' + path,
+        headers: { ...headers, host: new URL(url).host, cookie },
+      })
+    ).json();
+  async function update(id: string, goal: string) {
+    const current = await get('/workflows/' + id);
+    const response = await app.inject({
+      method: 'PUT',
+      url: '/api/workflows/' + id,
+      headers: { ...headers, host: new URL(url).host, cookie },
+      payload: {
+        baseVersion: current.version,
+        definition: { ...current.definition, goal },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    return response.json();
+  }
+  return { app, url, create, prompts, calls, get, update };
+}
 test('downloads a linked workflow and previews, installs and reopens it in another Library', async ({
   browser,
 }) => {
   const dir = await mkdtemp(join(tmpdir(), 'workplot-share-'));
-  async function station(name: string) {
-    const prompts: string[] = [];
-    const destination = { root: join(dir, name + '-skills'), port: 0 };
-    const app = await buildApp(
-      join(dir, name + '.sqlite'),
-      resolve('apps/web/dist'),
-      async () => [
-        {
-          id: 'codex',
-          status: 'detected',
-          version: '0.166.0',
-          authentication: 'unchecked',
-        },
-      ],
-      {
-        ready: async () => '0.166.0',
-        write: async (raw) => {
-          prompts.push(JSON.parse(raw).instructions);
-          return { kind: 'document', text: 'Verified team result' };
-        },
-      },
-      undefined,
-      undefined,
-      destination,
-    );
-    const url = await app.listen({ host: '127.0.0.1', port: 0 });
-    destination.port = Number(new URL(url).port);
-    const headers = { origin: url, 'x-studio-client': 'browser' };
-    const session = await app.inject({
-      method: 'POST',
-      url: '/api/session',
-      headers: { ...headers, host: new URL(url).host },
-    });
-    const cookie = String(session.headers['set-cookie']).split(';')[0]!;
-    async function create(def: WorkflowDefinition) {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/api/workflows',
-        headers: { ...headers, host: new URL(url).host, cookie },
-        payload: def,
-      });
-      expect(response.statusCode).toBe(201);
-      return response.json();
-    }
-    const get = async (path: string) =>
-      (
-        await app.inject({
-          method: 'GET',
-          url: '/api' + path,
-          headers: { ...headers, host: new URL(url).host, cookie },
-        })
-      ).json();
-    async function update(id: string, goal: string) {
-      const current = await get('/workflows/' + id);
-      const response = await app.inject({
-        method: 'PUT',
-        url: '/api/workflows/' + id,
-        headers: { ...headers, host: new URL(url).host, cookie },
-        payload: {
-          baseVersion: current.version,
-          definition: { ...current.definition, goal },
-        },
-      });
-      expect(response.statusCode).toBe(200);
-      return response.json();
-    }
-    return { app, url, create, prompts, get, update };
-  }
-  const sender = await station('sender');
-  const receiver = await station('receiver');
+  const sender = await station(dir, 'sender');
+  const receiver = await station(dir, 'receiver');
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
   });
@@ -227,6 +229,291 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     ).toBe(1);
   } finally {
     await context.close();
+    await receiver.app.close();
+    await sender.app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('builds a scoped interview plugin and passes the approved edit to a pinned caller across workspaces', async ({
+  browser,
+}) => {
+  const dir = await mkdtemp(join(tmpdir(), 'workplot-plugin-'));
+  const sender = await station(dir, 'creator');
+  const receiver = await station(dir, 'team');
+  const page = await browser.newPage();
+  try {
+    const task = {
+      id: 'interview',
+      kind: 'task' as const,
+      title: 'Design interview',
+      position: { x: 0, y: 0 },
+      instructions: 'Record the submitted answers.',
+    };
+    const source = await sender.create({
+      name: 'Design practice',
+      input: 'PRIVATE USER ANSWER',
+      inputFields: ['Case'],
+      steps: [
+        {
+          ...task,
+          questionSet: [
+            {
+              prompt: 'Which case?',
+              kind: 'short',
+              required: true,
+              adaptive: false,
+            },
+            {
+              prompt: 'Which constraint?',
+              kind: 'choice',
+              choices: ['Capacity', 'Latency'],
+              required: true,
+              adaptive: false,
+            },
+          ],
+        },
+        { ...task, id: 'brief', title: 'Draft a brief' },
+        {
+          id: 'submit',
+          kind: 'review',
+          title: 'Approve the brief',
+          position: { x: 480, y: 0 },
+        },
+        { ...task, id: 'assess', title: 'Grade the answer' },
+      ],
+      links: [
+        { from: 'interview', to: 'brief' },
+        { from: 'brief', to: 'submit' },
+        { from: 'submit', to: 'assess' },
+      ],
+    });
+    const next = await receiver.create({
+      name: 'Development intake',
+      steps: [
+        {
+          ...task,
+          id: 'plan',
+          title: 'Plan the change',
+          instructions: 'Plan from the approved brief.',
+        },
+      ],
+      links: [],
+    });
+    await page.goto(sender.url + '/#/library/' + source.id);
+    await page
+      .getByRole('button', { name: 'Create plugin', exact: true })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Plugin name').fill('Brief interview');
+    await expect(dialog.getByLabel('Include through')).toHaveValue('submit');
+    await dialog.getByLabel('Expected input').fill('A case to design');
+    await dialog.getByLabel('Returned document').fill('Reviewed brief');
+    await dialog
+      .getByLabel('Shareable sample (optional)')
+      .fill('Case: Example seat reservation');
+    await dialog.getByRole('button', { name: 'Save plugin' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Brief interview', exact: true }),
+    ).toBeVisible();
+    const fileEvent = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Plugin actions' }).click();
+    await page.getByRole('menuitem', { name: 'Export plugin' }).click();
+    const path = join(dir, 'brief.workplot.json');
+    await (await fileEvent).saveAs(path);
+    const raw = await readFile(path, 'utf8');
+    expect(raw).not.toContain('PRIVATE USER ANSWER');
+    expect(raw).not.toContain('Grade the answer');
+    const bundle = JSON.parse(raw) as WorkflowPackage;
+    expect(bundle.root.id).not.toBe(source.id);
+    expect(bundle.workflows[0]!.definition.steps[1]).toMatchObject({
+      workspaceAccess: 'read-only',
+    });
+    await page.goto(receiver.url + '/#/library');
+    await page.getByLabel('Workflow package').setInputFiles(path);
+    await expect(
+      dialog.getByRole('region', { name: 'Plugin details' }),
+    ).toContainText('Reviewed brief');
+    await dialog.getByRole('button', { name: 'Install plugin' }).click();
+    await expect(dialog).toHaveCount(0);
+    const installedId = new URL(page.url()).hash.split('/').at(-1)!;
+    await expect(page.getByRole('article')).toContainText('Reviewed brief');
+    await page.getByRole('button', { name: 'Run plugin', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Use sample input' }).click();
+    await expect(dialog.getByLabel('이번 작업 자료')).toHaveValue(
+      'Case: Example seat reservation',
+    );
+    const sampleStart = page.waitForRequest(
+      (req) =>
+        req.method() === 'POST' && new URL(req.url()).pathname === '/api/runs',
+    );
+    await dialog
+      .getByRole('button', { name: 'Start run', exact: true })
+      .click();
+    const sampleId = (await sampleStart).postDataJSON().id;
+    const interview = page.getByRole('region', { name: 'Interview form' });
+    const paper = page.locator('#run-documents');
+    const details = page.getByRole('button', { name: 'Run details' });
+    await expect(
+      interview.getByRole('heading', { name: 'Which case?' }),
+    ).toBeInViewport();
+    await expect(
+      interview.getByRole('button', { name: 'Next' }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: 'Workflow settings' }),
+    ).toBeHidden();
+    const answer = interview.getByLabel('Your answer');
+    await answer.fill('Sample reservation.');
+    await details.press('Enter');
+    await expect(
+      page.getByRole('button', { name: 'Workflow settings' }),
+    ).toBeVisible();
+    await details.press('Enter');
+    await page.reload();
+    await expect(answer).toHaveValue('Sample reservation.');
+    await page.screenshot({
+      path: test.info().outputPath('interview-desktop.png'),
+    });
+    await interview.getByRole('button', { name: 'Next' }).press('Enter');
+    await expect(
+      interview.getByRole('heading', { name: 'Which constraint?' }),
+    ).toBeVisible();
+    await interview.getByRole('radio', { name: 'Capacity' }).check();
+    await interview.getByRole('button', { name: 'Finish form' }).press('Enter');
+    await expect(paper.locator('[data-markdown-source]')).toHaveText(
+      'Verified team result',
+    );
+    await expect(
+      paper.getByRole('button', { name: 'Approve and continue' }),
+    ).toBeEnabled();
+    expect((await receiver.get('/runs/' + sampleId + '/view')).gate.kind).toBe(
+      'review',
+    );
+    await page.goto(receiver.url + '/#/library/' + installedId);
+    const resume = page
+      .getByRole('navigation', { name: 'Awaiting input' })
+      .getByRole('link', { name: /Review document/ });
+    await expect(resume).toBeInViewport({ ratio: 1 });
+    await expect(resume).toHaveAttribute(
+      'href',
+      '#/runs/' + sampleId + '/review',
+    );
+    const settings = page.getByRole('button', {
+      name: 'Workflow settings',
+      exact: true,
+    });
+    await expect(page.getByRole('region', { name: '예약 실행' })).toBeHidden();
+    await settings.press('Enter');
+    await expect(
+      dialog.getByRole('button', { name: 'Add schedule' }),
+    ).toBeEnabled();
+    await expect(
+      dialog.getByRole('button', { name: 'Register as Codex skill' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeFocused();
+    await resume.click();
+    await paper.getByRole('button', { name: 'Approve and continue' }).click();
+    await expect
+      .poll(
+        async () =>
+          (await receiver.get('/runs/' + sampleId + '/view')).summary.status,
+      )
+      .toBe('completed');
+    await page.goto(receiver.url + '/#/library/' + installedId);
+    const connect = page.getByRole('button', { name: 'Connect to workflow' });
+    await connect.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(connect).toBeFocused();
+    await connect.click();
+    await dialog.getByLabel('Destination workflow').selectOption(next.id);
+    await expect(dialog.getByLabel('Send result to')).toHaveValue('plan');
+    const preview = dialog.getByRole('region', { name: 'Connection preview' });
+    await expect(preview).toContainText('After · v2');
+    await expect(preview).toContainText('Brief interview · v1');
+    await expect(preview).toContainText('승인 후 전달 · Reviewed brief');
+
+    await dialog.getByRole('button', { name: 'Save new version' }).click();
+    await expect(
+      page.getByRole('heading', { name: next.definition.name, exact: true }),
+    ).toBeVisible();
+    const parent = await receiver.get('/workflows/' + next.id);
+    const call = parent.definition.steps[0];
+    expect(parent.version).toBe(2);
+    expect(parent.definition.inputFields).toEqual(['Case']);
+    expect(call.workflowRef).toEqual({ id: installedId, version: 1 });
+    await sender.update(bundle.root.id, 'Added guidance');
+    const update = await sender.get(
+      '/workflows/' + bundle.root.id + '/versions/2/package',
+    );
+    await page.getByLabel('Workflow package').setInputFiles({
+      name: 'brief-v2.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(update)),
+    });
+    await expect(dialog.getByRole('region', { name: 'Changes' })).toContainText(
+      'Added guidance',
+    );
+    await dialog.getByRole('button', { name: 'Update plugin' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect((await receiver.get('/workflows/' + installedId)).version).toBe(2);
+    expect(
+      (await receiver.get('/workflows/' + next.id)).definition.steps[0]
+        .workflowRef.version,
+    ).toBe(1);
+
+    await page.goto(receiver.url + '/#/library/' + next.id);
+    await page.getByRole('button', { name: 'New input', exact: true }).click();
+    await page.getByLabel('이번 작업 자료').fill('Case: New team case');
+    const started = page.waitForRequest(
+      (req) =>
+        req.method() === 'POST' && new URL(req.url()).pathname === '/api/runs',
+    );
+    await page.getByRole('button', { name: 'Start run', exact: true }).click();
+    const runId = (await started).postDataJSON().id;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(answer).toBeInViewport();
+    await answer.fill('Last seat concurrency.');
+    await details.click();
+    await expect(interview).toBeHidden();
+    await details.click();
+    await expect(answer).toHaveValue('Last seat concurrency.');
+    await answer.focus();
+    await page.mouse.move(0, 0);
+    await page.screenshot({
+      path: test.info().outputPath('interview-mobile.png'),
+    });
+    await interview.getByRole('button', { name: 'Next' }).click();
+    await interview.getByRole('radio', { name: 'Capacity' }).check();
+    await interview.getByRole('button', { name: 'Finish form' }).click();
+    await expect(
+      paper.getByRole('button', { name: 'Approve and continue' }),
+    ).toBeEnabled();
+    const view = () => receiver.get('/runs/' + runId + '/view');
+    expect((await view()).stepId).toBe(call.id + '--submit');
+    expect(receiver.prompts).not.toContain('Plan from the approved brief.');
+    expect(receiver.calls.join(' ')).toContain('Last seat concurrency.');
+    await page.getByRole('button', { name: 'Edit document' }).click();
+    await page
+      .getByLabel('승인할 수정본')
+      .fill('Approved reservation brief, exactly one seat.');
+    await page.getByRole('button', { name: 'Approve edits' }).click();
+    await expect
+      .poll(async () => (await view()).summary.status)
+      .toBe('completed');
+    const downstream = JSON.parse(receiver.calls.at(-1)!);
+    expect(downstream.instructions).toBe('Plan from the approved brief.');
+    expect(downstream.inputDocuments).toMatchObject([
+      {
+        filename: call.id + '.md',
+        text: 'Approved reservation brief, exactly one seat.',
+      },
+    ]);
+  } finally {
+    await page.close();
     await receiver.app.close();
     await sender.app.close();
     await rm(dir, { recursive: true, force: true });

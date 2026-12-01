@@ -81,3 +81,63 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+.field {
+  display: grid;
+  gap: 0.35rem;
+  margin-block: 0.75rem;
+  font-weight: 600;
+}
+.field :is(input, select, textarea) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0.5rem;
+  font: inherit;
+}
+.inspect p {
+  white-space: pre-wrap;
+}
+
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+.wirePreview {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  background: var(--wash);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.wirePreview dl {
+  margin: 0;
+}
+.wirePreview dt {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+.wirePreview dt:not(:first-child) {
+  margin-top: 0.6rem;
+}
+.wirePreview dd {
+  margin: 0.2rem 0 0;
+}
+.wirePreview strong {
+  color: var(--text);
+}
+.wirePreview p {
+  margin: 0.75rem 0 0;
+}
+
+.actions:has(> button:disabled) .linkAction:enabled {
+  background: light-dark(#28533d, var(--focus));
+  color: light-dark(white, var(--on-accent));
+}

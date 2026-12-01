@@ -192,17 +192,25 @@
   }
 }
 
+/* Keep run controls on their own row, including when every slot is occupied. */
 .detail header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  place-items: start;
-  gap: 8px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   margin-bottom: 12px;
 }
-@media (max-width: 800px) {
-  .detail header {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.pluginContract {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 6px 0;
+  max-width: 66ch;
+}
+.pluginContract dt {
+  color: var(--muted);
+}
+.pluginContract dd {
+  margin: 0;
 }
 .summaryInfo {
   display: grid;
@@ -212,6 +220,7 @@
   overflow-wrap: anywhere;
 }
 .summaryActions {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -386,4 +395,70 @@
   width: 100%;
   min-width: 0;
   font: inherit;
+}
+
+.detail .browseLibrary {
+  display: none;
+}
+@media (max-width: 800px) {
+  .summary {
+    scroll-margin-block-start: 12px;
+  }
+  .detail .browseLibrary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    margin-bottom: 8px;
+    border: 0;
+    padding: 0 4px;
+    color: var(--muted);
+    background: transparent;
+  }
+}
+.detail .summaryInfo .primary:disabled {
+  color: var(--muted);
+  background: var(--wash);
+}
+
+.summaryHeading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.summaryHeading h2 {
+  min-width: 0;
+}
+.waitingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.detail .waitingActions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: light-dark(#28533d, var(--focus));
+  color: light-dark(white, var(--on-accent));
+  font-weight: 650;
+  text-decoration: none;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.detail .waitingActions a:not(:first-child) {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.waitingActions svg {
+  flex-shrink: 0;
+}
+.detail .waitingActions small {
+  color: inherit;
+  font-weight: 450;
 }

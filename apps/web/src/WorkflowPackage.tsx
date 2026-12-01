@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Upload } from 'lucide-react';
+import { Download, FileUp, X } from 'lucide-react';
+import { IconButton } from './IconButton';
 import {
   orderedSteps,
   workflowVersionSchema,
@@ -86,13 +87,13 @@ export function WorkflowImport({
   const [file, setFile] = useState<File | null>(null);
   return (
     <>
-      <button
+      <IconButton
         className={styles.trigger}
-        type="button"
+        icon={FileUp}
+        label="Import workflow…"
+        touchLabel="Import"
         onClick={() => input.current?.click()}
-      >
-        <Upload size={16} aria-hidden="true" /> Import workflow…
-      </button>
+      />
       <input
         ref={input}
         type="file"
@@ -211,9 +212,13 @@ function ImportDialog({
     >
       <header>
         <h2>Import workflow</h2>
-        <button type="button" disabled={saving} onClick={close}>
-          Close
-        </button>
+        <IconButton
+          icon={X}
+          label="Close"
+          alignTip="end"
+          disabled={saving}
+          onClick={close}
+        />
       </header>
       <div className={styles.content}>
         <small>{file.name}</small>
@@ -224,6 +229,15 @@ function ImportDialog({
             <h3>
               {root.definition.name} · v{root.version}
             </h3>
+            {root.definition.plugin && (
+              <section aria-label="Plugin details">
+                <p>Expected input · {root.definition.plugin.input}</p>
+                <p>Returned document · {root.definition.plugin.output}</p>
+                {root.definition.plugin.sample && (
+                  <p>Sample input · {root.definition.plugin.sample}</p>
+                )}
+              </section>
+            )}
             {root.definition.goal && <p>{root.definition.goal}</p>}
             <p>
               {data.bundle.workflows.length}개 워크플롯 ·{' '}
@@ -299,6 +313,12 @@ function ImportDialog({
                             <section key={s.id}>
                               <strong>{s.title}</strong>
                               <pre>{s.instructions}</pre>
+                              {s.questionSet?.map((f, i) => (
+                                <pre key={i}>
+                                  {f.prompt}
+                                  {f.choices && ' · ' + f.choices.join(' / ')}
+                                </pre>
+                              ))}
                             </section>
                           ),
                       )}
@@ -332,10 +352,16 @@ function ImportDialog({
             {saving
               ? 'Importing…'
               : data?.preview.installed
-                ? 'Open installed workflow'
+                ? root?.definition.plugin
+                  ? 'Open installed plugin'
+                  : 'Open installed workflow'
                 : data?.preview.localVersion != null
-                  ? 'Update workflow'
-                  : 'Import workflow'}
+                  ? root?.definition.plugin
+                    ? 'Update plugin'
+                    : 'Update workflow'
+                  : root?.definition.plugin
+                    ? 'Install plugin'
+                    : 'Import workflow'}
           </button>
         )}
       </footer>

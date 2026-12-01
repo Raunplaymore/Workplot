@@ -1857,6 +1857,7 @@ test('Q42 보관함에서 개인 스킬 등록 후 명시적 업데이트로만 
   const before = await (await page.request.get('/api/runs')).json();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('searchbox').fill(definition.name);
+  await button(page, 'Workflow settings').click();
   await button(page, 'Register as Codex skill').click();
   const alias = 'workplot-qa-' + flow.id.slice(0, 8);
   await page.getByLabel('Codex 스킬 이름').fill(alias);
@@ -1876,6 +1877,7 @@ test('Q42 보관함에서 개인 스킬 등록 후 명시적 업데이트로만 
   expect(changed.ok()).toBe(true);
   await page.reload();
   await page.getByRole('searchbox').fill(definition.name);
+  await button(page, 'Workflow settings').click();
   await expect(panel).toContainText('등록된 v1');
   expect(await readFile(file, 'utf8')).toBe(original);
   await button(page, 'Manage skills').click();
@@ -1922,6 +1924,7 @@ test('Q43 예약 시각에 최신 파일로 한 번 실행하고 사용자 승�
   await writeFile(file, previous);
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('searchbox').fill(definition.name);
+  await button(page, 'Workflow settings').click();
   const panel = page.getByRole('region', { name: '예약 실행' });
   await panel.getByRole('button', { name: 'Add schedule' }).click();
   await panel.getByLabel('반복').selectOption('daily');

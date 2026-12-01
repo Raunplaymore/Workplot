@@ -44,11 +44,12 @@ export function expandWorkflow(
       throw new InvalidWorkflowLink('Contains a linked workflow');
     if (steps[0]?.kind !== 'task')
       throw new InvalidWorkflowLink('Starts with approval');
-    if (last?.kind !== 'task')
+    if (last?.kind !== 'task' && !child.plugin)
       throw new InvalidWorkflowLink('Ends with approval');
+    const result = steps.findLast((step) => step.kind === 'task');
     const plan = workflowPlan(child);
     function mapped(id: string) {
-      if (id === last?.id) return call.id;
+      if (id === result?.id) return call.id;
       const key = call.id + '--' + id;
       return key.length <= 64
         ? key

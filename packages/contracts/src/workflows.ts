@@ -56,6 +56,13 @@ export const workflowDefinitionSchema = z
   .strictObject({
     name: z.string().trim().min(1).max(100),
     input: z.string().max(8_000).optional(),
+    plugin: z
+      .strictObject({
+        input: z.string().trim().min(1).max(500),
+        output: z.string().trim().min(1).max(500),
+        sample: z.string().trim().min(1).max(2000).optional(),
+      })
+      .optional(),
     ...classificationFields,
     projectFolder: z
       .strictObject({
@@ -111,7 +118,7 @@ export const workflowDefinitionSchema = z
       .max(32),
     links: z.array(z.strictObject({ from: stepId, to: stepId })).max(31),
   })
-  .superRefine(({ steps, links }, ctx) => {
+  .superRefine(({ steps, links, plugin }, ctx) => {
     const ids = new Set(steps.map((step) => step.id));
     const next = new Map<string, string>();
     const incoming = new Set<string>();
@@ -162,6 +169,22 @@ export const workflowDefinitionSchema = z
       steps.map((step, index) => [step.id, { step, index }]),
     );
     const chain = [...visited];
+    if (
+      plugin &&
+      (byId.get(chain[0]!)?.step.kind !== 'task' ||
+        steps.some((s) =>
+          s.kind === 'task' ? s.workflowRef : s.startNextSession,
+        ) ||
+        (byId.get(chain.at(-1)!)?.step.kind === 'review' &&
+          byId.get(chain.at(-2)!)?.step.kind !== 'task'))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['plugin'],
+        message:
+          '플러그인은 작업으로 시작하고 작업 또는 해당 결과의 승인으로 끝내세요. 연결된 흐름과 회차 반복은 포함할 수 없습니다.',
+      });
+    }
     for (const [i, id] of chain.entries()) {
       const step = byId.get(id)!.step;
       if (
