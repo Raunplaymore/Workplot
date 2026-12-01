@@ -188,10 +188,9 @@ for (const [code, title, step, target] of cases) {
       }
       let reviewedDraft: string | undefined;
       if (step !== 'draft') {
-        await expect(button('Open document for review')).toBeVisible({
+        await expect(button('Approve and continue')).toBeEnabled({
           timeout: 145000,
         });
-        await button('Open document for review').click();
         reviewedDraft = await readFile(join(runDir, 'draft.md'), 'utf8');
         await expect(page.locator('[data-markdown-source]')).toHaveText(
           reviewedDraft.trim(),
@@ -636,7 +635,6 @@ for (const [code, title, step, target] of cases) {
           );
         } else {
           await row.getByRole('button').click();
-          await button('Open document for review').click();
           await expect(page.locator('[data-markdown-source]')).toHaveText(
             (await readFile(join(runDir, 'draft.md'), 'utf8')).trim(),
           );

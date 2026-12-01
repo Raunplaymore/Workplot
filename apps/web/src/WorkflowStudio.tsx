@@ -339,9 +339,9 @@ export function WorkflowStudio({
   const taskFocus =
     !logRoute &&
     !!run &&
-    (run.gate?.kind === 'question' ||
+    !run.gate?.startNextSession &&
+    (!!run.gate ||
       (['running', 'waiting'].includes(run.summary.status) &&
-        !run.gate?.startNextSession &&
         executionSteps.some(
           (s) => s.kind === 'task' && s.questionSet?.length,
         )));
@@ -1912,6 +1912,10 @@ export function WorkflowStudio({
         }),
       busy || !connected,
     );
+  function goToReview() {
+    reviewPrompt.current?.focus({ preventScroll: true });
+    reviewPrompt.current?.scrollIntoView({ block: 'center' });
+  }
   const gateControls = run?.gate && !run.gate.form && (
     <div className={styles.gate} data-approval={run.gate.kind === 'review'}>
       <strong ref={reviewPrompt} tabIndex={-1}>
@@ -1921,7 +1925,7 @@ export function WorkflowStudio({
             : '검토 후 계속할까요?'
           : 'Codex가 확인을 요청했습니다'}
       </strong>
-      {taskFocus && run.gate.kind === 'review' ? (
+      {taskFocus && reviewFile && run.gate.kind === 'review' ? (
         <details>
           <summary>Review instructions</summary>
           <p>{run.gate.text}</p>
@@ -2078,15 +2082,23 @@ export function WorkflowStudio({
                 }),
               busy || !connected,
             )}
-          {button(
-            run.gate.startNextSession
+          <button
+            type="button"
+            className={run.gate.startNextSession ? undefined : styles.primary}
+            onClick={() => decide({ gateId: run.gate!.id, decision: 'accept' })}
+            disabled={
+              busy ||
+              !connected ||
+              !reviewReady ||
+              editing?.gate === run.gate.id
+            }
+          >
+            {run.gate.startNextSession
               ? run.gate.repeatsSession
                 ? 'Start next session with a new approach'
                 : 'Approve and start next session'
-              : 'Approve and continue',
-            () => decide({ gateId: run.gate!.id, decision: 'accept' }),
-            busy || !connected || !reviewReady || editing?.gate === run.gate.id,
-          )}
+              : 'Approve and continue'}
+          </button>
           {button(
             'Decline',
             () => decide({ gateId: run.gate!.id, decision: 'decline' }),
@@ -4301,13 +4313,7 @@ export function WorkflowStudio({
             {preview && run?.gate?.kind === 'review' && (
               <div className={styles.readingBar}>
                 <span>{preview.name}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    reviewPrompt.current?.focus({ preventScroll: true });
-                    reviewPrompt.current?.scrollIntoView({ block: 'start' });
-                  }}
-                >
+                <button type="button" onClick={goToReview}>
                   Go to review
                 </button>
               </div>
@@ -4338,6 +4344,11 @@ export function WorkflowStudio({
                 <p className={styles.taskContext}>
                   {rows?.find((r) => r.id === run.summary.id)?.name ??
                     record?.definition.name}
+                  {reviewFile && preview && run.gate?.kind === 'review' && (
+                    <button className={styles.reviewJump} onClick={goToReview}>
+                      Go to review
+                    </button>
+                  )}
                   {!hasForm && !run.gate && (
                     <span role="status">
                       {' '}
@@ -4483,32 +4494,9 @@ export function WorkflowStudio({
                     />
                   )}
                   <MarkdownDocument key={preview.name} text={preview.text} />
-                  {!taskFocus &&
-                    run?.gate?.kind === 'review' &&
-                    (preview.name === reviewFile &&
-                    !run.gate.startNextSession &&
-                    editing?.gate !== run.gate.id ? (
-                      <button
-                        className={styles.primary}
-                        disabled={busy || !connected || !reviewReady}
-                        onClick={() =>
-                          decide({ gateId: run.gate!.id, decision: 'accept' })
-                        }
-                      >
-                        Approve document and continue
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          reviewPrompt.current?.focus();
-                          reviewPrompt.current?.scrollIntoView({
-                            block: 'center',
-                          });
-                        }}
-                      >
-                        Review decision
-                      </button>
-                    ))}
+                  {!taskFocus && run?.gate?.kind === 'review' && (
+                    <button onClick={goToReview}>Review decision</button>
+                  )}
                 </div>
               )}
 

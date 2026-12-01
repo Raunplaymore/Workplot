@@ -302,7 +302,28 @@ test('edits a saved flow by keyboard and passes that version through review to t
     const pending = page.getByRole('button', { name: 'Awaiting input 1' });
     await pending.click();
     await page.getByRole('button', { name: 'Open review' }).click();
-    await page.getByRole('button', { name: 'Open document for review' }).tap();
+    const reviewDocument = page.locator('#run-documents');
+    await expect(
+      reviewDocument.getByRole('button', { name: 'Approve and continue' }),
+    ).toBeEnabled();
+    await expect(
+      page.getByRole('button', { name: 'Run details' }),
+    ).toHaveAttribute('aria-expanded', 'false');
+    await expect(
+      page.getByRole('button', { name: 'Approve document and continue' }),
+    ).toHaveCount(0);
+    await expect(page.locator('[data-markdown-source]')).toHaveText(reviewText);
+    await page.getByRole('button', { name: 'Run details', exact: true }).tap();
+    await page.getByRole('button', { name: 'draft.md', exact: true }).tap();
+    await expect(page.locator('[data-markdown-source]')).toHaveText(
+      '가상 초안 결과',
+    );
+    await expect(
+      reviewDocument.getByRole('button', { name: 'Approve and continue' }),
+    ).toBeDisabled();
+    await reviewDocument
+      .getByRole('button', { name: 'Open document for review' })
+      .tap();
     await expect(page.locator('[data-markdown-source]')).toHaveText(reviewText);
     const reader = page.getByRole('region', { name: '실행 상세' });
     expect(
@@ -400,6 +421,10 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(page.getByLabel('모델 ID', { exact: true })).toHaveCount(0);
     await page.getByLabel('추론 강도').selectOption('medium');
     await page.getByRole('button', { name: 'Run saved version' }).click();
+    await expect(page.getByText('검토 후 계속할까요?')).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Run details', exact: true })
+      .click();
     const settings = page
       .getByRole('complementary', { name: '실행 상세 패널' })
       .getByRole('button', {

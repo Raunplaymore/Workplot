@@ -110,6 +110,9 @@ async function decide(pages: Page[], id: string, scenario: Scenario) {
       { times: 1 },
     );
   }
+  for (const [i, action] of actions.entries()) {
+    if (action === 'Stop run') await button(pages[i]!, 'Run details').click();
+  }
   const [responses] = await Promise.all([
     Promise.all(replies),
     Promise.all(actions.map((a, i) => button(pages[i]!, a).click())),
@@ -211,7 +214,7 @@ for (const scenario of scenarios) {
       if (scenario.interrupt === 'draft') {
         await interrupt(page, 'draft');
       } else {
-        await expect(button(page, 'Open document for review')).toBeVisible({
+        await expect(button(page, 'Approve and continue')).toBeEnabled({
           timeout: 145000,
         });
         if (scenario.reopen) await page.reload();
@@ -237,7 +240,6 @@ for (const scenario of scenarios) {
           await row(other).getByRole('button', { name: 'Open review' }).click();
         }
         for (const tab of tabs) {
-          await button(tab, 'Open document for review').click();
           await expect(tab.locator('[data-markdown-source]')).toHaveText(
             before.toString().trim(),
           );
@@ -300,7 +302,11 @@ for (const scenario of scenarios) {
         });
         await tab.reload();
         await expect(row(tab)).toContainText(completed ? '완료' : '중단됨');
-        await row(tab).getByRole('button', { name: 'View results' }).click();
+        await row(tab)
+          .getByRole('button', {
+            name: completed ? 'View results' : 'View run details',
+          })
+          .click();
         if (
           scenario.first !== undefined &&
           scenario.actions.includes('Decline') &&
@@ -427,8 +433,11 @@ for (const scenario of scenarios) {
         join(root, scenario.name.split(' ')[0] + '.json'),
         JSON.stringify(evidence, null, 2) + '\n',
       );
-      if (!verified) {
+      if (!verified && !page.isClosed()) {
         const stop = button(page, 'Stop run');
+        const details = button(page, 'Run details');
+        if (!(await stop.isVisible()) && (await details.isVisible()))
+          await details.click().catch(() => {});
         if (await stop.isVisible()) await stop.click().catch(() => {});
       }
     }
@@ -994,7 +1003,7 @@ test('Q31 완료한 흐름의 AI 검토 지침을 바꾸고 새 승인 뒤 수�
       (c) => c.run === id,
     );
   async function readReview(id: string) {
-    await expect(button(page, 'Open document for review')).toBeVisible({
+    await expect(button(page, 'Approve and continue')).toBeEnabled({
       timeout: 150000,
     });
     const gate = (await api('/runs/' + id + '/view')).data.gate;
@@ -1531,8 +1540,8 @@ test('Q38 새 자료로 실행하고 예전 결과의 버전을 다시 사용한
     expect(state.summary.workflowVersion).toBe(1);
     const id = state.summary.id;
     await expect(
-      page.getByRole('button', { name: 'Open document for review' }),
-    ).toBeVisible({ timeout: 135000 });
+      page.getByRole('button', { name: 'Approve and continue' }),
+    ).toBeEnabled({ timeout: 135000 });
     await page.getByRole('link', { name: 'Library', exact: true }).click();
     await page.getByRole('searchbox').fill('재사용 검증');
     await panel
@@ -1795,13 +1804,12 @@ test('Q41 실행 스킬 적용 범위를 확인하고 저장 후 지정한 노�
     jsonLines(await readFile(join(root, 'cli.jsonl'), 'utf8')).filter(
       (e) => e.run === summary.id && e.event === 'write',
     );
-  await expect(button(page, 'Open document for review')).toBeVisible({
+  await expect(button(page, 'Approve and continue')).toBeEnabled({
     timeout: 120000,
   });
   expect((await writes()).map((e) => [e.step, e.skillDigest])).toEqual([
     ['draft', undefined],
   ]);
-  await button(page, 'Open document for review').click();
   await button(page, 'Approve and continue').click();
   await expect
     .poll(
@@ -1969,7 +1977,6 @@ test('Q43 예약 시각에 최신 파일로 한 번 실행하고 사용자 승�
   await panel.getByRole('button', { name: 'Pause' }).click();
   await expect(panel.getByRole('button', { name: 'Resume' })).toBeVisible();
   await page.goto('/#/runs/' + rid + '/review');
-  await button(page, 'Open document for review').click();
   await button(page, 'Approve and continue').click();
   await expect
     .poll(async () => (await view()).summary.status, { timeout: 60000 })
@@ -2397,6 +2404,8 @@ test('세션 승인으로 인계문이 연결되고 다음 승인에서 루프�
     name: 'Approve and start next session',
   });
   await expect(accept).toBeEnabled({ timeout: 120000 });
+  await expect(button(page, 'Approve and continue')).toHaveCount(0);
+  await expect(button(page, 'Finish session')).toBeVisible();
   const first = page.url();
   const parentPath = '/api/runs/' + new URL(first).hash.split('/')[2];
   const pending = await (await page.request.get(parentPath + '/view')).json();

@@ -1792,13 +1792,29 @@
   padding-block: clamp(1.5rem, 5vh, 3.5rem);
 }
 .taskContext {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
   margin-block: 0 1.25rem;
   padding-block-end: 0.75rem;
   border-block-end: 1px solid var(--border);
   color: var(--muted);
   font-size: var(--type-caption);
 }
+.reviewJump {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding-inline: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+}
 @media (max-width: 800px) {
+  .reviewJump {
+    display: none;
+  }
   .execution[data-task-focus='true'][data-details-open='true']
     :is(.paper, .readingBar) {
     display: none;
