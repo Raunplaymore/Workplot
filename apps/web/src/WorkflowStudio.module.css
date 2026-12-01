@@ -1475,28 +1475,35 @@
   font-size: 0.9em;
 }
 
-.runOptions {
-  position: relative;
+.runOptions summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding-inline: 0.65rem;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
 }
-.runOptions[data-compact='false'] > details > summary {
+.runOptions summary::-webkit-details-marker {
   display: none;
 }
-.runOptions[data-compact='false'] > details > div {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+.runOptions details[open] > summary,
+.runOptions summary:hover {
+  background: var(--wash);
 }
-.runOptions[data-compact='true'] > details[open] > div {
-  display: grid;
+.runOptions details[open] > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem;
-  position: absolute;
-  inset-inline-start: 0;
-  z-index: 12;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  padding: 0.6rem;
-  min-width: 13rem;
+  padding-block: 0.4rem;
+}
+.headerSave .startControl button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
 }
 @media (min-width: 801px) and (max-height: 600px) {
   .canvas {

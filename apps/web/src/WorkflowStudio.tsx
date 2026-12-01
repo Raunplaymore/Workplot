@@ -268,15 +268,6 @@ export function WorkflowStudio({
   const [newKind, setNewKind] = useState<Step['kind'] | 'ai-review' | 'shelf'>(
     'task',
   );
-  const [narrowEditor, setNarrowEditor] = useState(
-    () => matchMedia('(max-width:800px)').matches,
-  );
-  useEffect(() => {
-    const media = matchMedia('(max-width:800px)');
-    const update = () => setNarrowEditor(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
   const [properties, setProperties] = useState(true);
   const [flowSettings, setFlowSettings] = useState(
     initial?.flowSettings ?? false,
@@ -1839,8 +1830,6 @@ export function WorkflowStudio({
     </span>
   );
   const actionIcons = {
-    Undo: Undo2,
-    'Discard changes': RotateCcw,
     'Move earlier': ArrowLeft,
     'Move later': ArrowRight,
     'Delete step': Trash2,
@@ -2411,6 +2400,42 @@ export function WorkflowStudio({
               <div className={styles.headerSave}>
                 {saveStatus}
                 {saveButton}
+                <span
+                  className={styles.startControl}
+                  tabIndex={startHint ? 0 : undefined}
+                  role={startHint ? 'group' : undefined}
+                  aria-label={
+                    startHint ? 'Why this run is unavailable' : undefined
+                  }
+                  aria-describedby={startHint ? 'run-start-hint' : undefined}
+                >
+                  <button
+                    className={saved && !dirty ? styles.primary : undefined}
+                    type="button"
+                    aria-label={
+                      starting
+                        ? 'Starting…'
+                        : saved
+                          ? 'Run saved version'
+                          : 'Run task · connecting'
+                    }
+                    onClick={() => start()}
+                    disabled={!!startHint}
+                    aria-describedby={startHint ? 'run-start-hint' : undefined}
+                  >
+                    <Play size={15} aria-hidden="true" />{' '}
+                    {starting ? 'Starting…' : 'Run'}
+                  </button>
+                  {startHint && (
+                    <span
+                      role="tooltip"
+                      id="run-start-hint"
+                      className={styles.startHint}
+                    >
+                      {startHint}
+                    </span>
+                  )}
+                </span>
               </div>
               {(dirty ||
                 (saved &&
@@ -2468,12 +2493,11 @@ export function WorkflowStudio({
                   <ListTree size={16} aria-hidden="true" /> Workflow list
                 </button>{' '}
                 <div className={styles.buttons}>
-                  <div
-                    className={styles.runOptions}
-                    data-compact={narrowEditor}
-                  >
-                    <details open={!narrowEditor || undefined}>
-                      <summary>Run settings</summary>
+                  <div className={styles.runOptions}>
+                    <details>
+                      <summary>
+                        <Settings2 size={16} aria-hidden="true" /> Run settings
+                      </summary>
                       <div>
                         {saved && (
                           <button
@@ -2521,10 +2545,17 @@ export function WorkflowStudio({
                       </div>
                     </details>
                   </div>
-                  {button('Undo', undo, busy || history.length === 0)}
-                  {button(
-                    'Discard changes',
-                    () => {
+                  <IconButton
+                    icon={Undo2}
+                    label="Undo"
+                    onClick={undo}
+                    disabled={busy || history.length === 0}
+                  />
+                  <IconButton
+                    icon={RotateCcw}
+                    label="Discard changes"
+                    alignTip="end"
+                    onClick={() => {
                       change(baseline);
                       select(
                         baseline.steps.some((s) => s.id === selected)
@@ -2532,44 +2563,9 @@ export function WorkflowStudio({
                           : (orderedSteps(baseline)[0]?.id ?? ''),
                       );
                       setSelectedWire('');
-                    },
-                    busy || !dirty,
-                  )}
-                  <span
-                    className={styles.startControl}
-                    tabIndex={startHint ? 0 : undefined}
-                    role={startHint ? 'group' : undefined}
-                    aria-label={
-                      startHint ? 'Why this run is unavailable' : undefined
-                    }
-                    aria-describedby={startHint ? 'run-start-hint' : undefined}
-                  >
-                    <button
-                      className={saved && !dirty ? styles.primary : undefined}
-                      type="button"
-                      onClick={() => start()}
-                      disabled={!!startHint}
-                      aria-describedby={
-                        startHint ? 'run-start-hint' : undefined
-                      }
-                    >
-                      <Play size={15} aria-hidden="true" />{' '}
-                      {starting
-                        ? 'Starting…'
-                        : saved
-                          ? 'Run saved version'
-                          : 'Run task · connecting'}
-                    </button>
-                    {startHint && (
-                      <span
-                        role="tooltip"
-                        id="run-start-hint"
-                        className={styles.startHint}
-                      >
-                        {startHint}
-                      </span>
-                    )}
-                  </span>
+                    }}
+                    disabled={busy || !dirty}
+                  />
                 </div>
               </div>
             </>

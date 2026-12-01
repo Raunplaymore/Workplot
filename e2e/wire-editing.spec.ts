@@ -75,6 +75,12 @@ for (const width of [1440, 390]) {
     await expect(status).toHaveText('Saved · v2');
     await expect(save).toBeFocused();
     await page.keyboard.press('Tab');
+    const run = header.getByRole('button', { name: 'Run saved version' });
+    const nextAction = (await run.isEnabled())
+      ? run
+      : header.getByRole('group', { name: 'Why this run is unavailable' });
+    await expect(nextAction).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(viewRuns).toBeFocused();
     await expect(viewRuns).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Enter');

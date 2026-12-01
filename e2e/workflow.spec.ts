@@ -198,6 +198,9 @@ test('edits a saved flow by keyboard and passes that version through review to t
     if ((await toolsPanel.getAttribute('aria-expanded')) === 'false')
       await toolsPanel.click();
     await page.getByLabel('담당 도구').selectOption('codex');
+    await expect(
+      page.getByRole('button', { name: 'Run saved version' }),
+    ).toBeDisabled();
     await page.getByLabel('작업 스킬').selectOption('source-check');
     await page.getByText('Workflow brief', { exact: true }).click();
     await page.getByLabel('업무 목표').fill('자료에 맞는 소개문 만들기');
@@ -382,12 +385,10 @@ test('edits a saved flow by keyboard and passes that version through review to t
       .getByRole('button', { name: 'Open workflow', exact: true })
       .click();
     await expect(editor.locator('option').last()).toHaveText('4. 초안 검토');
-    if (
-      !(await page
-        .getByRole('button', { name: 'GPT settings', exact: true })
-        .isVisible())
-    )
-      await page.getByText('Run settings', { exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'GPT settings', exact: true }),
+    ).toBeHidden();
+    await page.getByText('Run settings', { exact: true }).click();
     await page
       .getByRole('button', { name: 'GPT settings', exact: true })
       .click();
