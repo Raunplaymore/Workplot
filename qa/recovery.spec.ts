@@ -138,13 +138,13 @@ for (const [code, title, step, target] of cases) {
       await server.ready;
       await page.goto('/');
       await page.getByRole('link', { name: 'Editor', exact: true }).click();
-      await page.getByRole('button', { name: 'Workflow list' }).click();
+      await page.getByRole('button', { name: 'Flow list' }).click();
       await page
-        .getByLabel('저장한 흐름')
+        .getByLabel('저장한 플로우')
         .selectOption({ label: '모퉁이서점 안내문 · Codex 승인 검증 · v1' });
       const button = (name: string) =>
         page.getByRole('button', { name, exact: true });
-      await button('Open workflow').click();
+      await button('Open flow').click();
       const started = page.waitForResponse(
         (r) => r.request().method() === 'POST' && r.url().endsWith('/api/runs'),
       );

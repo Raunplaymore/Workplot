@@ -11,6 +11,7 @@ export function WorkspaceDialogSurface({
   onOpenAutoFocus,
   onCloseAutoFocus,
   closeLabel = 'Close',
+  compact,
   children,
 }: {
   title: string;
@@ -19,6 +20,7 @@ export function WorkspaceDialogSurface({
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
   closeLabel?: string;
+  compact?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -27,6 +29,7 @@ export function WorkspaceDialogSurface({
       <Dialog.Content
         {...(description ? {} : { 'aria-describedby': undefined })}
         className={styles.dialog}
+        data-compact={compact || undefined}
         onPointerDownOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}

@@ -45,7 +45,7 @@ test('Q36 실제 Codex workplot 설계 와이어와 업무 미실행', async ({ 
         r.request().method() === 'POST',
       { timeout: 130000 },
     );
-    await dialog.getByRole('button', { name: 'Find workflow' }).click();
+    await dialog.getByRole('button', { name: 'Find flow' }).click();
     const response = await pending;
     expect(response.status()).toBe(200);
     const { definition } = await response.json();
@@ -163,7 +163,7 @@ test('Q35 첫 방문에서 목표 한 줄로 설계·실행·승인·비교·선
     );
     settled('설계안 표시', begin);
     expect(counts()).toEqual({ workflows: 0, runs: 0 });
-    const save = modal.getByRole('button', { name: 'Save workflow' });
+    const save = modal.getByRole('button', { name: 'Save flow' });
     await expect(save).toBeDisabled();
     await click('가상 매장 자료로 연습');
     const source = await modal
@@ -357,13 +357,13 @@ test('Q39 실제 Codex가 메타정보로 카페 흐름 하나를 추천하고 �
       (r) => r.url().endsWith('/workflow-matches'),
       { timeout: 130000 },
     );
-    await dialog.getByRole('button', { name: 'Find workflow' }).click();
+    await dialog.getByRole('button', { name: 'Find flow' }).click();
     const response = await pending;
     expect(response.status()).toBe(200);
     const { match } = await response.json();
     expect(match).toMatchObject({ id: saved.id, version: 2, name });
     expect(match.reason).toMatch(/카페|소개문/);
-    const card = dialog.getByRole('region', { name: '추천 흐름' });
+    const card = dialog.getByRole('region', { name: '추천 플로우' });
     await expect(card.getByRole('heading')).toHaveCount(1);
     await expect(card.getByRole('heading')).toHaveText(name);
     await expect(card).toContainText(match.reason);
@@ -414,7 +414,7 @@ test('Q39 실제 Codex가 메타정보로 카페 흐름 하나를 추천하고 �
     expect(updated).toBe(200);
     await otherTab.close();
     const beforeSelect = await activity();
-    await dialog.getByRole('button', { name: 'Use this workflow' }).click();
+    await dialog.getByRole('button', { name: 'Use this flow' }).click();
     const materials = page.getByRole('dialog', { name: '새 자료로 실행' });
     await expect(materials).toContainText(name + ' · v2');
     await expect(materials.getByLabel('이번 작업 자료')).toHaveValue('');

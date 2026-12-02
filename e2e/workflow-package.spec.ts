@@ -140,9 +140,8 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     await expect(menuTrigger).toHaveAttribute('aria-expanded', 'false');
     await menuTrigger.press('Enter');
     const download = p.waitForEvent('download');
-    await p
-      .getByRole('menuitem', { name: 'Export workflow', exact: true })
-      .click();
+    await p.getByRole('menuitem', { name: 'Export flow', exact: true }).click();
+    await p.getByRole('button', { name: 'Flow JSON' }).click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.workplot\.json$/);
     const path = join(dir, file.suggestedFilename());
@@ -152,10 +151,10 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     expect(payload.workflows).toHaveLength(2);
     expect(content).not.toContain('private');
     await p.goto(receiver.url + '/#/library');
-    const upload = p.getByLabel('Workflow package', { exact: true });
+    const upload = p.getByLabel('Flow package', { exact: true });
     await upload.setInputFiles(path);
     const dialog = p.getByRole('dialog', {
-      name: 'Import workflow',
+      name: 'Import flow',
       exact: true,
     });
     await expect(
@@ -165,7 +164,7 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
       dialog.getByText(/Tools & access.*Read only/).first(),
     ).toBeVisible();
     await dialog
-      .getByRole('button', { name: 'Import workflow', exact: true })
+      .getByRole('button', { name: 'Import flow', exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
     await expect(
@@ -177,9 +176,7 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     const received = p.url();
     expect(received.split('#')[1]).not.toContain(parent.id);
     await upload.setInputFiles(path);
-    await dialog
-      .getByRole('button', { name: 'Open installed workflow' })
-      .click();
+    await dialog.getByRole('button', { name: 'Open installed flow' }).click();
     await expect(dialog).toHaveCount(0);
     expect(p.url()).toBe(received);
     await expect(p.getByRole('button', { name: / · Menu$/ })).toHaveCount(1);
@@ -201,13 +198,46 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     await expect(search).toBeFocused();
     await search.press('Enter');
     await expect(heading).toBeFocused();
+    const composer = p.getByRole('region', { name: 'New run', exact: true });
+    const input = composer.getByRole('group', { name: 'Input', exact: true });
+    const execution = composer.getByRole('group', { name: 'Execution' });
+    await expect(
+      input.getByRole('button', { name: 'New input' }),
+    ).toBeVisible();
+    await expect(
+      input.getByRole('button', { name: 'Run selected input' }),
+    ).toHaveCount(0);
+    await expect(
+      execution.getByRole('button', { name: 'Run selected input' }),
+    ).toBeDisabled();
+    await composer.getByRole('button', { name: 'Run options' }).press('Enter');
+    await composer
+      .getByPlaceholder('이번 실행에서 맡길 일을 적어 주세요.')
+      .fill('Check the selected material');
+    await composer.getByRole('button', { name: 'Run options' }).press('Enter');
     await p.getByRole('button', { name: 'New input', exact: true }).click();
     await p.getByLabel('이번 작업 자료').fill('New material on the receiver');
     const started = p.waitForRequest(
       (req) =>
         req.method() === 'POST' && new URL(req.url()).pathname === '/api/runs',
     );
-    await p.getByRole('button', { name: 'Start run', exact: true }).click();
+    await p.getByRole('button', { name: 'Add input', exact: true }).click();
+    await p.getByRole('button', { name: 'New input', exact: true }).click();
+    await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await p.getByRole('button', { name: /^Select input ·/ }).click();
+    await expect(p.locator('[popover]:popover-open pre')).toHaveText(
+      'New material on the receiver',
+    );
+    await p.getByRole('button', { name: 'Done', exact: true }).click();
+    await p
+      .getByRole('button', { name: 'Run selected input', exact: true })
+      .click();
+    expect((await started).postDataJSON().taskRequest).toBe(
+      'Check the selected material',
+    );
+    expect((await started).postDataJSON().material.source).toBe(
+      'New material on the receiver',
+    );
     const runId = (await started).postDataJSON().id;
     await expect
       .poll(
@@ -247,7 +277,7 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     ).toBe('Local review criteria');
     await uploadUpdate();
     await dialog
-      .getByRole('button', { name: 'Update workflow', exact: true })
+      .getByRole('button', { name: 'Update flow', exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
     await expect(
@@ -333,10 +363,9 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
       links: [],
     });
     await page.goto(sender.url + '/#/library/' + source.id);
-    await page
-      .getByRole('button', { name: 'Create plugin', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Plugin', exact: true }).click();
     await dialog.getByLabel('Plugin name').fill('Brief interview');
     await expect(dialog.getByLabel('Include through')).toHaveValue('submit');
     await dialog.getByLabel('Expected input').fill('A case to design');
@@ -344,13 +373,14 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
     await dialog
       .getByLabel('Shareable sample (optional)')
       .fill('Case: Example seat reservation');
-    await dialog.getByRole('button', { name: 'Save plugin' }).click();
+    const fileEvent = page.waitForEvent('download');
+    await dialog
+      .getByRole('button', { name: 'Save and export plugin' })
+      .click();
     await expect(
       page.getByRole('heading', { name: 'Brief interview', exact: true }),
     ).toBeVisible();
-    const fileEvent = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Plugin actions' }).click();
-    await page.getByRole('menuitem', { name: 'Export plugin' }).click();
+
     const path = join(dir, 'brief.workplot.json');
     await (await fileEvent).saveAs(path);
     const raw = await readFile(path, 'utf8');
@@ -362,7 +392,7 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
       workspaceAccess: 'read-only',
     });
     await page.goto(receiver.url + '/#/library');
-    await page.getByLabel('Workflow package').setInputFiles(path);
+    await page.getByLabel('Flow package').setInputFiles(path);
     await expect(
       dialog.getByRole('region', { name: 'Plugin details' }),
     ).toContainText('Reviewed brief');
@@ -393,13 +423,13 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
       interview.getByRole('button', { name: 'Next' }),
     ).toBeDisabled();
     await expect(
-      page.getByRole('button', { name: 'Workflow settings' }),
+      page.getByRole('button', { name: 'Flow settings' }),
     ).toBeHidden();
     const answer = interview.getByLabel('Your answer');
     await answer.fill('Sample reservation.');
     await details.press('Enter');
     await expect(
-      page.getByRole('button', { name: 'Workflow settings' }),
+      page.getByRole('button', { name: 'Flow settings' }),
     ).toBeVisible();
     await details.press('Enter');
     await page.reload();
@@ -432,7 +462,7 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
       '#/runs/' + sampleId + '/review',
     );
     const settings = page.getByRole('button', {
-      name: 'Workflow settings',
+      name: 'Flow settings',
       exact: true,
     });
     await expect(page.getByRole('region', { name: '예약 실행' })).toBeHidden();
@@ -467,14 +497,14 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
       )
       .toBe('completed');
     await page.goto(receiver.url + '/#/library/' + installedId);
-    const connect = page.getByRole('button', { name: 'Connect to workflow' });
+    const connect = page.getByRole('button', { name: 'Connect to flow' });
     await connect.focus();
     await page.keyboard.press('Enter');
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(connect).toBeFocused();
     await connect.click();
-    await dialog.getByLabel('Destination workflow').selectOption(next.id);
+    await dialog.getByLabel('Destination flow').selectOption(next.id);
     await expect(dialog.getByLabel('Send result to')).toHaveValue('plan');
     const preview = dialog.getByRole('region', { name: 'Connection preview' });
     await expect(preview).toContainText('After · v2');
@@ -494,7 +524,7 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
     const update = await sender.get(
       '/workflows/' + bundle.root.id + '/versions/2/package',
     );
-    await page.getByLabel('Workflow package').setInputFiles({
+    await page.getByLabel('Flow package').setInputFiles({
       name: 'brief-v2.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(update)),
@@ -517,7 +547,23 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
       (req) =>
         req.method() === 'POST' && new URL(req.url()).pathname === '/api/runs',
     );
-    await page.getByRole('button', { name: 'Start run', exact: true }).click();
+    await page.getByRole('button', { name: 'Add input', exact: true }).click();
+    await page.getByRole('button', { name: 'New input', exact: true }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Close' })
+      .click();
+    await page.getByRole('button', { name: /^Select input ·/ }).click();
+    await expect(page.locator('[popover]:popover-open pre')).toHaveText(
+      'Case: New team case',
+    );
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Run selected input', exact: true })
+      .click();
+    expect((await started).postDataJSON().material.source).toBe(
+      'Case: New team case',
+    );
     const runId = (await started).postDataJSON().id;
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(answer).toBeInViewport();

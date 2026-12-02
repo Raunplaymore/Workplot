@@ -48,3 +48,42 @@ button.button {
     display: inline;
   }
 }
+
+/* Compact workspace tools share the same target and state across surfaces. */
+main :global([data-compact-tools]) > :is(button, a)[aria-label] {
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  width: auto;
+  height: auto;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  position: relative;
+}
+
+main :global([data-compact-tools]) > :is(button, a)[aria-label]:enabled:hover,
+main :global([data-compact-tools]) > a[aria-label]:hover {
+  color: var(--text);
+  background: var(--wash);
+}
+
+main
+  :global([data-compact-tools])
+  > button:is([aria-expanded='true'], [aria-pressed='true'])::before {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 2px;
+  background: currentColor;
+  border-radius: 2px;
+}
+
+@media (pointer: coarse) {
+  main :global([data-compact-tools]) > :is(button, a)[aria-label] {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}

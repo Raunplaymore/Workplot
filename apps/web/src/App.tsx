@@ -7,6 +7,12 @@ import {
   RotateCw,
   Wrench,
 } from 'lucide-react';
+import {
+  EditorSettings,
+  loadEditorPreferences,
+  persistEditorPreferences,
+  resetEditorPanelWidth,
+} from './EditorSettings';
 import { RunDetailDialog } from './RunDetailDialog';
 import styles from './App.module.css';
 import { WorkflowStudio, type RunListSnapshot } from './WorkflowStudio';
@@ -22,6 +28,11 @@ export function App() {
     error: '',
   });
   const [showApprovals, setShowApprovals] = useState(false);
+  const [editorVisible, setEditorVisible] = useState(false);
+  const [editorPreferences, setEditorPreferences] = useState(
+    loadEditorPreferences,
+  );
+  const [panelWidthRevision, setPanelWidthRevision] = useState(0);
   const connected = connection === 'connected';
   const pending =
     connected && !runList.error
@@ -107,6 +118,9 @@ export function App() {
         runList={runList}
         setRunList={setRunList}
         onShowTools={showTools}
+        onEditorVisible={setEditorVisible}
+        editorPreferences={editorPreferences}
+        panelWidthRevision={panelWidthRevision}
         codexAvailable={
           tools?.some(
             (tool) => tool.id === 'codex' && tool.status === 'detected',
@@ -116,6 +130,7 @@ export function App() {
       <footer
         className={styles.footer}
         data-action={connection === 'offline' || pending.length > 0}
+        data-editor={editorVisible}
       >
         <div className={styles.statusBar}>
           <span
@@ -206,56 +221,75 @@ export function App() {
             )}
           </RunDetailDialog>
         )}
-        <details className={styles.tools} ref={toolsPanel}>
-          <summary title="Agent tools" aria-label="Agent tools">
-            <Wrench className={styles.toolsIcon} size={16} aria-hidden="true" />
-            <span className={styles.toolsLabel}>Agent tools</span>
-          </summary>
-          <section id="agent-tools-panel" aria-labelledby="tools-title">
-            <h2 id="tools-title" ref={toolsTitle} tabIndex={-1}>
-              내 에이전트 도구
-            </h2>
-            <p>
-              설치를 먼저 확인하고, 실행할 때 Codex의 ChatGPT 로그인 상태를
-              확인합니다.
-            </p>
-            {toolsError || connection === 'offline' ? (
-              <p ref={toolsMessage} tabIndex={-1} role="alert">
-                도구 정보를 가져올 수 없습니다. 서버 연결을 확인하세요.
+        <div className={styles.footerTools}>
+          {editorVisible && (
+            <EditorSettings
+              preferences={editorPreferences}
+              change={(next) => {
+                persistEditorPreferences(next);
+                setEditorPreferences(next);
+              }}
+              resetWidth={() => {
+                resetEditorPanelWidth();
+                setPanelWidthRevision((value) => value + 1);
+              }}
+            />
+          )}
+          <details className={styles.tools} ref={toolsPanel}>
+            <summary title="Agent tools" aria-label="Agent tools">
+              <Wrench
+                className={styles.toolsIcon}
+                size={16}
+                aria-hidden="true"
+              />
+              <span className={styles.toolsLabel}>Agent tools</span>
+            </summary>
+            <section id="agent-tools-panel" aria-labelledby="tools-title">
+              <h2 id="tools-title" ref={toolsTitle} tabIndex={-1}>
+                내 에이전트 도구
+              </h2>
+              <p>
+                설치를 먼저 확인하고, 실행할 때 Codex의 ChatGPT 로그인 상태를
+                확인합니다.
               </p>
-            ) : tools === null ? (
-              <p ref={toolsMessage} tabIndex={-1} role="status">
-                설치된 도구 확인 중…
+              {toolsError || connection === 'offline' ? (
+                <p ref={toolsMessage} tabIndex={-1} role="alert">
+                  도구 정보를 가져올 수 없습니다. 서버 연결을 확인하세요.
+                </p>
+              ) : tools === null ? (
+                <p ref={toolsMessage} tabIndex={-1} role="status">
+                  설치된 도구 확인 중…
+                </p>
+              ) : (
+                <ul>
+                  {tools.map((tool) => (
+                    <li
+                      key={tool.id}
+                      ref={tool.id === 'codex' ? codexStatus : undefined}
+                      tabIndex={tool.id === 'codex' ? -1 : undefined}
+                    >
+                      <strong>
+                        {tool.id === 'claude' ? 'Claude Code' : 'Codex'}
+                      </strong>
+                      <span>
+                        {tool.status === 'detected'
+                          ? `설치 확인 · ${tool.version}`
+                          : tool.status === 'not_found'
+                            ? '서버에서 찾지 못함'
+                            : '버전 확인 실패'}
+                      </span>
+                      <small>로그인 미확인</small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p>
+                설치 후에도 찾지 못하면 도구가 실행되는 터미널에서 로컬 서버를
+                다시 시작하세요.
               </p>
-            ) : (
-              <ul>
-                {tools.map((tool) => (
-                  <li
-                    key={tool.id}
-                    ref={tool.id === 'codex' ? codexStatus : undefined}
-                    tabIndex={tool.id === 'codex' ? -1 : undefined}
-                  >
-                    <strong>
-                      {tool.id === 'claude' ? 'Claude Code' : 'Codex'}
-                    </strong>
-                    <span>
-                      {tool.status === 'detected'
-                        ? `설치 확인 · ${tool.version}`
-                        : tool.status === 'not_found'
-                          ? '서버에서 찾지 못함'
-                          : '버전 확인 실패'}
-                    </span>
-                    <small>로그인 미확인</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p>
-              설치 후에도 찾지 못하면 도구가 실행되는 터미널에서 로컬 서버를
-              다시 시작하세요.
-            </p>
-          </section>
-        </details>
+            </section>
+          </details>
+        </div>
       </footer>
     </div>
   );

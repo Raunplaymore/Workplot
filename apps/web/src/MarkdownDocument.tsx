@@ -8,9 +8,11 @@ import styles from './MarkdownDocument.module.css';
 export function MarkdownDocument({
   text,
   view = 'inline',
+  openRelativeLink,
 }: {
   text: string;
   view?: 'inline' | 'preview' | 'source';
+  openRelativeLink?: (href: string) => (() => void) | undefined;
 }) {
   if (view === 'source') {
     return (
@@ -62,14 +64,26 @@ export function MarkdownDocument({
               </div>
             ),
             img: ({ alt }) => <span>{alt || '이미지'}</span>,
-            a: ({ href, children }) =>
-              href && /^(https?:\/\/|mailto:)/i.test(href) ? (
-                <a href={href} target="_blank" rel="noopener noreferrer">
+            a: ({ href, children }) => {
+              if (href && /^(https?:\/\/|mailto:)/i.test(href))
+                return (
+                  <a href={href} target="_blank" rel="noopener noreferrer">
+                    {children}
+                  </a>
+                );
+              const open = href ? openRelativeLink?.(href) : undefined;
+              return open ? (
+                <button
+                  type="button"
+                  className={styles.relativeLink}
+                  onClick={open}
+                >
                   {children}
-                </a>
+                </button>
               ) : (
                 <span>{children}</span>
-              ),
+              );
+            },
           }}
         >
           {formatUiEvidenceMarkdown(text)}

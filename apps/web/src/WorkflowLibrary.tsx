@@ -1,12 +1,9 @@
 import { Close as DialogClose } from '@radix-ui/react-dialog';
+import { RunDetailDialog } from './RunDetailDialog';
 import { WorkflowSettingsModal } from './WorkflowSettingsModal';
-import { PluginActions } from './WorkflowPlugin';
+import { PluginActions, WorkflowExport } from './WorkflowPlugin';
 import { WorkflowUsage } from './WorkflowLinks';
-import {
-  downloadWorkflow,
-  WorkflowImport,
-  WorkflowOrigin,
-} from './WorkflowPackage';
+import { WorkflowImport, WorkflowOrigin } from './WorkflowPackage';
 import {
   readMaterialDraft,
   storeMaterialDraft,
@@ -24,16 +21,22 @@ import {
   anchorMenu,
   type MenuPosition,
 } from './ActionMenu';
-import { ActionButton } from './ActionButton';
 import {
   ArrowLeft,
+  FileText,
+  ListOrdered,
+  Repeat2,
+  SlidersHorizontal,
   ChevronDown,
+  Download,
+  Ellipsis,
+  Plus,
   GitBranch,
   Pencil,
   Play,
   Search,
   Settings2,
-  ArrowRight,
+  ChevronRight,
   Star,
 } from 'lucide-react';
 import { IconButton } from './IconButton';
@@ -93,6 +96,7 @@ function libraryChoice() {
     : '';
 }
 function LibraryAutoSession({ run }: { run: RunList[number] }) {
+  const [open, setOpen] = useState(false);
   const [eligible, setEligible] = useState(false);
   const [handoffOnly, setHandoffOnly] = useState(false);
   const [error, setError] = useState('');
@@ -128,12 +132,27 @@ function LibraryAutoSession({ run }: { run: RunList[number] }) {
   if (error) return <p role="alert">{error}</p>;
   return (
     eligible && (
-      <div className={styles.autoSession}>
-        <h3>
-          다음 세션 자동승인 <small>실행 v{run.workflowVersion}</small>
-        </h3>
-        <AutoSession id={run.id} canConfigure handoffOnly={handoffOnly} />
-      </div>
+      <>
+        <IconButton
+          icon={Repeat2}
+          label="Session auto-approval"
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+        />
+        {open && (
+          <RunDetailDialog
+            title="Session auto-approval"
+            close={() => setOpen(false)}
+          >
+            <div className={styles.autoSession}>
+              <p>
+                {run.name} · v{run.workflowVersion} · {run.id.slice(0, 8)}
+              </p>
+              <AutoSession id={run.id} canConfigure handoffOnly={handoffOnly} />
+            </div>
+          </RunDetailDialog>
+        )}
+      </>
     )
   );
 }
@@ -142,6 +161,7 @@ export function WorkflowLibrary({
   modelControl,
   starting,
   rows,
+  blockingRuns,
   prepare,
   startSaved,
   develop,
@@ -153,6 +173,7 @@ export function WorkflowLibrary({
   busy,
 }: {
   rows: RunList | null;
+  blockingRuns: RunList;
   developmentBusy: boolean;
   slotInfo: React.ReactNode;
   modelControl: React.ReactNode;
@@ -160,11 +181,13 @@ export function WorkflowLibrary({
     version: WorkflowVersion,
     request?: string,
     files?: RequestFiles,
+    material?: RunMaterial,
   ) => void;
   startSaved: (
     version: WorkflowVersion,
     request?: string,
     files?: RequestFiles,
+    material?: RunMaterial,
   ) => void;
   prepare: (
     version: WorkflowVersion,
@@ -275,9 +298,7 @@ export function WorkflowLibrary({
   const currentFolder = requested?.location ?? folder;
 
   const [record, setRecord] = useState<WorkflowVersion | null>(null);
-  const [savedInputOpen, setSavedInputOpen] = useState(false);
-  const savedInputPanelId = useId();
-  const savedInputHeadingId = useId();
+  const [exporting, setExporting] = useState<WorkflowVersion | null>(null);
   const [result, setResult] = useState<{
     id: string;
     text: string;
@@ -341,7 +362,6 @@ export function WorkflowLibrary({
   useEffect(() => {
     const c = new AbortController();
     setRecord(null);
-    setSavedInputOpen(false);
     setError('');
     if (id && selectedVersion)
       localRequest(
@@ -443,7 +463,6 @@ export function WorkflowLibrary({
       });
     return () => c.abort();
   }, [menuItem, menuVersion]);
-  const savedInput = version?.definition.input;
   useEffect(() => {
     if (!revealChoice) return;
     if (revealChoice === choice && !version) return;
@@ -470,48 +489,40 @@ export function WorkflowLibrary({
     version?.definition.steps.every(
       (step) => step.kind !== 'task' || step.agent !== 'unassigned',
     ) ?? false;
-  const runWithInput =
-    version &&
-    (plugin ? (
-      <IconButton
-        icon={Play}
-        label="Run plugin"
-        className={styles.primary}
-        aria-haspopup="dialog"
-        disabled={busy}
-        onClick={() => prepare(version, request.trim() || undefined, attached)}
-      />
-    ) : (
-      <ActionButton
-        type="button"
-        emphasis={
-          savedInput?.trim() && hasAssignedTools ? 'secondary' : 'primary'
-        }
-        aria-haspopup="dialog"
-        disabled={busy}
-        onClick={() => prepare(version, request.trim() || undefined, attached)}
-      >
-        New input
-      </ActionButton>
-    ));
-  const pluginActions = version && currentFolder === 'active' && (
+  const runPlugin = version && plugin && (
+    <IconButton
+      icon={Play}
+      label="Run plugin"
+      indicator="Run plugin"
+      className={styles.launch}
+      aria-haspopup="dialog"
+      disabled={busy}
+      onClick={() => prepare(version, request.trim() || undefined, attached)}
+    />
+  );
+  const pluginActions = version && plugin && currentFolder === 'active' && (
     <PluginActions
       key={'plugin-' + version.id + '/' + version.version}
       flow={version}
       targets={(entries ?? []).filter((x) => x.location === 'active')}
       saved={selectSaved}
       editSteps={canEdit ? () => edit(version.id) : undefined}
-    >
-      {plugin && runWithInput}
-    </PluginActions>
+    />
   );
   return (
     <section
       ref={libraryRef}
       className={styles.library}
       data-detail={Boolean(choice)}
-      aria-label="워크플로 보관함"
+      aria-label="플로우 보관함"
     >
+      {exporting && (
+        <WorkflowExport
+          flow={exporting}
+          close={() => setExporting(null)}
+          saved={selectSaved}
+        />
+      )}
       <div className={styles.list}>
         <div className={styles.libraryToolbar}>
           <label className={styles.search}>
@@ -520,7 +531,7 @@ export function WorkflowLibrary({
               ref={searchRef}
               type="search"
               aria-label="Search by name, goal, project or tag"
-              placeholder="Search workflows"
+              placeholder="Search flows"
               value={query}
               onChange={(e) => {
                 setFolder(currentFolder);
@@ -541,7 +552,7 @@ export function WorkflowLibrary({
             />
           </label>
           <select
-            aria-label="워크플로 위치"
+            aria-label="플로우 위치"
             value={currentFolder}
             onChange={(e) => {
               setFolder(e.target.value as Entry['location']);
@@ -549,11 +560,20 @@ export function WorkflowLibrary({
               setMenu(null);
             }}
           >
-            <option value="active">내 워크플로</option>
+            <option value="active">내 플로우</option>
             <option value="archived">보관함</option>
             <option value="trash">휴지통</option>
           </select>
-          <WorkflowImport imported={selectSaved} />
+          <div className={styles.libraryActions}>
+            <IconButton
+              icon={Plus}
+              label="New Flow"
+              onClick={() => {
+                location.hash = '#/new';
+              }}
+            />
+            <WorkflowImport imported={selectSaved} />
+          </div>
         </div>
         {query.trim() && entries && (
           <p className={styles.searchCount} role="status">
@@ -579,10 +599,10 @@ export function WorkflowLibrary({
         ) : !visible.length ? (
           <p>
             {currentFolder === 'archived' && !folderEntries.length
-              ? '보관한 워크플로가 없습니다.'
+              ? '보관한 플로우가 없습니다.'
               : entries.length
                 ? '검색 결과가 없습니다.'
-                : '저장한 워크플로가 없습니다.'}{' '}
+                : '저장한 플로우가 없습니다.'}{' '}
             {query && (
               <button
                 onClick={() => {
@@ -593,7 +613,7 @@ export function WorkflowLibrary({
                 Clear search
               </button>
             )}
-            {!entries.length && <a href="#/design">흐름 설계 열기</a>}
+            {!entries.length && <a href="#/design">플로우 설계 열기</a>}
           </p>
         ) : (
           <ul>
@@ -714,8 +734,9 @@ export function WorkflowLibrary({
                     action: () => edit(menu.item.id),
                   },
                   {
-                    label: 'Export workflow',
-                    action: () => void act(() => downloadWorkflow(menu.item)),
+                    label: 'Export flow',
+                    action: () =>
+                      void act(() => withVersion(menu.item, setExporting)),
                   },
                   {
                     label: 'Duplicate',
@@ -783,10 +804,10 @@ export function WorkflowLibrary({
           />
         )}
         {choice && !version && !error && (!entries || requested) && (
-          <p role="status">워크플로를 불러오는 중…</p>
+          <p role="status">플로우를 불러오는 중…</p>
         )}
         {choice && entries && !requested && (
-          <p role="alert">이 주소의 워크플로를 찾을 수 없습니다.</p>
+          <p role="alert">이 주소의 플로우를 찾을 수 없습니다.</p>
         )}
         {entries && error && <p role="alert">{error}</p>}
         {version && (
@@ -796,13 +817,29 @@ export function WorkflowLibrary({
                 <div className={styles.summaryInfo}>
                   <div className={styles.summaryHeading}>
                     <h2 tabIndex={-1}>{version.definition.name}</h2>
-                    <div className={styles.detailTools}>
+                    <div className={styles.detailTools} data-compact-tools>
+                      {(!plugin || currentFolder !== 'active') && (
+                        <IconButton
+                          icon={Pencil}
+                          label={'Edit saved v' + version.version}
+                          onClick={() => edit(version.id)}
+                          disabled={!canEdit || currentFolder === 'trash'}
+                        />
+                      )}
                       {currentFolder !== 'trash' && (
                         <LibrarySettings
                           key={version.id + '/' + version.version}
                           flow={version}
                           canEdit={canEdit}
                           editSettings={editSettings}
+                        />
+                      )}
+                      {currentFolder !== 'trash' && (
+                        <IconButton
+                          icon={Download}
+                          label="Export"
+                          aria-haspopup="dialog"
+                          onClick={() => setExporting(version)}
                         />
                       )}
                       {requested && (
@@ -819,30 +856,6 @@ export function WorkflowLibrary({
                       )}
                     </div>
                   </div>
-                  {waiting.length > 0 && (
-                    <nav
-                      className={styles.waitingActions}
-                      aria-label="Awaiting input"
-                    >
-                      {waiting.map((row) => (
-                        <a key={row.id} href={'#/runs/' + row.id + '/review'}>
-                          {row.gateKind === 'question'
-                            ? 'Answer question'
-                            : 'Review document'}
-                          <small>
-                            {row.name} · v{row.workflowVersion}
-                            {waiting.some(
-                              (other) =>
-                                other.id !== row.id &&
-                                other.name === row.name &&
-                                other.workflowVersion === row.workflowVersion,
-                            ) && ' · ' + row.id.slice(0, 8)}
-                          </small>
-                          <ArrowRight size={16} aria-hidden="true" />
-                        </a>
-                      ))}
-                    </nav>
-                  )}
                   <WorkflowOrigin
                     key={version.id + '/' + version.version}
                     flow={version}
@@ -862,7 +875,20 @@ export function WorkflowLibrary({
                         .join(' · ')}
                     </small>
                   ) : null}
-                  {version.definition.goal && <p>{version.definition.goal}</p>}
+                  {version.definition.goal &&
+                  version.definition.goal.length > 90 ? (
+                    <details
+                      key={version.id + '/' + version.version}
+                      className={styles.goal}
+                    >
+                      <summary>
+                        <span>{version.definition.goal.slice(0, 85)}…</span>
+                      </summary>
+                      <p>{version.definition.goal}</p>
+                    </details>
+                  ) : (
+                    version.definition.goal && <p>{version.definition.goal}</p>
+                  )}
                   {plugin && (
                     <dl className={styles.pluginContract}>
                       <dt>Input</dt>
@@ -872,172 +898,194 @@ export function WorkflowLibrary({
                     </dl>
                   )}
                   {plugin && pluginActions}
-                  {(!plugin || currentFolder !== 'active') && (
-                    <IconButton
-                      icon={Pencil}
-                      label={'Edit saved v' + version.version}
-                      onClick={() => edit(version.id)}
-                      disabled={!canEdit || currentFolder === 'trash'}
-                    />
-                  )}
                   <small>
                     {versionStatus(version.version, rows ? runs : null, true)}
                   </small>
                 </div>
-                {currentFolder !== 'trash' && (
-                  <div
-                    className={styles.summaryActions}
-                    data-preview-open={savedInputOpen}
-                  >
-                    {savedInput?.trim() && (
-                      <>
-                        <button
-                          type="button"
-                          className={styles.savedInputToggle}
-                          aria-expanded={savedInputOpen}
-                          aria-controls={savedInputPanelId}
-                          onClick={() => setSavedInputOpen(!savedInputOpen)}
-                        >
-                          Saved input
-                          <ChevronDown size={16} aria-hidden="true" />
-                        </button>
-                        <div
-                          id={savedInputPanelId}
-                          className={styles.savedInputPanel}
-                          hidden={!savedInputOpen}
-                        >
-                          {savedInputOpen && (
-                            <>
-                              <h3 id={savedInputHeadingId}>
-                                Saved input · v{version.version}
-                              </h3>
-                              <pre
-                                role="region"
-                                aria-labelledby={savedInputHeadingId}
-                                tabIndex={0}
-                              >
-                                {savedInput}
-                              </pre>
-                            </>
-                          )}
-                        </div>
-                        <ActionButton
-                          type="button"
-                          emphasis="primary"
-                          disabled={busy || !hasAssignedTools}
-                          onClick={() =>
-                            startSaved(
-                              version,
-                              request.trim() || undefined,
-                              attached,
-                            )
-                          }
-                        >
-                          {starting ? 'Starting…' : 'Run saved input'}
-                        </ActionButton>
-                      </>
-                    )}
-                    {(!plugin || currentFolder !== 'active') && runWithInput}
-                    {busy &&
-                      rows?.some((r) =>
-                        ['running', 'queued', 'waiting', 'unknown'].includes(
-                          r.status,
-                        ),
-                      ) && (
-                        <small>
-                          {plugin && currentFolder === 'active'
-                            ? '다른 실행이 끝나면 시작할 수 있습니다. 지금도 다른 흐름에 연결할 수 있습니다.'
-                            : '일반 실행은 진행 중인 작업이 끝난 뒤 사용할 수 있습니다.'}
-                        </small>
-                      )}
-                    <IconButton
-                      icon={GitBranch}
-                      label="Run development task"
-                      touchLabel="Development task"
-                      disabled={developmentBusy || !hasAssignedTools}
-                      onClick={() =>
-                        develop(version, request.trim() || undefined, attached)
-                      }
-                    />
-                    {slotInfo}
-                  </div>
-                )}
               </header>
             </div>
-            {!plugin && pluginActions}
-            <WorkflowUsage
-              key={version.id + '/' + version.version}
-              id={version.id}
-            />
-            <h3>작업 순서</h3>
-            <p>
-              {orderedSteps(version.definition)
-                .map((s) => s.title)
-                .join(' → ')}
-            </p>
-            {(!plugin ||
-              requiredInputFields(version.definition).length > 0) && (
-              <>
-                <h3>필요한 자료</h3>
-                <p>
-                  {requiredInputFields(version.definition).join(' · ') ||
-                    '이번 작업의 원본 자료'}
-                </p>
-              </>
+            {activeRun && (
+              <section
+                className={styles.activeStrip}
+                data-waiting={waiting.length > 0}
+                aria-label="Current run"
+              >
+                <span className={styles.sectionLabel}>
+                  {waiting.length ? 'Needs attention' : 'Current run'}
+                </span>
+                <nav
+                  className={styles.waitingActions}
+                  aria-label={
+                    waiting.length ? 'Awaiting input' : 'Current execution'
+                  }
+                >
+                  {(waiting.length ? waiting : [activeRun]).map((row) => (
+                    <div key={row.id} className={styles.activeRow}>
+                      {row.status === 'waiting' ? (
+                        <WaitingTarget
+                          row={row}
+                          distinguish={
+                            waiting.filter(
+                              (r) => r.workflowVersion === row.workflowVersion,
+                            ).length > 1
+                          }
+                        />
+                      ) : (
+                        <a
+                          className={styles.activeLink}
+                          href={'#/runs/' + row.id}
+                        >
+                          {row.status === 'queued' ? 'Queued' : 'Running'} · v
+                          {row.workflowVersion}
+                          <ChevronRight size={16} aria-hidden="true" />
+                        </a>
+                      )}
+                      {currentFolder !== 'trash' && (
+                        <LibraryAutoSession run={row} />
+                      )}
+                    </div>
+                  ))}
+                </nav>
+              </section>
             )}
-            {currentFolder !== 'trash' && (
-              <>
-                {modelControl}
-                <label className={styles.taskRequest}>
-                  이번 작업 요청 <small>선택</small>
-                  <textarea
-                    rows={2}
-                    maxLength={2000}
-                    value={request}
-                    placeholder="이번 실행에서 맡길 일을 적어 주세요."
-                    onChange={(e) =>
-                      setRequestDraft({ key: requestKey, text: e.target.value })
+            <div className={styles.workspace}>
+              {currentFolder !== 'trash' && (
+                <LibraryInputs
+                  key={version.id + '/' + version.version}
+                  version={version}
+                  busy={busy || !hasAssignedTools}
+                  starting={starting}
+                  developmentBusy={developmentBusy || !hasAssignedTools}
+                  start={(material) =>
+                    startSaved(
+                      version,
+                      request.trim() || undefined,
+                      attached,
+                      material,
+                    )
+                  }
+                  develop={(material) =>
+                    develop(
+                      version,
+                      request.trim() || undefined,
+                      attached,
+                      material,
+                    )
+                  }
+                  slotInfo={slotInfo}
+                  blockingRuns={blockingRuns.map((row) => ({
+                    ...row,
+                    name:
+                      entries?.find((entry) => entry.id === row.workflowId)
+                        ?.name ?? row.name,
+                  }))}
+                  pluginLaunch={runPlugin}
+                  customOptions={Boolean(request.trim() || attached)}
+                >
+                  {modelControl}
+                  <label className={styles.taskRequest}>
+                    이번 작업 요청 <small>선택</small>
+                    <textarea
+                      rows={2}
+                      maxLength={2000}
+                      value={request}
+                      placeholder="이번 실행에서 맡길 일을 적어 주세요."
+                      onChange={(e) =>
+                        setRequestDraft({
+                          key: requestKey,
+                          text: e.target.value,
+                        })
+                      }
+                    />
+                  </label>
+                  <RequestAttachments
+                    key={requestKey}
+                    value={files ?? { references: [] }}
+                    change={(files) =>
+                      setFilesDraft({ key: requestKey, files })
                     }
                   />
-                </label>
-                <RequestAttachments
-                  key={requestKey}
-                  value={files ?? { references: [] }}
-                  change={(files) => setFilesDraft({ key: requestKey, files })}
-                />
-
-                {activeRun && (
-                  <LibraryAutoSession key={activeRun.id} run={activeRun} />
-                )}
-              </>
-            )}
-            {last && (
-              <>
-                <h3>마지막 완성 문서</h3>
-                <a href={'#/runs/' + last.id}>
-                  Open result · {last.name} · v{last.workflowVersion}
-                </a>
-                {result?.id === last.id && (
-                  <pre aria-label="마지막 결과 미리보기">{result.text}</pre>
-                )}
-              </>
-            )}
-            {runs.length > 1 && (
-              <details className={styles.history}>
-                <summary>Run history ({runs.length})</summary>
-                <ul>
-                  {runs.map((row) => (
-                    <li key={row.id}>
-                      <a href={'#/runs/' + row.id}>
-                        {row.name} · v{row.workflowVersion}
-                      </a>{' '}
-                      <time dateTime={row.recordedAt}>
-                        {new Date(row.recordedAt).toLocaleString('ko-KR')}
-                      </time>
-                    </li>
+                </LibraryInputs>
+              )}
+              <section className={styles.outline} aria-label="Flow outline">
+                <h3>
+                  <ListOrdered size={16} aria-hidden="true" />
+                  Flow
+                </h3>
+                <ol>
+                  {orderedSteps(version.definition).map((step) => (
+                    <li key={step.id}>{step.title}</li>
                   ))}
-                </ul>
-              </details>
+                </ol>
+                {requiredInputFields(version.definition).length > 0 && (
+                  <p>
+                    <strong>Required input</strong>
+                    <br />
+                    {requiredInputFields(version.definition).join(' · ')}
+                  </p>
+                )}
+                <WorkflowUsage
+                  key={version.id + '/' + version.version}
+                  id={version.id}
+                />
+              </section>
+            </div>
+            {runs.length > 0 && (
+              <section
+                key={version.id}
+                className={styles.results}
+                aria-label="Run activity"
+              >
+                <h3>Run activity</h3>
+                {last && (
+                  <>
+                    <a
+                      className={styles.resultLink}
+                      aria-label={
+                        'Open result · ' +
+                        last.name +
+                        ' · v' +
+                        last.workflowVersion
+                      }
+                      href={
+                        '#/runs/' +
+                        last.id +
+                        (result?.id === last.id
+                          ? '?file=' + encodeURIComponent(result.file)
+                          : '')
+                      }
+                    >
+                      <FileText size={16} aria-hidden="true" />
+                      {result?.id === last.id ? result.file : 'Latest result'} ·
+                      v{last.workflowVersion}
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </a>
+                    {result?.id === last.id && (
+                      <details className={styles.preview}>
+                        <summary>Preview</summary>
+                        <pre aria-label="마지막 결과 미리보기">
+                          {result.text}
+                        </pre>
+                      </details>
+                    )}
+                  </>
+                )}
+                <details className={styles.history}>
+                  <summary>Run history ({runs.length})</summary>
+                  <ul>
+                    {runs.map((row) => (
+                      <li key={row.id}>
+                        <a href={'#/runs/' + row.id}>
+                          {row.name} · v{row.workflowVersion}
+                        </a>{' '}
+                        <time dateTime={row.recordedAt}>
+                          {new Date(row.recordedAt).toLocaleString('ko-KR')}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </section>
             )}
           </>
         )}
@@ -1062,7 +1110,7 @@ function LibrarySettings({
   return (
     <WorkflowSettingsModal
       trigger={
-        <IconButton icon={Settings2} label="Workflow settings" alignTip="end" />
+        <IconButton icon={Settings2} label="Flow settings" alignTip="end" />
       }
       description={
         <>
@@ -1087,7 +1135,340 @@ function LibrarySettings({
   );
 }
 
+function WaitingTarget({
+  row,
+  distinguish,
+}: {
+  row: RunList[number];
+  distinguish: boolean;
+}) {
+  const [target, setTarget] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    void localRequest(
+      '/runs/' + row.id + '/view',
+      'GET',
+      undefined,
+      controller.signal,
+    )
+      .then((r) => r.json())
+      .then((data) => {
+        const view = runViewSchema.parse(data);
+        if (controller.signal.aborted) return;
+        if (!view.gate) {
+          setTarget('');
+          return;
+        }
+        const label = view.gate.startNextSession
+          ? 'Next session'
+          : view.gate.kind === 'question'
+            ? view.gate.form?.field.prompt || view.gate.text
+            : view.results.at(-1);
+        setTarget(label || '');
+      })
+      .catch(() => {
+        /* The run link remains available while details are offline. */
+      });
+    return () => controller.abort();
+  }, [row]);
+  const action =
+    row.gateKind === 'question' ? 'Answer question' : 'Review document';
+  const label =
+    target || (row.gateKind === 'question' ? 'Question' : 'Pending review');
+  return (
+    <a
+      href={'#/runs/' + row.id + '/review'}
+      aria-label={
+        action +
+        ' · ' +
+        label +
+        ' · v' +
+        row.workflowVersion +
+        (distinguish ? ' · ' + row.id.slice(0, 8) : '')
+      }
+    >
+      <span className={styles.targetName}>{label}</span>
+      <small>
+        v{row.workflowVersion}
+        {distinguish && ' · ' + row.id.slice(0, 8)}
+      </small>
+      <ChevronRight size={16} aria-hidden="true" />
+    </a>
+  );
+}
+
+function blockingGate(row: RunList[number]) {
+  return row.status === 'waiting' && !row.quotaRetryAt
+    ? row.gateKind
+    : undefined;
+}
+
+function BlockingRunLink({
+  row,
+  distinguish,
+}: {
+  row: RunList[number];
+  distinguish: boolean;
+}) {
+  const gate = blockingGate(row);
+  const status =
+    gate === 'review'
+      ? '승인 대기'
+      : gate === 'question'
+        ? '답변 대기'
+        : row.status === 'unknown'
+          ? '종료 상태 미확인'
+          : row.quotaRetryAt
+            ? '사용 한도 대기'
+            : row.status === 'queued'
+              ? '실행 준비 중'
+              : row.status === 'waiting'
+                ? '실행 대기'
+                : '실행 중';
+  return (
+    <a
+      className={styles.blockingLink}
+      href={'#/runs/' + row.id + (gate ? '/review' : '')}
+    >
+      <span>
+        <strong>{row.name}</strong>
+        <small data-attention={Boolean(gate)}>
+          {status} · v{row.workflowVersion}
+          {distinguish && ' · ' + row.id.slice(0, 8)}
+        </small>
+      </span>
+      <ChevronRight size={16} aria-hidden="true" />
+    </a>
+  );
+}
+
+function RunBlockers({ id, runs }: { id: string; runs: RunList }) {
+  const [showAll, setShowAll] = useState(false);
+  const ordered = [...runs].sort(
+    (a, b) =>
+      Number(Boolean(blockingGate(b))) - Number(Boolean(blockingGate(a))),
+  );
+  const primary = ordered[0];
+  if (!primary) return null;
+  const distinguish = (row: RunList[number]) =>
+    runs.some(
+      (other) =>
+        other.id !== row.id &&
+        other.name === row.name &&
+        other.workflowVersion === row.workflowVersion,
+    );
+  return (
+    <section className={styles.blockers} aria-labelledby={id}>
+      <h4 id={id}>Run blocked</h4>
+      <div className={styles.blockerRow} id={id + '-runs'}>
+        <BlockingRunLink row={primary} distinguish={distinguish(primary)} />
+        {ordered.length > 1 && (
+          <IconButton
+            icon={Ellipsis}
+            label="View all blocking runs"
+            indicator={'+' + (ordered.length - 1)}
+            alignTip="end"
+            aria-haspopup="dialog"
+            onClick={() => setShowAll(true)}
+          />
+        )}
+      </div>
+      {showAll && (
+        <RunDetailDialog title="Blocking runs" close={() => setShowAll(false)}>
+          <ul className={styles.blockerList}>
+            {ordered.map((row) => (
+              <li key={row.id}>
+                <BlockingRunLink row={row} distinguish={distinguish(row)} />
+              </li>
+            ))}
+          </ul>
+        </RunDetailDialog>
+      )}
+    </section>
+  );
+}
+
+function LibraryInputs({
+  version,
+  busy,
+  starting,
+  developmentBusy,
+  blockingRuns,
+  start,
+  develop,
+  slotInfo,
+  pluginLaunch,
+  children,
+  customOptions,
+}: {
+  version: WorkflowVersion;
+  busy: boolean;
+  starting: boolean;
+  developmentBusy: boolean;
+  blockingRuns: RunList;
+  start: (material?: RunMaterial) => void;
+  develop: (material?: RunMaterial) => void;
+  slotInfo: React.ReactNode;
+  pluginLaunch: React.ReactNode;
+  children: React.ReactNode;
+  customOptions: boolean;
+}) {
+  const [materials, setMaterials] = useState<RunMaterial[]>([]);
+  const [index, setIndex] = useState(-1);
+  const [adding, setAdding] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsId = useId();
+  const pickerId = useId();
+  const reasonId = useId();
+  const blocked = blockingRuns.length > 0;
+  const material = materials[index];
+  const saved = version.definition.input?.trim();
+  const source = material?.source ?? saved;
+  const name = (m: RunMaterial) => m.name || m.source.split('\n')[0]!;
+  const selected = material
+    ? name(material)
+    : saved
+      ? 'Saved input'
+      : 'Select input';
+  return (
+    <section className={styles.controls} aria-label="New run">
+      <div className={styles.composerHeading}>
+        <h3>New run</h3>
+        <IconButton
+          icon={SlidersHorizontal}
+          label="Run options"
+          alignTip="end"
+          aria-expanded={optionsOpen}
+          aria-controls={optionsId}
+          data-configured={customOptions || undefined}
+          onClick={() => setOptionsOpen(!optionsOpen)}
+        />
+      </div>
+      {(!version.definition.plugin || saved) && (
+        <div role="group" aria-label="Input" className={styles.inputBar}>
+          <span className={styles.sectionLabel}>Input</span>
+          <div className={styles.inputField}>
+            {source && (
+              <button
+                type="button"
+                className={styles.selector}
+                popoverTarget={pickerId}
+                aria-label={'Select input · ' + selected}
+                disabled={!source}
+              >
+                <FileText size={16} aria-hidden="true" />
+                <span>{selected}</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+            )}
+            <div id={pickerId} popover="auto" className={styles.inputPicker}>
+              {materials.length > 0 ? (
+                <label>
+                  Input
+                  <select
+                    size={Math.min(
+                      5,
+                      Math.max(2, materials.length + Number(!!saved)),
+                    )}
+                    value={index}
+                    onChange={(e) => setIndex(Number(e.target.value))}
+                  >
+                    {saved && (
+                      <option value={-1}>
+                        Saved input · v{version.version}
+                      </option>
+                    )}
+                    {materials.map((m, i) => (
+                      <option key={i} value={i}>
+                        {name(m)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <strong>
+                  {selected} · v{version.version}
+                </strong>
+              )}
+              <pre tabIndex={0}>{source}</pre>
+              <button
+                type="button"
+                popoverTarget={pickerId}
+                popoverTargetAction="hide"
+              >
+                Done
+              </button>
+            </div>
+            {!version.definition.plugin && (
+              <IconButton
+                icon={Plus}
+                indicator={source ? undefined : 'Add input'}
+                label="New input"
+                alignTip="end"
+                aria-haspopup="dialog"
+                onClick={() => setAdding(true)}
+              />
+            )}
+          </div>
+        </div>
+      )}
+      <div id={optionsId} hidden={!optionsOpen} className={styles.runOptions}>
+        {children}
+      </div>
+      <div
+        className={styles.summaryActions}
+        role="group"
+        aria-label="Execution"
+      >
+        {pluginLaunch}
+        {(!version.definition.plugin || saved) && (
+          <IconButton
+            icon={Play}
+            indicator="Run"
+            className={styles.launch}
+            label={starting ? 'Starting…' : 'Run selected input'}
+            disabled={busy || !source}
+            aria-describedby={
+              blocked ? reasonId + ' ' + reasonId + '-runs' : undefined
+            }
+            onClick={() => start(material)}
+          />
+        )}
+
+        <IconButton
+          icon={GitBranch}
+          label="Run development task"
+          indicator="Dev run"
+          className={
+            blocked && !developmentBusy ? styles.launch : styles.devLaunch
+          }
+          disabled={developmentBusy}
+          onClick={() => develop(material)}
+        />
+        <div className={styles.capacity}>{slotInfo}</div>
+      </div>
+      {blocked && <RunBlockers id={reasonId} runs={blockingRuns} />}
+      {adding && (
+        <MaterialDialog
+          adding
+          version={version}
+          busy={false}
+          error=""
+          close={() => setAdding(false)}
+          start={(_, m) => {
+            setMaterials([...materials, m]);
+            setIndex(materials.length);
+            storeMaterialDraft(version, emptyMaterialDraft);
+            setAdding(false);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
 export function MaterialDialog({
+  adding = false,
   goal,
   taskRequest,
   changeRequest,
@@ -1101,7 +1482,8 @@ export function MaterialDialog({
   busy: boolean;
   goal?: string;
   taskRequest?: string;
-  changeRequest: (value: string | undefined) => void;
+  adding?: boolean;
+  changeRequest?: (value: string | undefined) => void;
   start: (v: WorkflowVersion, m: RunMaterial) => void;
   close: () => void;
   error: string;
@@ -1144,7 +1526,7 @@ export function MaterialDialog({
       <small>
         {version.definition.name} · v{version.version}
       </small>
-      <h2 id="material-title">새 자료로 실행</h2>
+      <h2 id="material-title">{adding ? 'New input' : '새 자료로 실행'}</h2>
       {version.definition.plugin?.sample && (
         <button
           onClick={() =>
@@ -1163,7 +1545,7 @@ export function MaterialDialog({
               type="checkbox"
               checked={taskRequest !== undefined}
               onChange={(e) =>
-                changeRequest(e.target.checked ? goal : undefined)
+                changeRequest?.(e.target.checked ? goal : undefined)
               }
             />
             Use goal as task request
@@ -1176,7 +1558,7 @@ export function MaterialDialog({
           <textarea
             aria-label="Task request"
             value={taskRequest}
-            onChange={(e) => changeRequest(e.target.value)}
+            onChange={(e) => changeRequest?.(e.target.value)}
           />
         </label>
       )}
@@ -1268,7 +1650,7 @@ export function MaterialDialog({
               busy || !source || source.length > 8000 || missing.length > 0
             }
           >
-            {busy ? 'Starting…' : 'Start run'}
+            {busy ? 'Starting…' : adding ? 'Add input' : 'Start run'}
           </button>
         </footer>
       </form>

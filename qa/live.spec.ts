@@ -127,11 +127,11 @@ for (const scenario of scenarios) {
     const evidence: Record<string, unknown> = { scenario: scenario.name };
     await page.goto('/');
     await page.getByRole('link', { name: 'Editor', exact: true }).click();
-    await page.getByRole('button', { name: 'Workflow list' }).click();
+    await page.getByRole('button', { name: 'Flow list' }).click();
     await page
-      .getByLabel('저장한 흐름')
+      .getByLabel('저장한 플로우')
       .selectOption({ label: '모퉁이서점 안내문 · Codex 승인 검증 · v1' });
-    await button(page, 'Open workflow').click();
+    await button(page, 'Open flow').click();
     const started = page.waitForResponse(
       (r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST',
     );
@@ -474,7 +474,7 @@ test('Q27 실제 Codex 변경안 취소·적용과 업무 미실행', async ({ p
   for (const action of ['취소', 'Apply changes']) {
     const dialog = page.getByRole('dialog');
     await page
-      .getByRole('form', { name: '말로 흐름 수정' })
+      .getByRole('form', { name: '말로 플로우 수정' })
       .getByLabel('변경 요청')
       .fill(request);
     const waiting = page.waitForResponse(
@@ -604,13 +604,13 @@ test('Q28 실제 Codex 목표 설계 취소·신규 저장과 업무 미실행',
   test.setTimeout(320_000);
   const goal = '매장 소개 초안을 쓰고 내 승인을 받은 뒤 수정본을 만들어줘';
   await page.goto('/#/design');
-  await button(page, 'Workflow list').click();
-  const library = page.getByLabel('저장한 흐름');
+  await button(page, 'Flow list').click();
+  const library = page.getByLabel('저장한 플로우');
   await library.selectOption({
     label: '모퉁이서점 안내문 · Codex 승인 검증 · v1',
   });
   const oldId = await library.inputValue();
-  await button(page, 'Open workflow').click();
+  await button(page, 'Open flow').click();
   await expect(library).toBeHidden();
   const { get, activity } = designChecks(page);
   const original = await get('workflows/' + oldId);
@@ -621,10 +621,9 @@ test('Q28 실제 Codex 목표 설계 취소·신규 저장과 업무 미실행',
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().endsWith('/api/runs')) runStarts++;
   });
-  for (const action of ['취소', 'Apply new workflow']) {
-    if (!(await library.isVisible()))
-      await button(page, 'Workflow list').click();
-    await button(page, 'Create workflow from goal').click();
+  for (const action of ['취소', 'Apply new flow']) {
+    if (!(await library.isVisible())) await button(page, 'Flow list').click();
+    await button(page, 'Create flow from goal').click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('업무 목표').fill(goal);
     const responding = page.waitForResponse(
@@ -658,7 +657,7 @@ test('Q28 실제 Codex 목표 설계 취소·신규 저장과 업무 미실행',
       await expect(wire).toContainText(step.title);
     await expect(wire).toContainText('사용자 승인');
     expect(await get('workflows')).toEqual(workflows);
-    if (action === 'Apply new workflow')
+    if (action === 'Apply new flow')
       await dialog.screenshot({ path: join(root, 'Q28-wire.png') });
     await dialog.getByRole('button', { name: action, exact: true }).click();
     await expect(dialog).toHaveCount(0);
@@ -736,11 +735,11 @@ for (const scenario of [
     test.setTimeout(320_000);
     const { request, answer, code } = scenario;
     await page.goto('/#/design');
-    await button(page, 'Workflow list').click();
+    await button(page, 'Flow list').click();
     await expect(
-      page.getByLabel('저장한 흐름').locator('option').nth(1),
+      page.getByLabel('저장한 플로우').locator('option').nth(1),
     ).toBeAttached();
-    await button(page, 'Create workflow from goal').click();
+    await button(page, 'Create flow from goal').click();
     const dialog = page.getByRole('dialog');
     const { get, activity } = designChecks(page);
     const workflows = await get('workflows');
@@ -802,7 +801,7 @@ for (const scenario of [
     }
     await expect(dialog.getByText(first.text, { exact: true })).toBeVisible();
     await expect(dialog.getByLabel('변경안 와이어')).toHaveCount(0);
-    await expect(button(page, 'Apply new workflow')).toHaveCount(0);
+    await expect(button(page, 'Apply new flow')).toHaveCount(0);
     await expect(button(page, 'Send answer')).toBeDisabled();
     await dialog.screenshot({ path: join(root, code + '-question.png') });
     await unchanged();
@@ -1016,7 +1015,8 @@ test('Q31 완료한 흐름의 AI 검토 지침을 바꾸고 새 승인 뒤 수�
   }
   const oldGate = await readReview(oldId);
   await button(page, 'Approve and continue').click();
-  const restart = page.getByText('Save instructions or rerun', {
+  const restart = page.getByRole('button', {
+    name: 'Save instructions or rerun',
     exact: true,
   });
   await expect(restart).toBeVisible({ timeout: 150000 });
@@ -1423,7 +1423,7 @@ test('Q37 한 줄 제안은 선택한 때만 Codex 변경안을 만들고 승인
   page,
 }) => {
   await page.goto('/#/design');
-  const composer = page.getByRole('form', { name: '말로 흐름 수정' });
+  const composer = page.getByRole('form', { name: '말로 플로우 수정' });
   const suggestion = composer.getByRole('button', {
     name: 'Review the draft before revision',
     exact: true,
@@ -1503,7 +1503,7 @@ test('Q38 새 자료로 실행하고 예전 결과의 버전을 다시 사용한
   const v1 = await post.json();
   await page.reload();
   await page.getByRole('searchbox').fill('첫 방문자');
-  const panel = page.getByRole('region', { name: '워크플로 보관함' });
+  const panel = page.getByRole('region', { name: '플로우 보관함' });
   await expect(panel.getByRole('heading', { name: base.name })).toBeVisible();
   const fav = panel.getByRole('button', {
     name: base.name + ' · Toggle favorite',
@@ -1529,13 +1529,17 @@ test('Q38 새 자료로 실행하고 예전 결과의 버전을 다시 사용한
       .fill('매장명: ' + shop + '\n주소: ' + address);
     await expect(dialog.getByLabel('주소', { exact: true })).toHaveCount(0);
     await expect(
-      dialog.getByRole('button', { name: 'Start run' }),
+      dialog.getByRole('button', { name: i ? 'Start run' : 'Add input' }),
     ).toBeDisabled();
     await dialog.getByLabel('영업시간', { exact: true }).fill(hours);
     const started = page.waitForResponse(
       (r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST',
     );
-    await dialog.getByRole('button', { name: 'Start run' }).click();
+    await dialog
+      .getByRole('button', { name: i ? 'Start run' : 'Add input' })
+      .click();
+    if (!i)
+      await panel.getByRole('button', { name: 'Run selected input' }).click();
     const state = await (await started).json();
     expect(state.summary.workflowVersion).toBe(1);
     const id = state.summary.id;
@@ -1623,7 +1627,7 @@ test('Q40 설계 스킬 탐색·지침 확인 후 실제 Codex 변경안 미리�
     if (['POST', 'PUT'].includes(r.method()) && !r.url().endsWith('/session'))
       observed.push(new URL(r.url()).pathname);
   });
-  const composer = page.getByRole('form', { name: '말로 흐름 수정' });
+  const composer = page.getByRole('form', { name: '말로 플로우 수정' });
   const field = composer.getByRole('textbox', { name: '변경 요청' });
   const request = '주소와 영업시간만 확인해줘';
   const designStart = (await logs('design-cli.jsonl')).length;
@@ -1789,9 +1793,9 @@ test('Q41 실행 스킬 적용 범위를 확인하고 저장 후 지정한 노�
     ref;
   expect(version.definition).toEqual(expected);
   await page.reload();
-  await button(page, 'Workflow list').click();
-  await page.getByLabel('저장한 흐름').selectOption(initial.id);
-  await button(page, 'Open workflow').click();
+  await button(page, 'Flow list').click();
+  await page.getByLabel('저장한 플로우').selectOption(initial.id);
+  await button(page, 'Open flow').click();
   await expect(
     page.locator('.react-flow__node[data-id="revision"]'),
   ).toContainText('$' + skillName);
@@ -1865,7 +1869,7 @@ test('Q42 보관함에서 개인 스킬 등록 후 명시적 업데이트로만 
   const before = await (await page.request.get('/api/runs')).json();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('searchbox').fill(definition.name);
-  await button(page, 'Workflow settings').click();
+  await button(page, 'Flow settings').click();
   await button(page, 'Register as Codex skill').click();
   const alias = 'workplot-qa-' + flow.id.slice(0, 8);
   await page.getByLabel('Codex 스킬 이름').fill(alias);
@@ -1885,7 +1889,7 @@ test('Q42 보관함에서 개인 스킬 등록 후 명시적 업데이트로만 
   expect(changed.ok()).toBe(true);
   await page.reload();
   await page.getByRole('searchbox').fill(definition.name);
-  await button(page, 'Workflow settings').click();
+  await button(page, 'Flow settings').click();
   await expect(panel).toContainText('등록된 v1');
   expect(await readFile(file, 'utf8')).toBe(original);
   await button(page, 'Manage skills').click();
@@ -1932,7 +1936,7 @@ test('Q43 예약 시각에 최신 파일로 한 번 실행하고 사용자 승�
   await writeFile(file, previous);
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('searchbox').fill(definition.name);
-  await button(page, 'Workflow settings').click();
+  await button(page, 'Flow settings').click();
   const panel = page.getByRole('region', { name: '예약 실행' });
   await panel.getByRole('button', { name: 'Add schedule' }).click();
   await panel.getByLabel('반복').selectOption('daily');
@@ -2191,17 +2195,18 @@ test('보관함에서 마지막 완료 버전과 저장 자료를 구분해 실�
   expect(created.status()).toBe(201);
   const { id } = await created.json();
   await page.reload();
-  const library = page.getByRole('region', { name: '워크플로 보관함' });
+  const library = page.getByRole('region', { name: '플로우 보관함' });
   const detail = library.locator('article');
   await page.getByRole('searchbox').fill(flow.name);
   await expect(detail.getByText('실행 전', { exact: true })).toBeVisible();
   await expect(
-    detail.getByRole('button', { name: 'Run saved input' }),
-  ).toHaveCount(0);
+    detail.getByRole('button', { name: 'Run selected input' }),
+  ).toBeDisabled();
   await detail.getByRole('button', { name: 'New input' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('이번 작업 자료').fill('방문지: 우에노 공원');
-  await dialog.getByRole('button', { name: 'Start run' }).click();
+  await dialog.getByRole('button', { name: 'Add input' }).click();
+  await detail.getByRole('button', { name: 'Run selected input' }).click();
   const result = page.getByRole('button', { name: 'plan.md', exact: true });
   await result.click({ timeout: 120000 });
   await expect(page.locator('[data-markdown-body]')).toContainText(
@@ -2228,11 +2233,14 @@ test('보관함에서 마지막 완료 버전과 저장 자료를 구분해 실�
   ).toBeVisible();
   await expect(
     detail.getByRole('link', { name: /Open result · .* · v1/ }),
-  ).toHaveAttribute('href', new URL(first).hash);
+  ).toHaveAttribute(
+    'href',
+    new URL(first).hash.split('?')[0] + '?file=plan.md',
+  );
   const request = page.waitForRequest(
     (r) => r.url().endsWith('/api/runs') && r.method() === 'POST',
   );
-  await detail.getByRole('button', { name: 'Run saved input' }).click();
+  await detail.getByRole('button', { name: 'Run selected input' }).click();
   expect((await request).postDataJSON()).toMatchObject({
     workflowId: id,
     workflowVersion: 2,
@@ -2251,11 +2259,14 @@ test('보관함에서 마지막 완료 버전과 저장 자료를 구분해 실�
   ).toBeVisible();
   await expect(
     detail.getByRole('link', { name: /Open result · .* · v2/ }),
-  ).toHaveAttribute('href', new URL(second).hash);
+  ).toHaveAttribute(
+    'href',
+    new URL(second).hash.split('?')[0] + '?file=plan.md',
+  );
   const restarted = page.waitForResponse(
     (r) => r.url().endsWith('/api/runs') && r.request().method() === 'POST',
   );
-  await detail.getByRole('button', { name: 'Run saved input' }).click();
+  await detail.getByRole('button', { name: 'Run selected input' }).click();
   const failedId = (await (await restarted).json()).summary.id;
   let pid = 0;
   await expect
@@ -2312,7 +2323,10 @@ test('보관함에서 마지막 완료 버전과 저장 자료를 구분해 실�
       );
       await expect(
         detail.getByRole('link', { name: /Open result · .* · v2/ }),
-      ).toHaveAttribute('href', new URL(second).hash);
+      ).toHaveAttribute(
+        'href',
+        new URL(second).hash.split('?')[0] + '?file=plan.md',
+      );
       const logRequest = page.waitForResponse(
         (r) =>
           new URL(r.url()).pathname === '/api/runs/' + failedId + '/events' &&
@@ -2399,7 +2413,7 @@ test('세션 승인으로 인계문이 연결되고 다음 승인에서 루프�
   expect(response.status()).toBe(201);
   await page.reload();
   await page.getByRole('searchbox').fill('세션 인계 QA');
-  await page.getByRole('button', { name: 'Run saved input' }).click();
+  await page.getByRole('button', { name: 'Run selected input' }).click();
   const accept = page.getByRole('button', {
     name: 'Approve and start next session',
   });

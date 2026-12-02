@@ -369,7 +369,7 @@ export function NodeShelf({
           ) : (
             <footer>
               <button disabled={busy} onClick={() => void propose(template)}>
-                Adapt to workflow
+                Adapt to flow
               </button>
             </footer>
           )}

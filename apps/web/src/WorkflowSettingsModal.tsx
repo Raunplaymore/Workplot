@@ -19,7 +19,7 @@ export function WorkflowSettingsModal({
     <Dialog.Root onOpenChange={onOpenChange}>
       <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
       <WorkspaceDialogSurface
-        title="Workflow settings"
+        title="Flow settings"
         description={description}
         toolbar={toolbar}
         closeLabel="Close settings"

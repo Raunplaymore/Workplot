@@ -1,10 +1,15 @@
 import { DocumentWorksheet } from './DocumentWorksheet';
 import { readWorksheet } from './worksheet';
+import { NewFlowChat } from './NewFlowChat';
 import { IconButton } from './IconButton';
 import { ActionButton } from './ActionButton';
 import { RunDocuments } from './RunDocuments';
 import { RunDocumentSearch, RunJump } from './RunLookup';
-import { rememberRun, RunWorkflowSwitch } from './RunWorkflowSwitch';
+import {
+  lastRunFile,
+  rememberRun,
+  RunWorkflowSwitch,
+} from './RunWorkflowSwitch';
 import { WorkflowLinkPicker } from './WorkflowLinks';
 import { EditorChat, type ChatTarget } from './EditorChat';
 import { WorkflowClassification } from './WorkflowClassification';
@@ -18,6 +23,15 @@ import { ApprovalChanges } from './ApprovalChanges';
 import { ActiveSessionCard } from './ActiveSessionCard';
 import { RunDetailDialog } from './RunDetailDialog';
 import { WorkflowSettingsDialog } from './WorkflowSettingsDialog';
+import { ProjectStructure } from './ProjectStructure';
+import {
+  initialProperties,
+  rememberCanvas,
+  rememberProperties,
+  restoreCanvas,
+  type EditorPreferences,
+} from './EditorSettings';
+import { ProjectSkills } from './ProjectSkills';
 import { projectFolder, GitRun } from './GitRun';
 import { NodeInstructions } from './NodeInstructions';
 import { LinkedInstructions } from './LinkedInstructions';
@@ -43,9 +57,13 @@ import { recoveryKey, readEditorRecovery } from './editor-recovery';
 import { NodeShelf } from './NodeShelf';
 import { WorkflowLibrary, MaterialDialog } from './WorkflowLibrary';
 import {
+  MemoryStick,
   Activity,
   Archive,
   ArchiveRestore,
+  Inbox,
+  ClipboardCheck,
+  MessageSquare,
   ArrowLeft,
   ArrowRight,
   Bot,
@@ -94,7 +112,6 @@ import {
   ReactFlow,
   type XYPosition,
   type Dimensions,
-  type Viewport,
   type ReactFlowInstance,
 } from '@xyflow/react';
 import {
@@ -197,14 +214,18 @@ function WireIcon() {
   );
 }
 
+function inboxRoute() {
+  return /^#\/inbox(?:\/|$)/.test(location.hash);
+}
+
 function routeRun() {
   const parsed = workflowIdSchema.safeParse(
     location.hash
-      .slice('#/runs/'.length)
+      .slice(inboxRoute() ? '#/inbox/'.length : '#/runs/'.length)
       .split('?')[0]!
       .replace(/\/(?:compare|review|log)$/, ''),
   );
-  return location.hash.startsWith('#/runs/') && parsed.success
+  return (inboxRoute() || location.hash.startsWith('#/runs/')) && parsed.success
     ? parsed.data
     : null;
 }
@@ -253,9 +274,11 @@ function documentUrl(route: DocumentRoute) {
   return designUrl(route.workflow) + '?' + params;
 }
 function screen() {
+  if (location.hash === '#/new') return 'chat';
   if (routeMaster()) return 'master';
   if (routeRun())
     return location.hash.endsWith('/compare') ? 'compare' : 'detail';
+  if (inboxRoute()) return 'inbox';
   if (
     location.hash.split('?')[0] === '#/library' ||
     location.hash.startsWith('#/library/')
@@ -272,12 +295,18 @@ export function WorkflowStudio({
   codexAvailable,
   connected,
   onShowTools,
+  onEditorVisible,
+  editorPreferences,
+  panelWidthRevision,
   runList: { rows, error: dashboardError },
   setRunList,
 }: {
   codexAvailable: boolean;
   connected: boolean;
   onShowTools: () => void;
+  onEditorVisible: (visible: boolean) => void;
+  editorPreferences: EditorPreferences;
+  panelWidthRevision: number;
   runList: RunListSnapshot;
   setRunList: Dispatch<SetStateAction<RunListSnapshot>>;
 }) {
@@ -292,6 +321,32 @@ export function WorkflowStudio({
   const [restored, setRestored] = useState(Boolean(initial));
   const [storageFailed, setStorageFailed] = useState(false);
   const [surface, setSurface] = useState(screen);
+  useEffect(
+    () => onEditorVisible(surface === 'design'),
+    [surface, onEditorVisible],
+  );
+  useEffect(() => {
+    try {
+      if (
+        !location.hash &&
+        !localStorage.getItem('workplot.visited') &&
+        !initial
+      ) {
+        location.replace('#/new');
+      }
+      localStorage.setItem('workplot.visited', '1');
+    } catch {
+      /* Explicit routes work without browser storage. */
+    }
+  }, [initial]);
+  const inbox = surface === 'inbox' || (surface === 'detail' && inboxRoute());
+  const pending =
+    inbox && connected && !dashboardError
+      ? rows?.filter(
+          (row) =>
+            row.status === 'waiting' && row.gateKind && !row.quotaRetryAt,
+        )
+      : undefined;
   const [target, setTarget] = useState(designTarget);
   const [routeProblem, setRouteProblem] = useState('');
   const [routeAttempt, retryRoute] = useState(0);
@@ -307,7 +362,16 @@ export function WorkflowStudio({
   const [newKind, setNewKind] = useState<Step['kind'] | 'ai-review' | 'shelf'>(
     'task',
   );
-  const [properties, setProperties] = useState(true);
+  const [properties, setProperties] = useState(() =>
+    initialProperties(editorPreferences.properties),
+  );
+  useEffect(() => {
+    if (surface === 'design')
+      setProperties(initialProperties(editorPreferences.properties));
+  }, [surface, editorPreferences.properties]);
+  useEffect(() => {
+    if (surface === 'design') rememberProperties(properties);
+  }, [surface, properties]);
   const [flowSettings, setFlowSettings] = useState(
     initial?.flowSettings ?? false,
   );
@@ -335,7 +399,6 @@ export function WorkflowStudio({
   const graph = useRef<HTMLDivElement>(null);
   const reveal = useRef<string | null>(null);
   const [canvasSession, setCanvasSession] = useState(0);
-  const viewport = useRef<Viewport | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [wireMenu, setWireMenu] = useState<{
     id: string;
@@ -386,7 +449,9 @@ export function WorkflowStudio({
         )));
   const [detailsRun, setDetailsRun] = useState('');
   const [hiddenDetailsRun, setHiddenDetailsRun] = useState('');
-  const [hiddenDocumentsRun, setHiddenDocumentsRun] = useState('');
+  const [hiddenDocumentsRun, setHiddenDocumentsRun] = useState(() =>
+    inboxRoute() ? (routeRun() ?? '') : '',
+  );
   const showRunDetails = taskFocus
     ? detailsRun === run?.summary.id
     : hiddenDetailsRun !== run?.summary.id;
@@ -411,6 +476,9 @@ export function WorkflowStudio({
   const requestedStart = useRef<{ id: string; key: string } | null>(null);
   const [error, setError] = useState('');
   const [handoffFlow, setHandoffFlow] = useState('');
+  const [modelOptionsOpen, setModelOptionsOpen] = useState(false);
+  const modelOptions = useRef<HTMLDivElement>(null);
+  const modelOptionsId = useId();
   const [modelChoice, setModelChoice] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [effort, setEffort] = useState<ModelSettings['effort']>();
@@ -631,6 +699,7 @@ export function WorkflowStudio({
       const id = routeRun();
       setLookup(undefined);
       setRunFile(id ? readRunFile() : null);
+      if (id && inboxRoute()) setHiddenDocumentsRun(id);
       setError('');
       if (id && id !== runId) {
         setRunId(id);
@@ -804,7 +873,7 @@ export function WorkflowStudio({
         saved?.id === designTarget() &&
         saved?.definition.steps.some((s) => s.id === id)
       )
-        inspect(id);
+        inspect(id, false);
     }
     restoreStep();
     window.addEventListener('hashchange', restoreStep);
@@ -936,7 +1005,7 @@ export function WorkflowStudio({
   const chosenFile = routeRun() === run?.summary.id ? runFile : null;
   const rememberedRun = run?.summary.id;
   const rememberedWorkflow = run?.summary.workflowId;
-  const visibleFile = chosenFile ?? preview?.name;
+  const visibleFile = preview?.name;
   const rememberedFile =
     visibleFile && run?.results.includes(visibleFile) ? visibleFile : undefined;
   useEffect(() => {
@@ -953,13 +1022,28 @@ export function WorkflowStudio({
     routeRun() === run.summary.id &&
     (location.hash.endsWith('/review') ||
       location.hash === '#/runs/' + run.summary.id);
+  const readingResult =
+    surface === 'detail' &&
+    !logRoute &&
+    run?.summary.id === routeRun() &&
+    (run?.summary.status === 'completed' || run?.summary.status === 'failed');
+  const availableFile = (name?: string | null) =>
+    name && run?.results.includes(name) ? name : undefined;
+  const fileToOpen =
+    availableFile(chosenFile) ??
+    (autoOpenReview && gateId ? reviewFile : undefined) ??
+    (readingResult && run
+      ? (availableFile(preview?.name) ??
+        availableFile(lastRunFile(run.summary.workflowId, run.summary.id)) ??
+        run.results.at(-1))
+      : undefined);
   useEffect(() => {
-    const file =
-      chosenFile ?? (autoOpenReview && gateId ? reviewFile : undefined);
+    const file = fileToOpen;
     if (
+      surface !== 'detail' ||
       !file ||
       !runId ||
-      !run?.results.includes(file) ||
+      routeRun() !== runId ||
       (preview?.name === file &&
         (!gateId || file !== reviewFile || previewedGate === gateId))
     )
@@ -985,14 +1069,7 @@ export function WorkflowStudio({
         if (!c.signal.aborted) setError(message(e));
       });
     return () => c.abort();
-  }, [
-    autoOpenReview,
-    reviewFile,
-    gateId,
-    runId,
-    chosenFile,
-    run?.results.length,
-  ]);
+  }, [surface, fileToOpen, reviewFile, gateId, runId]);
   const failedCommit =
     run?.summary.status === 'failed' &&
     executionSteps.some(
@@ -1071,12 +1148,11 @@ export function WorkflowStudio({
     setHistory([]);
     reveal.current = null;
     if (!keepView) {
-      viewport.current = null;
       setCanvasSession((s) => s + 1);
       setNodeSizes({});
       setDragging(null);
       setFlowSettings(false);
-      setProperties(true);
+      setProperties(initialProperties(editorPreferences.properties));
     }
     const restored =
       keepView && definition.steps.some((s) => s.id === selected);
@@ -1084,6 +1160,15 @@ export function WorkflowStudio({
     setChoice(record?.id ?? '');
     setLibrary(false);
   }
+  const openingViewport = useMemo(
+    () =>
+      surface === 'design' &&
+      editorPreferences.canvas === 'restore' &&
+      saved?.id
+        ? restoreCanvas(saved.id)
+        : undefined,
+    [surface, editorPreferences.canvas, saved?.id, canvasSession],
+  );
   const waitingForDesign =
     surface === 'design' && target !== null && saved?.id !== target;
   useEffect(() => {
@@ -1102,7 +1187,7 @@ export function WorkflowStudio({
     }
     if (saved?.id === target || designTarget() !== target) return;
     if (!workflowIdSchema.safeParse(target).success) {
-      setRouteProblem('워크플로 주소가 올바르지 않습니다.');
+      setRouteProblem('플로우 주소가 올바르지 않습니다.');
       return;
     }
     const recovered = readEditorRecovery(target);
@@ -1331,7 +1416,9 @@ export function WorkflowStudio({
                 '’ 단계의 전달받을 문서를 확인하세요. 앞서 실행되는 작업의 결과만 연결할 수 있습니다.',
             );
           }
-          throw new Error('흐름 이름과 각 작업 단계의 제목·지침을 입력하세요.');
+          throw new Error(
+            '플로우 이름과 각 작업 단계의 제목·지침을 입력하세요.',
+          );
         }
         const response = saved
           ? await localRequest('/workflows/' + saved.id, 'PUT', {
@@ -1489,7 +1576,7 @@ export function WorkflowStudio({
           if (routeRun() === runId) setRun(updated);
           throw Error(
             edit.rule
-              ? '규칙과 수정본을 저장하지 못했습니다. 현재 흐름 버전과 승인 상태를 확인하거나 이번 결과만 승인하세요.'
+              ? '규칙과 수정본을 저장하지 못했습니다. 현재 플로우 버전과 승인 상태를 확인하거나 이번 결과만 승인하세요.'
               : '승인 상태가 변경되어 수정본을 저장하지 못했습니다. 현재 결과를 확인하세요.',
             { cause: error },
           );
@@ -1501,6 +1588,22 @@ export function WorkflowStudio({
       setRun(updated);
       if (edit) setPreview({ name: edit.file, text: edit.text });
       setEditing(undefined);
+      if (inboxRoute() && !updated.gate) {
+        setRunList((current) => ({
+          ...current,
+          rows:
+            current.rows?.map((row) =>
+              row.id === runId
+                ? {
+                    ...row,
+                    status: updated.summary.status,
+                    gateKind: undefined,
+                  }
+                : row,
+            ) ?? null,
+        }));
+        location.replace('#/inbox');
+      }
     });
   }
   function showFile(
@@ -1779,16 +1882,19 @@ export function WorkflowStudio({
   const gitSlotAvailable = slotDataReady && freeSlots > 0;
   const slotInfo = (
     <>
-      <button
-        type="button"
+      <IconButton
+        icon={MemoryStick}
+        alignTip="end"
         aria-haspopup="dialog"
         disabled={!slotSettings}
         onClick={() => slotDialog.current?.showModal()}
-      >
-        {slotDataReady
-          ? `Slots ${activeRows.length}/${slotLimit} · ${freeSlots} available`
-          : 'Checking slots…'}
-      </button>
+        label={
+          slotDataReady
+            ? `Slots ${activeRows.length}/${slotLimit} · ${freeSlots} available`
+            : 'Checking slots…'
+        }
+        indicator={slotDataReady ? `${activeRows.length}/${slotLimit}` : '—/—'}
+      />
       <dialog
         ref={slotDialog}
         className={styles.slotDialog}
@@ -1874,9 +1980,7 @@ export function WorkflowStudio({
     if (development && !slotDataReady) return 'Checking available slots.';
     if (occupyingRun && !(development && gitSlotAvailable)) {
       const label =
-        (occupyingRun.workflowId === saved?.id
-          ? 'This workflow'
-          : 'Another workflow') +
+        (occupyingRun.workflowId === saved?.id ? 'This flow' : 'Another flow') +
         ' v' +
         occupyingRun.workflowVersion;
       if (!development && !startDisabledReason(true)) {
@@ -1900,7 +2004,7 @@ export function WorkflowStudio({
       return label + '이 running입니다. 실행 현황에서 진행 상황을 확인하세요.';
     }
     if (!codexAvailable) return 'Check the Codex connection in Agent tools.';
-    if (!saved || dirty) return 'Save the workflow first.';
+    if (!saved || dirty) return 'Save the flow first.';
     if (invalidAgent) return 'Assign a tool to each task.';
     if (checkingRun || busy) return 'Processing the current request.';
     return '';
@@ -1916,7 +2020,7 @@ export function WorkflowStudio({
       aria-disabled={saveDisabled}
       ref={saveTrigger}
       aria-keyshortcuts="Meta+S Control+S"
-      title="Save workflow (⌘S / Ctrl+S)"
+      title="Save flow (⌘S / Ctrl+S)"
       onClick={() => {
         if (!saveDisabled) save();
       }}
@@ -1924,6 +2028,18 @@ export function WorkflowStudio({
       <Save size={15} aria-hidden="true" /> Save
     </ActionButton>
   );
+  const impactVersion = dirty
+    ? (saved?.version ?? 0) + 1
+    : saved && lastSaved?.id === saved.id && lastSaved.version === saved.version
+      ? saved.version
+      : null;
+  const impactMessage =
+    impactVersion === null
+      ? undefined
+      : (dirty ? '저장하면' : '저장 완료 ·') +
+        ' 새로 시작하는 실행에 v' +
+        impactVersion +
+        '이 적용됩니다. 진행 중인 실행과 그 루프의 다음 회차는 시작 버전을 유지합니다.';
   const saveStatus = (
     <span role="status" className={styles.version}>
       {saving
@@ -1941,8 +2057,8 @@ export function WorkflowStudio({
     'Delete step': Trash2,
     'Stop run': Square,
     'Retry failed step': Redo2,
-    'Open workflow': FolderOpen,
-    'New workflow': FilePlus,
+    'Open flow': FolderOpen,
+    'New flow': FilePlus,
     'Save to my nodes': Save,
     'My nodes': FolderOpen,
   };
@@ -1978,19 +2094,24 @@ export function WorkflowStudio({
         stepId &&
         !record.definition.steps.some((item) => item.id === stepId)
       ) {
-        setError('선택한 단계는 최신 저장 워크플로에서 삭제되었습니다.');
+        setError('선택한 단계는 최신 저장 플로우에서 삭제되었습니다.');
         return;
       }
       reset(record.definition, record);
-      if (settings) setFlowSettings(true);
+      if (settings) {
+        setFlowSettings(true);
+        setProperties(true);
+      }
       if (stepId) {
         inspect(stepId);
         reveal.current = stepId;
       }
-      location.hash = designUrl(record.id);
+      location.hash =
+        designUrl(record.id) +
+        (stepId ? '?step=' + encodeURIComponent(stepId) : '');
     });
   }
-  function inspect(id: string) {
+  function inspect(id: string, revealProperties = true) {
     if (saved && designTarget() === saved.id && !readDocumentRoute())
       window.history.replaceState(
         window.history.state,
@@ -2000,7 +2121,7 @@ export function WorkflowStudio({
     select(id);
     setSelectedWire('');
     setFlowSettings(false);
-    setProperties(true);
+    if (revealProperties) setProperties(true);
   }
   const stopRunButton =
     active &&
@@ -2350,6 +2471,34 @@ export function WorkflowStudio({
     rows?.find((row) => row.id === runId)?.name ??
     record?.definition.name ??
     '실행과 결과';
+  const failed = run?.summary.status === 'failed';
+  const inProgress =
+    run &&
+    !taskFocus &&
+    !run.gate &&
+    ['running', 'queued'].includes(run.summary.status);
+  const stageId =
+    run?.stepId ?? (endedStep?.runId === runId ? endedStep?.stepId : null);
+  const stageTitle =
+    executionSteps.find((step) => step.id === stageId)?.title ?? stageId;
+  const permissionRecovery = (
+    <>
+      {' '}
+      {run?.workspaceBlocked && run.stepId && (
+        <div>
+          <p>
+            권한을 확인하고 흐름을 저장한 뒤, 저장한 버전으로 개발 작업을
+            시작하세요.
+          </p>
+          {button(
+            'Edit node permissions',
+            () => openWorkflow(run.summary.workflowId, run.stepId ?? undefined),
+            busy || dirty || !connected,
+          )}
+        </div>
+      )}
+    </>
+  );
   const documentNavigation = (
     <>
       {run && (
@@ -2509,32 +2658,50 @@ export function WorkflowStudio({
         </span>
         <a
           href="#/runs"
+          aria-label="Runs"
           aria-current={
-            surface !== 'design' && surface !== 'library' ? 'page' : undefined
+            !inbox &&
+            surface !== 'chat' &&
+            surface !== 'design' &&
+            surface !== 'library'
+              ? 'page'
+              : undefined
           }
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 4h6v6H3zM13 5h8M13 9h6M3 14h6v6H3zM13 15h8M13 19h6" />
           </svg>
-          Runs
+          <span aria-hidden="true">Runs</span>
         </a>
         <a
           href="#/library"
+          aria-label="Library"
           aria-current={surface === 'library' ? 'page' : undefined}
         >
           <FolderOpen aria-hidden="true" />
-          Library
+          <span aria-hidden="true">Library</span>
         </a>
         <a
           href={designUrl(saved?.id)}
+          aria-label="Editor"
           aria-current={surface === 'design' ? 'page' : undefined}
         >
           <WireIcon />
-          Editor
+          <span aria-hidden="true">Editor</span>
+        </a>
+        <a
+          href="#/inbox"
+          aria-label="Inbox"
+          aria-current={inbox ? 'page' : undefined}
+        >
+          <Inbox aria-hidden="true" />
+          <span aria-hidden="true">Inbox</span>
         </a>
       </nav>
       <main
         className={styles.workspace}
+        data-inbox={inbox || undefined}
+        data-inbox-detail={(inbox && surface === 'detail') || undefined}
         onKeyDown={(e) => {
           if (
             surface === 'design' &&
@@ -2556,6 +2723,7 @@ export function WorkflowStudio({
       >
         <header
           className={styles.header}
+          data-editor={surface === 'design' && !waitingForDesign}
           data-runs={
             surface === 'monitor' ||
             surface === 'detail' ||
@@ -2565,9 +2733,9 @@ export function WorkflowStudio({
           {(surface === 'detail' || surface === 'compare') && (
             <a
               className={styles.runBack}
-              href="#/runs"
-              aria-label="Back to Runs"
-              title="Back to Runs"
+              href={inbox ? '#/inbox' : '#/runs'}
+              aria-label={inbox ? 'Back to Inbox' : 'Back to Runs'}
+              title={inbox ? 'Back to Inbox' : 'Back to Runs'}
             >
               <ArrowLeft size={18} aria-hidden="true" />
             </a>
@@ -2587,10 +2755,14 @@ export function WorkflowStudio({
                 ) : (
                   draft.name || '새 작업 흐름'
                 )
+              ) : surface === 'chat' ? (
+                'New Flow'
               ) : surface === 'library' ? (
-                '내 워크플로'
+                '내 플로우'
+              ) : surface === 'inbox' ? (
+                'Inbox'
               ) : surface === 'monitor' ? (
-                '워크플로 대시보드'
+                '플로우 대시보드'
               ) : surface === 'compare' ? (
                 '문서 비교'
               ) : surface === 'master' ? (
@@ -2601,8 +2773,8 @@ export function WorkflowStudio({
                   className={styles.workflowSwitch}
                   aria-haspopup="dialog"
                   aria-expanded={lookup === 'workflow'}
-                  aria-label={'Switch workflow · ' + runTitle}
-                  title="Switch workflow"
+                  aria-label={'Switch flow · ' + runTitle}
+                  title="Switch flow"
                   onClick={() => setLookup('workflow')}
                 >
                   <span>{runTitle}</span>
@@ -2655,18 +2827,24 @@ export function WorkflowStudio({
                   )}
                 </span>
               </div>
-              {(dirty ||
-                (saved &&
-                  lastSaved?.id === saved.id &&
-                  lastSaved.version === saved.version)) && (
-                <small role="status" style={{ flexBasis: '100%' }}>
-                  {dirty ? '저장하면' : '저장 완료 ·'} 새로 시작하는 실행에 v
-                  {dirty ? (saved?.version ?? 0) + 1 : saved?.version}이
-                  적용됩니다. 진행 중인 실행과 그 루프의 다음 회차는 시작 버전을
-                  유지합니다.
+              {impactMessage && (
+                <small
+                  role="status"
+                  className={styles.versionImpact}
+                  title={impactMessage}
+                >
+                  <span
+                    className={styles.versionImpactShort}
+                    aria-hidden="true"
+                  >
+                    {dirty ? '저장 시 · ' : ''}새 실행 v{impactVersion}
+                  </span>
+                  <span className={styles.versionImpactDetail}>
+                    {impactMessage}
+                  </span>
                 </small>
               )}
-              <div className={styles.headerActions}>
+              <div className={styles.headerActions} data-compact-tools>
                 {saved && !dirty && !saving && (
                   <a
                     className={styles.viewRuns}
@@ -2713,17 +2891,36 @@ export function WorkflowStudio({
                 <button
                   type="button"
                   className={styles.workflowListTool}
-                  aria-label="Workflow list"
-                  title="Workflow list"
+                  aria-label="Flow list"
+                  title="Flow list"
                   aria-expanded={library}
                   onClick={() => setLibrary(!library)}
                 >
                   <ListTree size={16} aria-hidden="true" />
-                  <span className={styles.editorToolLabel}>Workflow list</span>
+                  <span className={styles.editorToolLabel}>Flow list</span>
                 </button>
-                <div className={styles.buttons}>
+                {draft.projectFolder && (
+                  <ProjectStructure
+                    key={draft.projectFolder.folderKey}
+                    folder={draft.projectFolder}
+                    navigationBlocked={dirty}
+                    openStep={openWorkflow}
+                  />
+                )}
+                <div className={styles.buttons} data-compact-tools>
                   <div className={styles.runOptions}>
-                    <details>
+                    <details
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'Escape' &&
+                          event.currentTarget.open
+                        ) {
+                          event.stopPropagation();
+                          event.currentTarget.open = false;
+                          event.currentTarget.querySelector('summary')?.focus();
+                        }
+                      }}
+                    >
                       <summary>
                         <Settings2 size={16} aria-hidden="true" /> Run settings
                       </summary>
@@ -2756,20 +2953,29 @@ export function WorkflowStudio({
                         </button>
                         <button
                           type="button"
+                          aria-expanded={modelOptionsOpen}
+                          aria-controls={modelOptionsId}
                           onClick={() => {
-                            setProperties(true);
-                            setFlowSettings(true);
-                            requestAnimationFrame(() =>
-                              stepPanel.current
-                                ?.querySelector<HTMLSelectElement>(
-                                  'select[aria-label="모델"]',
-                                )
-                                ?.focus(),
-                            );
+                            setModelOptionsOpen(!modelOptionsOpen);
+                            if (!modelOptionsOpen) {
+                              requestAnimationFrame(() =>
+                                modelOptions.current
+                                  ?.querySelector('select')
+                                  ?.focus(),
+                              );
+                            }
                           }}
                         >
                           GPT settings
                         </button>
+                        <div
+                          id={modelOptionsId}
+                          ref={modelOptions}
+                          className={styles.modelOptions}
+                          hidden={!modelOptionsOpen}
+                        >
+                          {modelFields}
+                        </div>
                         {saved && slotInfo}
                       </div>
                     </details>
@@ -2926,41 +3132,23 @@ export function WorkflowStudio({
                 />
               )}
               <div className={styles.buttons}>
-                {run?.summary.status === 'failed' &&
-                  run.failureId &&
-                  button(
-                    failedCommit ? 'Retry commit step' : 'Retry failed step',
-                    () =>
-                      perform(async () => {
-                        const response = await localRequest(
-                          '/runs/' + run.summary.id + '/retry',
-                          'POST',
-                          { failureId: run.failureId },
-                        );
-                        setRun(runViewSchema.parse(await response.json()));
-                        setPreview(null);
-
-                        setPreviewedGate('');
-                      }),
-                    busy || !connected || !codexAvailable,
-                  )}
                 {(!taskFocus || !run?.gate) && stopRunButton}
               </div>
             </>
           )}
         </header>
         {waitingForDesign && (
-          <section aria-label="워크플로 열기">
+          <section aria-label="플로우 열기">
             {routeProblem ? (
               <>
                 <p role="alert">{routeProblem}</p>
                 <button onClick={() => retryRoute((n) => n + 1)}>
                   Retry
                 </button>{' '}
-                <a href="#/library">내 워크플로</a>
+                <a href="#/library">내 플로우</a>
               </>
             ) : (
-              <p>워크플로를 여는 중…</p>
+              <p>플로우를 여는 중…</p>
             )}
           </section>
         )}
@@ -2968,6 +3156,18 @@ export function WorkflowStudio({
           <p className={styles.error} role="alert">
             {error}
           </p>
+        )}
+        {surface === 'chat' && (
+          <NewFlowChat
+            available={connected && codexAvailable}
+            dirty={dirty}
+            apply={(next) => {
+              reset(blank, null);
+              setDraft(next);
+              select(orderedSteps(next)[0]!.id);
+              location.hash = designUrl();
+            }}
+          />
         )}
         {proposalMode && (
           <WorkflowProposal
@@ -3130,14 +3330,15 @@ export function WorkflowStudio({
           <WorkflowLibrary
             modelControl={modelControl}
             rows={rows}
+            blockingRuns={connected && !dashboardError ? activeRows : []}
             starting={starting}
             develop={prepareGit}
             slotInfo={slotInfo}
             developmentBusy={
               busy || !connected || !codexAvailable || !gitSlotAvailable
             }
-            startSaved={(v, request, files) =>
-              start(v, undefined, request, files)
+            startSaved={(v, request, files, material) =>
+              start(v, material, request, files)
             }
             prepare={(v, request, files) => {
               setError('');
@@ -3151,7 +3352,7 @@ export function WorkflowStudio({
               !connected ||
               !codexAvailable ||
               rows === null ||
-              rows.some((r) => activeStatuses.has(r.status))
+              activeRows.length > 0
             }
           />
         )}
@@ -3471,7 +3672,7 @@ export function WorkflowStudio({
             {library && (
               <div className={styles.library}>
                 {button(
-                  'New workflow',
+                  'New flow',
                   () => {
                     reset(blank, null);
                     location.hash = designUrl();
@@ -3479,12 +3680,12 @@ export function WorkflowStudio({
                   busy || dirty,
                 )}
                 {button(
-                  'Create workflow from goal',
+                  'Create flow from goal',
                   () => setProposalMode('create'),
                   busy || dirty || !connected || !codexAvailable,
                 )}
                 <label>
-                  저장한 흐름
+                  저장한 플로우
                   <select
                     value={choice}
                     onChange={(event) => setChoice(event.target.value)}
@@ -3499,7 +3700,7 @@ export function WorkflowStudio({
                   </select>
                 </label>
                 {button(
-                  'Open workflow',
+                  'Open flow',
                   () => openWorkflow(choice),
                   !choice || dirty || busy,
                 )}
@@ -3513,7 +3714,7 @@ export function WorkflowStudio({
               <div id="workflow-wire-canvas" className={styles.canvas}>
                 <div className={styles.canvasTitle}>
                   <div>
-                    <small>흐름 설계</small>
+                    <small>플로우 설계</small>
                     <h2>와이어 편집기</h2>
                   </div>
                   <button
@@ -3669,11 +3870,11 @@ export function WorkflowStudio({
                     onConnect={({ source, target }) => wire(source, target)}
                     nodesFocusable={false}
                     deleteKeyCode={null}
-                    defaultViewport={viewport.current ?? undefined}
+                    defaultViewport={openingViewport}
                     onMoveEnd={(_event, next) => {
-                      viewport.current = next;
+                      if (saved) rememberCanvas(saved.id, next);
                     }}
-                    fitView={!viewport.current}
+                    fitView={!openingViewport}
                     fitViewOptions={{ maxZoom: 1.25, padding: 0.18 }}
                     minZoom={0.2}
                     onNodeClick={(_event, node) => inspect(node.id)}
@@ -3704,7 +3905,9 @@ export function WorkflowStudio({
                     }}
                     nodesDraggable={!busy}
                   >
-                    <Background color="var(--border)" gap={24} />
+                    {editorPreferences.grid && (
+                      <Background color="var(--border)" gap={24} />
+                    )}
                     <Controls showInteractive={false} />
                   </ReactFlow>
                 </div>
@@ -3762,7 +3965,7 @@ export function WorkflowStudio({
                   ))}
                 </div>{' '}
                 <details className={styles.plan}>
-                  <summary>Workflow brief</summary>
+                  <summary>Flow brief</summary>
                   <div className={styles.planBody}>
                     <label>
                       업무 목표
@@ -3849,12 +4052,15 @@ export function WorkflowStudio({
                   }}
                 />
               </div>
-              {properties && <RunDivider panel="editor" />}
+              {properties && (
+                <RunDivider panel="editor" key={panelWidthRevision} />
+              )}
               {properties && (
                 <aside
                   ref={stepPanel}
                   className={`${styles.inspector} ${styles.editorInspector}`}
                   aria-label="Editor properties"
+                  data-prompt-size={editorPreferences.prompt}
                 >
                   <div className={styles.switches}>
                     <button
@@ -3868,8 +4074,7 @@ export function WorkflowStudio({
                       aria-pressed={flowSettings}
                       onClick={() => setFlowSettings(true)}
                     >
-                      <Workflow size={16} aria-hidden="true" /> Workflow
-                      settings
+                      <Workflow size={16} aria-hidden="true" /> Flow settings
                     </button>
                   </div>{' '}
                   <fieldset className={styles.settings} disabled={busy}>
@@ -3883,15 +4088,11 @@ export function WorkflowStudio({
                         <Settings2 size={18} aria-hidden="true" />
                       )}{' '}
                       {flowSettings
-                        ? '흐름 정보'
+                        ? '플로우 정보'
                         : step?.title || 'Step properties'}
                     </legend>
                     {flowSettings && (
                       <>
-                        <section aria-label="다음 실행의 GPT 설정">
-                          <h3>다음 실행의 GPT 설정</h3>
-                          {modelFields}
-                        </section>
                         <section aria-label="프로젝트 폴더">
                           <strong>프로젝트 폴더</strong>
                           <p>
@@ -3954,7 +4155,7 @@ export function WorkflowStudio({
                           )}
                         </section>
                         <label>
-                          흐름 이름
+                          플로우 이름
                           <input
                             value={draft.name}
                             maxLength={100}
@@ -4453,9 +4654,46 @@ export function WorkflowStudio({
                                       </option>
                                     </select>
                                   </label>
+                                  {draft.projectFolder && (
+                                    <ProjectSkills
+                                      key={draft.projectFolder.folderKey}
+                                      folder={draft.projectFolder}
+                                      steps={[step]}
+                                      selected={step.id}
+                                      attach={(_id, skill) =>
+                                        replaceStep({
+                                          ...step,
+                                          agent: 'codex',
+                                          codexSkill: skill,
+                                        })
+                                      }
+                                    />
+                                  )}
                                   {step.codexSkill && (
                                     <div>
-                                      실행 스킬 · ${step.codexSkill.title}{' '}
+                                      실행 스킬 · ${step.codexSkill.title}
+                                      {draft.projectFolder &&
+                                      (!step.codexSkill.folderKey ||
+                                        step.codexSkill.folderKey ===
+                                          draft.projectFolder.folderKey) ? (
+                                        <ProjectStructure
+                                          key={
+                                            step.id +
+                                            ':' +
+                                            step.codexSkill.id +
+                                            ':' +
+                                            (step.codexSkill.reference?.file ??
+                                              '')
+                                          }
+                                          folder={draft.projectFolder}
+                                          binding={step.codexSkill}
+                                          navigationBlocked={dirty}
+                                          openStep={openWorkflow}
+                                        />
+                                      ) : (
+                                        step.codexSkill.reference &&
+                                        ' · ' + step.codexSkill.reference.file
+                                      )}{' '}
                                       <button
                                         type="button"
                                         onClick={() =>
@@ -4582,6 +4820,56 @@ export function WorkflowStudio({
             </section>
           </>
         )}
+        {inbox && (
+          <nav className={styles.inboxQueue} aria-label="Pending items">
+            <h2>Pending{pending ? ' · ' + pending.length : ''}</h2>
+            {pending?.length ? (
+              <ul role="list">
+                {pending.map((row) => {
+                  const GateIcon =
+                    row.gateKind === 'review' ? ClipboardCheck : MessageSquare;
+                  return (
+                    <li key={row.id}>
+                      <a
+                        href={'#/inbox/' + row.id + '/review'}
+                        aria-current={
+                          surface === 'detail' && runId === row.id
+                            ? 'page'
+                            : undefined
+                        }
+                      >
+                        <GateIcon size={17} aria-hidden="true" />
+                        <span>
+                          <strong>{row.name}</strong>
+                          <small>
+                            {
+                              waitingRunLabels[row.gateKind ?? 'unspecified']
+                                .status
+                            }{' '}
+                            · v{row.workflowVersion}
+                          </small>
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p role="status">
+                {!connected
+                  ? '서버에 연결되면 대기 건을 확인할 수 있습니다.'
+                  : dashboardError
+                    ? '대기 건을 확인할 수 없습니다.'
+                    : pending
+                      ? '답변하거나 검토할 항목이 없습니다.'
+                      : '대기 건 확인 중…'}
+              </p>
+            )}
+          </nav>
+        )}
+        {surface === 'inbox' && !!pending?.length && (
+          <p className={styles.inboxPlaceholder}>확인할 항목을 선택하세요.</p>
+        )}
         {surface === 'detail' && missingRun === runId && (
           <section>
             <h2>Run not found</h2>
@@ -4596,6 +4884,80 @@ export function WorkflowStudio({
             data-details-open={showRunDetails}
           >
             <div className={styles.paper} id="run-documents">
+              {failed && run && (
+                <section
+                  className={styles.recoveryPanel}
+                  aria-label="Run recovery"
+                >
+                  <small>실행 실패 · v{run.summary.workflowVersion}</small>
+                  <h2>
+                    {stageTitle
+                      ? '실패 단계 ' + stageTitle
+                      : '실행이 중단됐습니다'}
+                  </h2>
+                  {run.note && <p>{run.note}</p>}
+                  <p className={styles.recoveryScope}>
+                    {run.results.length
+                      ? '보존된 결과 문서 ' + run.results.length + '개'
+                      : '생성된 결과 문서 없음'}
+                    {run.failureId && ' · 중단된 단계부터 재시도'}
+                  </p>
+                  <div className={styles.recoveryActions}>
+                    {' '}
+                    {run?.summary.status === 'failed' &&
+                      run.failureId &&
+                      button(
+                        failedCommit
+                          ? 'Retry commit step'
+                          : 'Retry failed step',
+                        () =>
+                          perform(async () => {
+                            const response = await localRequest(
+                              '/runs/' + run.summary.id + '/retry',
+                              'POST',
+                              { failureId: run.failureId },
+                            );
+                            setRun(runViewSchema.parse(await response.json()));
+                            setPreview(null);
+
+                            setPreviewedGate('');
+                          }),
+                        busy || !connected || !codexAvailable,
+                      )}
+                    {!run.retention?.expired && (
+                      <a href={'#/runs/' + run.summary.id + '/log'}>View log</a>
+                    )}
+                  </div>
+                  {permissionRecovery}
+                  {failedCommit && run && (
+                    <CommitRecovery
+                      key={run.summary.id + run.failureId}
+                      run={run}
+                    />
+                  )}
+                </section>
+              )}
+              {inProgress && (
+                <section
+                  className={styles.progressPanel}
+                  aria-label="Run progress"
+                >
+                  <small>
+                    {run.quotaRetryAt
+                      ? '한도 대기'
+                      : runLabels[run.summary.status]}{' '}
+                    · v{run.summary.workflowVersion}
+                  </small>
+                  <h2>{stageTitle ?? '실행 준비 중'}</h2>
+                  {run.quotaRetryAt && (
+                    <p>
+                      재시도 가능 시각{' '}
+                      {new Date(run.quotaRetryAt).toLocaleString('ko-KR')}
+                    </p>
+                  )}
+                  {run.note && <p>{run.note}</p>}
+                </section>
+              )}
               {!worksheet && !hasForm && taskFocus && run && !run.gate && (
                 <p className={styles.taskContext} role="status">
                   {executionSteps.find((s) => s.id === run.stepId)?.title ??
@@ -4637,6 +4999,8 @@ export function WorkflowStudio({
                   {!worksheet &&
                     !interviewOnly &&
                     !preview &&
+                    !failed &&
+                    !inProgress &&
                     !(taskFocus && run?.gate?.kind === 'question') && (
                       <div className={styles.docTitle}>
                         <div>
@@ -4688,6 +5052,7 @@ export function WorkflowStudio({
                   {!worksheet && preview && (
                     <RunDocumentReader
                       key={(run?.summary.id ?? '') + '/' + preview.name}
+                      runId={run?.summary.id}
                       file={preview.name}
                       text={preview.text}
                       heading={documentHeading}
@@ -4786,35 +5151,50 @@ export function WorkflowStudio({
                     taskFocus &&
                     run?.gate?.kind === 'review' &&
                     gateControls}
-                  {!preview && !interviewOnly && !(taskFocus && run?.gate) && (
-                    <p className={styles.fileHint}>
-                      {run?.results.length ? (
-                        '문서를 선택하면 이곳에서 내용을 읽을 수 있습니다.'
-                      ) : run &&
-                        ['stopped', 'failed'].includes(run.summary.status) ? (
-                        <>
-                          문서를 생성하기 전에 실행이 종료됐습니다.{' '}
-                          {
-                            executionSteps.find(
-                              (item) =>
-                                item.id ===
-                                (run.stepId ??
-                                  (endedStep?.runId === run.summary.id
-                                    ? endedStep.stepId
-                                    : null)),
-                            )?.title
-                          }{' '}
-                          <a href={'#/runs/' + run.summary.id + '/log'}>
-                            Open run log
-                          </a>
-                        </>
-                      ) : run?.retention?.expired ? (
-                        '보관한 문서가 없습니다.'
-                      ) : (
-                        '생성된 문서가 여기에 표시됩니다.'
-                      )}
-                    </p>
-                  )}
+                  {readingResult &&
+                    chosenFile &&
+                    !availableFile(chosenFile) && (
+                      <p className={styles.fileHint}>
+                        지정한 파일이 현재 실행에 없습니다.
+                      </p>
+                    )}
+                  {!preview &&
+                    !failed &&
+                    !inProgress &&
+                    !interviewOnly &&
+                    !(taskFocus && run?.gate) && (
+                      <p className={styles.fileHint}>
+                        {run?.results.length ? (
+                          readingResult ? (
+                            '결과 문서를 여는 중…'
+                          ) : (
+                            '문서를 선택하면 이곳에서 내용을 읽을 수 있습니다.'
+                          )
+                        ) : run &&
+                          ['stopped', 'failed'].includes(run.summary.status) ? (
+                          <>
+                            문서를 생성하기 전에 실행이 종료됐습니다.{' '}
+                            {
+                              executionSteps.find(
+                                (item) =>
+                                  item.id ===
+                                  (run.stepId ??
+                                    (endedStep?.runId === run.summary.id
+                                      ? endedStep.stepId
+                                      : null)),
+                              )?.title
+                            }{' '}
+                            <a href={'#/runs/' + run.summary.id + '/log'}>
+                              Open run log
+                            </a>
+                          </>
+                        ) : run?.retention?.expired ? (
+                          '보관한 문서가 없습니다.'
+                        ) : (
+                          '생성된 문서가 여기에 표시됩니다.'
+                        )}
+                      </p>
+                    )}
                 </div>
               </div>
             </div>
@@ -4836,67 +5216,61 @@ export function WorkflowStudio({
                   />
                 )}
               </div>
-              <header className={styles.runInspectorHeader}>
-                <div
-                  className={styles.runInspectorStatus}
-                  data-state={
-                    run?.quotaRetryAt ? 'waiting' : run?.summary.status
-                  }
-                >
-                  <p aria-live="polite">
-                    {run
-                      ? `버전 ${run.summary.workflowVersion} · ${run.quotaRetryAt ? '한도 대기' : run.gate ? waitingRunLabels[run.gate.kind].status : runLabels[run.summary.status]}`
-                      : checkingRun
-                        ? '실행 기록을 불러오는 중…'
-                        : '선택한 실행이 없습니다.'}
-                  </p>
-                </div>
-                {run &&
-                  ['running', 'waiting', 'failed'].includes(
-                    run.summary.status,
-                  ) && (
-                    <p className={styles.runInspectorStep}>
-                      {run.stepId && (
-                        <>
-                          <small>
-                            {run.summary.status === 'failed'
-                              ? '실패 단계'
-                              : '현재 단계'}{' '}
-                          </small>
-                          <strong>
-                            {executionSteps.find(
-                              (item) => item.id === run.stepId,
-                            )?.title ?? run.stepId}
-                          </strong>
-                        </>
-                      )}
-                      {run.quotaRetryAt && (
-                        <span>
-                          재시도 가능 시각{' '}
-                          {new Date(run.quotaRetryAt).toLocaleString('ko-KR')} ·
-                          위임이 유효하면 자동 재개
-                        </span>
-                      )}
+              {!failed && !inProgress && (
+                <header className={styles.runInspectorHeader}>
+                  <div
+                    className={styles.runInspectorStatus}
+                    data-state={
+                      run?.quotaRetryAt ? 'waiting' : run?.summary.status
+                    }
+                  >
+                    <p aria-live="polite">
+                      {run
+                        ? `버전 ${run.summary.workflowVersion} · ${run.quotaRetryAt ? '한도 대기' : run.gate ? waitingRunLabels[run.gate.kind].status : runLabels[run.summary.status]}`
+                        : checkingRun
+                          ? '실행 기록을 불러오는 중…'
+                          : '선택한 실행이 없습니다.'}
+                    </p>
+                  </div>
+                  {run &&
+                    ['running', 'waiting', 'failed'].includes(
+                      run.summary.status,
+                    ) && (
+                      <p className={styles.runInspectorStep}>
+                        {run.stepId && (
+                          <>
+                            <small>
+                              {run.summary.status === 'failed'
+                                ? '실패 단계'
+                                : '현재 단계'}{' '}
+                            </small>
+                            <strong>
+                              {executionSteps.find(
+                                (item) => item.id === run.stepId,
+                              )?.title ?? run.stepId}
+                            </strong>
+                          </>
+                        )}
+                        {run.quotaRetryAt && (
+                          <span>
+                            재시도 가능 시각{' '}
+                            {new Date(run.quotaRetryAt).toLocaleString('ko-KR')}{' '}
+                            · 위임이 유효하면 자동 재개
+                          </span>
+                        )}
+                      </p>
+                    )}
+                  {run?.note && (
+                    <p
+                      className={styles.runInspectorNote}
+                      data-failed={run.summary.status === 'failed'}
+                    >
+                      {run.note}
                     </p>
                   )}
-                {run?.note && (
-                  <p
-                    className={styles.runInspectorNote}
-                    data-failed={run.summary.status === 'failed'}
-                  >
-                    {run.note}
-                  </p>
-                )}
-                {run?.summary.status === 'failed' &&
-                  !run.retention?.expired && (
-                    <a
-                      className={styles.runInspectorLogLink}
-                      href={'#/runs/' + run.summary.id + '/log'}
-                    >
-                      View log
-                    </a>
-                  )}
-              </header>
+                </header>
+              )}
+              {!failed && permissionRecovery}
               {run?.summary.master && (
                 <a
                   className={styles.runInspectorRelation}
@@ -4956,35 +5330,12 @@ export function WorkflowStudio({
                     인계한 개발 실행 · {r.name}
                   </a>
                 ))}
-              {run?.workspaceBlocked && run.stepId && (
-                <div>
-                  <p>
-                    권한을 확인하고 흐름을 저장한 뒤, 저장한 버전으로 개발
-                    작업을 시작하세요.
-                  </p>
-                  {button(
-                    'Edit node permissions',
-                    () =>
-                      openWorkflow(
-                        run.summary.workflowId,
-                        run.stepId ?? undefined,
-                      ),
-                    busy || dirty || !connected,
-                  )}
-                </div>
-              )}
               {run && (run.timedOut || run.hasTimeoutHistory) && (
                 <TimeoutHistory
                   key={'timeout-' + run.summary.id}
                   id={run.summary.id}
                   status={run.summary.status}
                   steps={executionSteps}
-                />
-              )}
-              {failedCommit && run && (
-                <CommitRecovery
-                  key={run.summary.id + run.failureId}
-                  run={run}
                 />
               )}
               {run?.portCheck && (
@@ -5078,7 +5429,7 @@ export function WorkflowStudio({
               {run && (
                 <div className={styles.buttons}>
                   {button(
-                    'Edit saved workflow',
+                    'Edit saved flow',
                     () => {
                       const previous = run.summary.modelSettings;
                       const id = previous?.model ?? '';
@@ -5223,11 +5574,7 @@ function CommitRecovery({ run }: { run: RunView }) {
   const [error, setError] = useState('');
   return (
     <section aria-label="커밋 단계 복구">
-      <strong>커밋 단계에서 멈췄습니다</strong>
-      <p>
-        완료한 결과 문서 {run.results.length}개를 보존했습니다. 다시 실행하면 이
-        회차의 변경을 검증하고 작업 브랜치에 커밋합니다.
-      </p>
+      <p>재시도하면 이 회차의 변경을 검증하고 작업 브랜치에 커밋합니다.</p>
       {run.worktree && (
         <details
           onToggle={async (e) => {
@@ -5496,8 +5843,33 @@ function RunHistory({
             : [];
         })
       : [];
+  const sessionControls = executionSteps.some(
+    (s) => s.kind === 'review' && s.startNextSession,
+  ) && (
+    <AutoSession
+      handoffOnly={
+        !executionSteps.some(
+          (s) => s.kind === 'task' && s.tool === 'workplot-ui',
+        )
+      }
+      canRestart={
+        run.summary.status === 'completed' &&
+        !run.summary.nextSessionId &&
+        !run.summary.master &&
+        run.summary.lastReview?.decision === 'finish' &&
+        run.results.length > 0
+      }
+      openEvidence={openEvidence}
+      canRetry={!!run?.failureId}
+      id={run.summary.id}
+      canConfigure={['queued', 'running', 'waiting'].includes(
+        run.summary.status,
+      )}
+    />
+  );
   return (
     <>
+      {status === 'completed' && sessionControls}
       {executionSteps.length > 0 && (
         <section className={styles.runSequence} aria-labelledby={sequenceTitle}>
           <div className={styles.runSequenceTitle}>
@@ -5587,7 +5959,7 @@ function RunHistory({
                                 saved.version +
                                 '에 없습니다.'
                               : '최신 버전을 확인하는 중입니다.'
-                            : '연결된 워크플로에 속한 단계입니다.'}
+                            : '연결된 플로우에 속한 단계입니다.'}
                         </p>
                       )}
                       <div className={styles.stepNavigation}>
@@ -5615,13 +5987,13 @@ function RunHistory({
       {(!run.retention?.expired || record) && (
         <div className={styles.runTools} role="group" aria-label="Run tools">
           {!run.retention?.expired && (
-            <ActionButton
+            <IconButton
+              label="Run log"
+              icon={FileClock}
               ref={logButton}
               aria-haspopup="dialog"
               onClick={() => setExpanded(true)}
-            >
-              <FileClock size={16} aria-hidden="true" /> Run log
-            </ActionButton>
+            />
           )}
           {record && (
             <RunWireComparison
@@ -5631,13 +6003,12 @@ function RunHistory({
             />
           )}
           {canEditInstructions && (
-            <ActionButton
+            <IconButton
+              icon={NotebookPen}
+              label="Save instructions or rerun"
               aria-haspopup="dialog"
               onClick={() => setEditInstructions(true)}
-            >
-              <NotebookPen size={16} aria-hidden="true" /> Save instructions or
-              rerun
-            </ActionButton>
+            />
           )}
         </div>
       )}
@@ -5649,30 +6020,7 @@ function RunHistory({
               : '이번 세션에서 개선 루프를 마쳤습니다.'}
           </p>
         )}
-      {executionSteps.some(
-        (s) => s.kind === 'review' && s.startNextSession,
-      ) && (
-        <AutoSession
-          handoffOnly={
-            !executionSteps.some(
-              (s) => s.kind === 'task' && s.tool === 'workplot-ui',
-            )
-          }
-          canRestart={
-            run.summary.status === 'completed' &&
-            !run.summary.nextSessionId &&
-            !run.summary.master &&
-            run.summary.lastReview?.decision === 'finish' &&
-            run.results.length > 0
-          }
-          openEvidence={openEvidence}
-          canRetry={!!run?.failureId}
-          id={run.summary.id}
-          canConfigure={['queued', 'running', 'waiting'].includes(
-            run.summary.status,
-          )}
-        />
-      )}
+      {status !== 'completed' && sessionControls}
       {!run.summary.master &&
         executionSteps.some((s) => s.kind === 'review' && s.startNextSession) &&
         (run.gate?.form ? (

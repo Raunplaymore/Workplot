@@ -15,6 +15,7 @@ const errorText: Record<string, string> = {
   schedule_material:
     '필수 입력값이나 자료 파일(UTF-8, 최대 8,000자)을 확인하세요.',
   skill_selection: '입력창에서 $로 사용할 Codex 스킬 하나를 골라 주세요.',
+  project_skill: '프로젝트 연결과 스킬 원본 또는 참조 문서를 확인하세요.',
   skill_catalog:
     '로컬 Codex에서 스킬을 읽지 못했습니다. Codex 설치와 실행 환경을 확인하세요.',
   skill_changed:
@@ -22,7 +23,7 @@ const errorText: Record<string, string> = {
   invalid_node: '단계 제목, 작업 지침과 흐름 연결을 확인하세요.',
   invalid_node_fit:
     '입력 자료에 맞는 제안을 만들지 못했습니다. 필요한 자료와 삽입 위치를 확인한 뒤 다시 시도하세요.',
-  invalid_match: '내 워크플로를 탐색하지 못했습니다. 다시 시도하세요.',
+  invalid_match: '내 플로우를 탐색하지 못했습니다. 다시 시도하세요.',
   invalid_proposal:
     'Codex가 유효한 변경안을 만들지 못했습니다. 요청을 구체화해 다시 시도하세요.',
   rerun_conflict:

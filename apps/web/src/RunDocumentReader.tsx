@@ -10,10 +10,12 @@ import { CodeXml, FileText } from 'lucide-react';
 import { IconButton } from './IconButton';
 import { ActionButton } from './ActionButton';
 import { documentMatch } from './RunLookup';
+import { RunDocumentToolbar } from './RunDocumentToolbar';
 import { MarkdownDocument } from './MarkdownDocument';
 import styles from './RunDocumentReader.module.css';
 
 export function RunDocumentReader({
+  runId,
   file,
   text,
   searchMatch,
@@ -23,6 +25,7 @@ export function RunDocumentReader({
   children,
   handoff,
 }: {
+  runId?: string;
   file: string;
   text: string;
   searchMatch?: { query: string };
@@ -87,28 +90,33 @@ export function RunDocumentReader({
   const title = useId();
   return (
     <section className={styles.reader} aria-labelledby={title}>
-      <header className={styles.toolbar}>
-        <div className={styles.file} ref={fileHeading}>
-          <FileText size={16} aria-hidden="true" />
-          <h2 id={title} ref={heading} tabIndex={-1} title={file}>
-            {file}
-          </h2>
-        </div>
-        <div className={styles.tools}>
-          <IconButton
-            icon={CodeXml}
-            label="View source"
-            aria-pressed={source}
-            aria-controls={body}
-            alignTip="end"
-            onClick={() => setSource(!source)}
-          />
-          {tools}
-          {onReview && (
-            <ActionButton onClick={onReview}>Go to review</ActionButton>
-          )}
-        </div>
-      </header>
+      <RunDocumentToolbar
+        key={text}
+        runId={runId}
+        file={file}
+        text={text}
+        name={
+          <div className={styles.file} ref={fileHeading}>
+            <FileText size={16} aria-hidden="true" />
+            <h2 id={title} ref={heading} tabIndex={-1} title={file}>
+              {file}
+            </h2>
+          </div>
+        }
+      >
+        <IconButton
+          icon={CodeXml}
+          label="View source"
+          aria-pressed={source}
+          aria-controls={body}
+          alignTip="end"
+          onClick={() => setSource(!source)}
+        />
+        {tools}
+        {onReview && (
+          <ActionButton onClick={onReview}>Go to review</ActionButton>
+        )}
+      </RunDocumentToolbar>
       <div id={body} className={styles.content} ref={content}>
         {!source && children}
         <MarkdownDocument text={text} view={source ? 'source' : 'preview'} />

@@ -1,0 +1,236 @@
+.chat {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, 46rem);
+  box-sizing: border-box;
+  align-self: center;
+  margin-inline: auto;
+  padding: clamp(12px, 3vw, 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.thread {
+  flex: 0 1 auto;
+  margin-block-start: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  overflow-y: auto;
+}
+.thread h2 {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+}
+.thread p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  padding: 10px 14px;
+}
+.thread strong {
+  display: block;
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+.thread [data-speaker='user'] {
+  margin-inline-start: 12%;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.chat form {
+  flex: none;
+  margin-block-end: auto;
+}
+
+.inputBox {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.inputBox:focus-within {
+  border-color: var(--focus);
+}
+.chat form .inputBox textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  max-height: 20vh;
+  field-sizing: content;
+  resize: none;
+  padding: 14px 62px 14px 16px;
+  overflow-wrap: anywhere;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: inherit;
+  font: inherit;
+}
+.send,
+.finish button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  font: inherit;
+}
+.send {
+  position: absolute;
+  inset-inline-end: 6px;
+  inset-block-end: 6px;
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--text);
+}
+.chat form:has(+ .finish) {
+  margin-block-end: 0;
+}
+.finish {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: auto;
+}
+.finish button {
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+.finish button:focus-visible {
+  outline: 2px solid var(--focus);
+  background: var(--wash);
+}
+@media (hover: hover) {
+  .finish button:enabled:hover {
+    background: var(--wash);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .thread p:last-child {
+    animation: arrive 180ms ease-out;
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.chat button:disabled {
+  opacity: 0.5;
+}
+.chat small:not(:empty) {
+  display: block;
+  margin: 8px;
+}
+
+.finish {
+  gap: 6px;
+}
+.finish button[aria-haspopup] {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tips {
+  box-sizing: border-box;
+  width: min(33rem, calc(100% - 2rem));
+  max-height: 82dvh;
+  overflow-y: auto;
+  padding: clamp(18px, 4vw, 28px);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.tips::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+.tips header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tips h2 {
+  margin: 0;
+  font-size: var(--type-section);
+}
+.tips p,
+.tips .example span {
+  line-height: 1.7;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.tips button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+.tips header button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.tips .example {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 0;
+  text-align: start;
+  border-top: 1px solid var(--border);
+}
+.example span {
+  color: var(--muted);
+}
+.example:is(:hover, :focus-visible) {
+  background: var(--wash);
+}
+
+.tips h2,
+.tipTopics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tipTopics {
+  margin-block-start: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.tipTopics button {
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--muted);
+}
+.tipTopics button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px currentColor;
+  color: var(--text);
+}
+.tips h3 {
+  margin: 24px 0 8px;
+  line-height: 1.4;
+  word-break: keep-all;
+  font-size: var(--type-section);
+  text-wrap: balance;
+}
+.tips h3 + p {
+  margin: 0;
+}
+.tipHint {
+  margin: 24px 0 8px;
+  color: var(--muted);
+  font-size: var(--type-caption);
+}

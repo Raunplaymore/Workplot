@@ -13,9 +13,14 @@ function positionKey(workflow: string) {
 
 export function rememberRun(workflow: string, run: string, file?: string) {
   try {
+    if (file) sessionStorage.setItem('studio:run-file:' + run, file);
     sessionStorage.setItem(
       positionKey(workflow),
-      JSON.stringify({ run, file, visitedAt: Date.now() }),
+      JSON.stringify({
+        run,
+        file: file ?? lastRunFile(workflow, run),
+        visitedAt: Date.now(),
+      }),
     );
   } catch {
     // The switcher can still use the latest run when tab storage is unavailable.
@@ -26,6 +31,18 @@ function lastPosition(workflow: string): Position | undefined {
   try {
     const saved = sessionStorage.getItem(positionKey(workflow));
     return saved ? JSON.parse(saved) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function lastRunFile(workflow: string, run: string) {
+  try {
+    const position = lastPosition(workflow);
+    return (
+      sessionStorage.getItem('studio:run-file:' + run) ??
+      (position?.run === run ? position.file : undefined)
+    );
   } catch {
     return undefined;
   }
@@ -91,7 +108,7 @@ export function RunWorkflowSwitch({
       : '#/library/' + id;
     const isCurrent = id === current;
     const detail = isCurrent
-      ? '현재 워크플로'
+      ? '현재 플로우'
       : (file ?? (run ? null : 'Library에서 열기'));
     return (
       <li key={id}>
@@ -122,7 +139,7 @@ export function RunWorkflowSwitch({
     );
   }
   return (
-    <RunDetailDialog title="Switch workflow" close={close}>
+    <RunDetailDialog title="Switch flow" close={close}>
       {error && (
         <p className={styles.status} role="alert">
           즐겨찾기를 불러오지 못했습니다.{' '}

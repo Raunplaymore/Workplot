@@ -1,0 +1,189 @@
+button.trigger {
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+}
+button.trigger:enabled:hover,
+button.trigger[aria-expanded='true'] {
+  background: var(--wash);
+  color: var(--text);
+}
+.trigger::after {
+  inset-block-start: auto;
+  inset-block-end: 100%;
+}
+.settings {
+  display: grid;
+  gap: 0.75rem;
+}
+.section {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem 0.8rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.sectionHeader,
+.sectionHeader h3,
+.gridSwitch,
+.choiceRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.sectionHeader {
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.sectionHeader h3 {
+  margin: 0;
+  gap: 0.5rem;
+  min-height: 1.75rem;
+  font-size: var(--type-ui);
+  line-height: 1.35;
+}
+.sectionHeader h3 svg {
+  flex: none;
+  color: var(--document-wire);
+}
+.choiceRow {
+  gap: 0.75rem;
+}
+.caption {
+  flex: none;
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.choiceRow .choices {
+  flex: 1;
+}
+.choices {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--page);
+}
+.choice,
+.gridSwitch {
+  position: relative;
+  cursor: pointer;
+}
+.choice input,
+.gridSwitch input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.choiceSurface {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--muted);
+  text-align: center;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.choice:hover .choiceSurface {
+  background: var(--wash);
+  color: var(--text);
+}
+.choice input:checked + .choiceSurface {
+  border-color: var(--document-wire);
+  background: var(--selection);
+  color: var(--text);
+}
+.choice input:focus-visible + .choiceSurface,
+.gridSwitch input:focus-visible ~ .track {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.typeSample {
+  line-height: 1;
+  font-size: 1rem;
+}
+.typeSample[data-size='small'] {
+  font-size: 0.75rem;
+}
+.typeSample[data-size='large'] {
+  font-size: 1.25rem;
+}
+.gridSwitch {
+  flex: none;
+  min-height: 44px;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-weight: 650;
+}
+.track {
+  display: inline-flex;
+  align-items: center;
+  width: 35px;
+  height: 21px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--page);
+}
+.track::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.gridSwitch input:checked ~ .track {
+  justify-content: flex-end;
+  border-color: var(--document-wire);
+  background: var(--selection);
+}
+.gridSwitch input:checked ~ .track::before {
+  background: var(--document-wire);
+}
+.section button.reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.4rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  white-space: nowrap;
+}
+.section button.reset:hover {
+  color: var(--text);
+}
+.resetStatus {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+@media (max-width: 430px) {
+  .section {
+    padding-inline: 0.65rem;
+  }
+  .choiceRow {
+    display: grid;
+    gap: 0.35rem;
+  }
+}

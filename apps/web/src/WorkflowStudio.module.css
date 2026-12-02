@@ -282,8 +282,10 @@ button.runListJump[data-action-emphasis] {
   display: flex;
   align-items: center;
   flex-direction: column;
-  gap: 7px;
-  padding: 15px 6px;
+  position: relative;
+  z-index: 5;
+  gap: 2px;
+  padding: 10px 0;
   background: light-dark(#193c30, var(--page));
   color: light-dark(white, var(--text));
 }
@@ -292,22 +294,42 @@ button.runListJump[data-action-emphasis] {
   place-content: center;
   width: 36px;
   height: 36px;
-  margin-bottom: 21px;
+  margin-bottom: 10px;
   background: light-dark(#cfe99d, var(--focus));
   color: light-dark(#20452f, var(--on-accent));
   border-radius: 9px;
 }
 .rail a {
+  position: relative;
   display: grid;
   place-items: center;
-  gap: 4px;
   width: 100%;
-  min-height: 55px;
-  border-radius: 6px;
+  min-width: 44px;
+  min-height: 44px;
   color: light-dark(#dbe8de, var(--muted));
+  text-decoration: none;
+}
+.rail a span {
+  display: none;
+  position: absolute;
+  inset-inline-start: 100%;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  padding: 0.32rem 0.6rem;
+  border-radius: 5px;
+  background: var(--text);
+  color: var(--surface);
   font-size: var(--type-caption);
   font-weight: 650;
-  text-decoration: none;
+  pointer-events: none;
+}
+.rail a:focus-visible span {
+  display: block;
+}
+@media (hover: hover) {
+  .rail a:hover span {
+    display: block;
+  }
 }
 .rail svg {
   width: 21px;
@@ -318,14 +340,17 @@ button.runListJump[data-action-emphasis] {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.rail a[aria-current] {
-  background: light-dark(#335a47, var(--selection));
+.rail a:is(:hover, [aria-current]) {
   color: light-dark(white, var(--text));
 }
-.rail a:hover {
-  background: light-dark(#335a47, var(--selection));
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.rail a[aria-current]::before {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 2px;
+  height: 20px;
+  border-radius: 2px;
+  background: currentColor;
+  content: '';
 }
 .rail a:focus-visible {
   outline-color: light-dark(white, var(--focus));
@@ -632,6 +657,66 @@ button.runListJump[data-action-emphasis] {
   flex: 0 0 100%;
   flex-wrap: wrap;
 }
+.versionImpact {
+  flex-basis: 100%;
+}
+.versionImpactShort {
+  display: none;
+}
+@media (min-width: 1120px) {
+  .header[data-editor='true'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
+    column-gap: 10px;
+    padding-block: 7px;
+  }
+  .header[data-editor='true'] .identity {
+    grid-area: 1 / 1;
+  }
+  .header[data-editor='true'] .headerActions {
+    grid-area: 1 / 2;
+    flex-wrap: nowrap;
+  }
+  .header[data-editor='true'] .versionImpact {
+    grid-area: 1 / 3;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .header[data-editor='true'] .versionImpactShort {
+    display: inline;
+  }
+  .header[data-editor='true'] .versionImpactDetail {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .header[data-editor='true'] .headerSave {
+    grid-area: 1 / 4;
+    margin-inline-start: 0;
+  }
+  .header[data-editor='true'] .recoveryNotice {
+    max-inline-size: 10rem;
+  }
+  .header[data-editor='true'] .runOptions {
+    position: relative;
+  }
+  .header[data-editor='true'] .runOptions details[open] > div {
+    position: absolute;
+    z-index: 10;
+    inset-block-start: calc(100% + 4px);
+    inset-inline-end: 0;
+    inline-size: 16rem;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.5rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  }
+}
 .recoveryNotice:empty {
   display: none;
 }
@@ -695,6 +780,50 @@ button.runListJump[data-action-emphasis] {
   --run-frame-radius: 0px;
   padding: 0;
 }
+.recoveryPanel,
+.progressPanel {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: var(--run-pane-edge);
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+  overflow-wrap: anywhere;
+}
+.progressPanel {
+  border-color: var(--document-wire);
+  background: var(--wash);
+}
+.workspace :is(.recoveryPanel, .progressPanel) :is(p, h2) {
+  margin: 0;
+}
+.recoveryPanel h2,
+.progressPanel h2 {
+  font-size: var(--type-section);
+}
+.recoveryPanel small {
+  color: var(--danger);
+}
+.recoveryScope,
+.progressPanel small {
+  color: var(--muted);
+}
+.recoveryActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.recoveryActions :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.recoveryActions a {
+  color: var(--text);
+}
 .documentSidebar {
   --run-tree-margin: 0;
 }
@@ -743,9 +872,57 @@ button.runListJump[data-action-emphasis] {
   }
 }
 
-.workspace .panelToggle[aria-expanded='true'] {
-  background: var(--selection);
-  border-color: var(--selected-outline);
+/* The run toolbar shares one baseline with the flow title. */
+.workspace .header:has(> .runPanels) {
+  min-height: 44px;
+  padding-block: 0;
+  row-gap: 0;
+}
+
+.workspace .header .runPanels {
+  gap: 0;
+}
+
+.workspace .header .runPanels button,
+.workspace .header:has(> .runPanels) > .buttons button {
+  min-height: 36px;
+  min-block-size: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.workspace .header .runPanels button {
+  min-inline-size: 36px;
+}
+
+.workspace .header .runPanels .panelToggle[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.runPanels .panelToggle[aria-expanded='true']::before {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.workspace .header:has(> .runPanels) > .buttons:not(:empty) {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 6px;
+}
+
+@media (pointer: coarse) {
+  .workspace .header .runPanels button,
+  .workspace .header:has(> .runPanels) > .buttons button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
 
 .sessionLinks,
@@ -1059,6 +1236,16 @@ button.runListJump[data-action-emphasis] {
   border-top: 1px solid var(--border);
 }
 
+.runTools > button {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+.runTools > button:is(:hover, :focus-visible) {
+  color: var(--text);
+  background: var(--selection);
+}
+
 .failureReason {
   margin: 2px 0 6px;
   overflow-wrap: anywhere;
@@ -1110,7 +1297,9 @@ button.runListJump[data-action-emphasis] {
   .rail {
     grid-row: 1;
     flex-direction: row;
-    padding: 4px 12px;
+    gap: 4px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--border);
   }
   .brand {
     margin: 0 6px 0 0;
@@ -1118,11 +1307,17 @@ button.runListJump[data-action-emphasis] {
     height: 30px;
   }
   .rail a {
-    width: auto;
-    min-height: 36px;
-    display: flex;
-    padding: 4px 8px;
-    gap: 6px;
+    width: 44px;
+  }
+  .rail a[aria-current]::before {
+    inset: auto auto 0;
+    width: 20px;
+    height: 2px;
+  }
+  .rail a span {
+    inset-block-start: 100%;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
   }
   .rail svg {
     width: 17px;
@@ -2108,4 +2303,102 @@ button.runListJump[data-action-emphasis] {
   .execution[data-form-active='true'] .paper {
     padding: 0;
   }
+}
+
+.inboxQueue {
+  min-width: 0;
+  overflow: auto;
+  padding: 14px 12px;
+  background: var(--page);
+}
+.inboxQueue h2,
+.inboxQueue p {
+  padding-inline: 8px;
+}
+.inboxQueue h2 {
+  font-size: var(--type-ui);
+}
+.inboxQueue ul {
+  list-style: none;
+  padding: 0;
+}
+.inboxQueue a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+.inboxQueue a:is(:hover, [aria-current]) {
+  background: var(--selection);
+  border-color: var(--border);
+}
+.inboxQueue a > svg {
+  flex: none;
+  color: var(--document-wire);
+}
+.inboxQueue a span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inboxQueue small,
+.inboxPlaceholder {
+  color: var(--muted);
+}
+.inboxPlaceholder {
+  display: none;
+}
+@media (min-width: 801px) {
+  .workspace[data-inbox] {
+    display: grid;
+    grid-template-columns: clamp(200px, 23vw, 320px) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .workspace[data-inbox] > .header,
+  .workspace[data-inbox] > .error {
+    grid-column: 1 / -1;
+  }
+  .workspace[data-inbox] > :is(.inboxQueue, .inboxPlaceholder, .execution) {
+    grid-row: 3;
+  }
+  .inboxQueue {
+    grid-column: 1;
+    border-inline-end: 1px solid var(--border);
+  }
+  .inboxPlaceholder {
+    display: grid;
+    place-content: center;
+  }
+}
+@media (max-width: 800px) {
+  .workspace[data-inbox-detail] > .inboxQueue {
+    display: none;
+  }
+}
+
+.editorInspector[data-prompt-size='small'] .promptEditor > label > textarea {
+  font-size: calc(var(--type-ui) - 0.0625rem);
+}
+.editorInspector[data-prompt-size='large'] .promptEditor > label > textarea {
+  font-size: var(--type-reading);
+}
+@media (max-width: 800px) {
+  .editorInspector[data-prompt-size='small'] .promptEditor > label > textarea {
+    font-size: 0.875rem;
+  }
+  .editorInspector[data-prompt-size='large'] .promptEditor > label > textarea {
+    font-size: 1.125rem;
+  }
+}
+.modelOptions:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
+  flex-basis: 100%;
+  padding: 0.375rem;
 }

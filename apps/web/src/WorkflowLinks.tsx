@@ -89,7 +89,7 @@ export function WorkflowLinkPicker({
               (row) => row.id === ref.id && row.version === ref.version,
             ) && (
               <option value={ref.id + '/' + ref.version}>
-                {pinnedName ?? '연결된 흐름'} · v{ref.version}
+                {pinnedName ?? '연결된 플로우'} · v{ref.version}
               </option>
             )}
           {options.map((row) => (

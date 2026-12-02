@@ -4,7 +4,7 @@ import { localRequest } from './local-request';
 
 type Capture = { image: string; phases: string[] };
 const scenes: Record<string, string> = {
-  editor: '흐름 설계',
+  editor: '플로우 설계',
   dashboard: '실행 현황',
   document: '문서 상세',
   layout: '작업공간 배치',

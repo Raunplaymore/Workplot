@@ -111,7 +111,7 @@ export function WorkflowComposer({
   return (
     <form
       className={styles.composer}
-      aria-label="말로 흐름 수정"
+      aria-label="말로 플로우 수정"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
           selection.current?.abort();
@@ -144,7 +144,7 @@ export function WorkflowComposer({
       <div className={styles.composerEntry}>
         <label>
           <span>
-            <MessageSquareText size={17} aria-hidden="true" /> 말로 흐름 수정
+            <MessageSquareText size={17} aria-hidden="true" /> 말로 플로우 수정
           </span>
           <textarea
             aria-label="변경 요청"

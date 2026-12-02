@@ -286,17 +286,17 @@ export function WorkflowProposal({
         {base
           ? candidate
             ? '변경안 미리보기'
-            : '말로 흐름 수정'
+            : '말로 플로우 수정'
           : candidate
             ? candidate.name
             : guidedSave
               ? 'Start with a goal'
-              : 'Create workflow from goal'}
+              : 'Create flow from goal'}
       </h2>
       {skill && <small>선택한 스킬 · {skill.title}</small>}
       {guidedSave && !candidate && (
         <p>
-          원하는 문서를 한 문장으로 적으세요. 내 워크플로에서 맞는 흐름을 먼저
+          원하는 문서를 한 문장으로 적으세요. 내 플로우에서 맞는 흐름을 먼저
           찾고, 없으면 새 흐름을 설계합니다.
         </p>
       )}
@@ -332,8 +332,8 @@ export function WorkflowProposal({
       )}
       {noMatch && <p>목표에 맞는 저장 흐름이 없어 새 흐름을 설계합니다.</p>}
       {match && (
-        <section aria-label="추천 흐름" className={styles.clarification}>
-          <small>내 워크플로 · v{match.version}</small>
+        <section aria-label="추천 플로우" className={styles.clarification}>
+          <small>내 플로우 · v{match.version}</small>
           <h3>{match.name}</h3>
           <p>{match.reason}</p>
         </section>
@@ -388,7 +388,7 @@ export function WorkflowProposal({
           </label>
         </div>
       )}
-      <section aria-label={candidate ? 'AI 변경 제안' : '현재 흐름'}>
+      <section aria-label={candidate ? 'AI 변경 제안' : '현재 플로우'}>
         {candidate && <h3>AI 변경 제안</h3>}
         {candidate && base && (
           <ul className={styles.changeSummary}>
@@ -553,7 +553,7 @@ export function WorkflowProposal({
             ? saving.current
               ? '흐름을 저장하고 있습니다.'
               : searching
-                ? '내 워크플로에서 맞는 흐름을 찾고 있습니다.'
+                ? '내 플로우에서 맞는 흐름을 찾고 있습니다.'
                 : '요청을 처리하고 있습니다.'
             : candidate
               ? guidedSave
@@ -569,13 +569,13 @@ export function WorkflowProposal({
               disabled={busy}
               onClick={() => void selectMatch()}
             >
-              Use this workflow
+              Use this flow
             </button>
             <button
               disabled={busy}
               onClick={() => void generate(request, true)}
             >
-              Design new workflow
+              Design new flow
             </button>
           </>
         ) : revising ? (
@@ -622,10 +622,10 @@ export function WorkflowProposal({
               }
             >
               {guidedSave
-                ? 'Save workflow'
+                ? 'Save flow'
                 : base
                   ? 'Apply changes'
-                  : 'Apply new workflow'}
+                  : 'Apply new flow'}
             </button>
           </>
         ) : (
@@ -639,7 +639,7 @@ export function WorkflowProposal({
               : base
                 ? 'Propose changes'
                 : reuse
-                  ? 'Find workflow'
+                  ? 'Find flow'
                   : 'Generate design'}
           </button>
         )}

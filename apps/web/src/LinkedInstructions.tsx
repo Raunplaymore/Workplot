@@ -52,7 +52,7 @@ export function LinkedInstructions({
       {editing ? (
         <>
           <p>
-            저장하면 하위 지침과 현재 흐름의 변경 사항이 함께 새 버전으로
+            저장하면 하위 지침과 현재 플로우의 변경 사항이 함께 새 버전으로
             저장됩니다.
           </p>
           <button

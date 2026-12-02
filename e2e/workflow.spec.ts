@@ -120,9 +120,9 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(editor).toHaveValue('revision');
     await editor.selectOption('draft');
     await page
-      .getByRole('button', { name: 'Workflow settings', exact: true })
+      .getByRole('button', { name: 'Flow settings', exact: true })
       .click();
-    await page.getByLabel('흐름 이름').fill('브라우저 검증 흐름');
+    await page.getByLabel('플로우 이름').fill('브라우저 검증 흐름');
     await page.getByLabel('입력 자료').fill('가상 원본 자료');
     await page
       .getByRole('button', { name: 'Step properties', exact: true })
@@ -202,7 +202,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByRole('button', { name: 'Run saved version' }),
     ).toBeDisabled();
     await page.getByLabel('작업 스킬').selectOption('source-check');
-    await page.getByText('Workflow brief', { exact: true }).click();
+    await page.getByText('Flow brief', { exact: true }).click();
     await page.getByLabel('업무 목표').fill('자료에 맞는 소개문 만들기');
     await page.getByLabel('완료 기준').fill('주소와 영업시간이 정확함');
     await page.getByLabel('추가할 단계 유형').selectOption('ai-review');
@@ -253,11 +253,11 @@ test('edits a saved flow by keyboard and passes that version through review to t
       .press('Enter');
     await expect(page.getByText('Saved · v3', { exact: true })).toBeVisible();
     await page.reload();
-    await page.getByRole('button', { name: 'Workflow list' }).click();
+    await page.getByRole('button', { name: 'Flow list' }).click();
     await page
-      .getByLabel('저장한 흐름')
+      .getByLabel('저장한 플로우')
       .selectOption({ label: '브라우저 검증 흐름 · v3' });
-    await page.getByRole('button', { name: 'Open workflow' }).press('Enter');
+    await page.getByRole('button', { name: 'Open flow' }).press('Enter');
     await expect(page.getByLabel('Prompt')).toHaveValue(
       '브라우저에서 편집한 지침',
     );
@@ -554,10 +554,11 @@ test('edits a saved flow by keyboard and passes that version through review to t
       'aria-valuenow',
       String(leftWidth + 24),
     );
-    await page.getByRole('button', { name: 'Edit saved workflow' }).click();
+    await page.getByRole('button', { name: 'Edit saved flow' }).click();
     await expect(
-      page.getByRole('heading', { name: '다음 실행의 GPT 설정' }),
-    ).toBeVisible();
+      page.getByRole('button', { name: 'Flow settings', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('Run settings', { exact: true })).toBeVisible();
     await page
       .getByRole('button', { name: 'Step properties', exact: true })
       .click();
@@ -588,13 +589,11 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Saved · v4', { exact: true })).toBeVisible();
     await page.reload();
-    await page.getByRole('button', { name: 'Workflow list' }).click();
+    await page.getByRole('button', { name: 'Flow list' }).click();
     await page
-      .getByLabel('저장한 흐름')
+      .getByLabel('저장한 플로우')
       .selectOption({ label: '브라우저 검증 흐름 · v4' });
-    await page
-      .getByRole('button', { name: 'Open workflow', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Open flow', exact: true }).click();
     await expect(editor.locator('option').last()).toHaveText('4. 초안 검토');
     await expect(
       page.getByRole('button', { name: 'GPT settings', exact: true }),
@@ -618,11 +617,11 @@ test('edits a saved flow by keyboard and passes that version through review to t
     const settings = page
       .getByRole('complementary', { name: '실행 상세 패널' })
       .getByRole('button', {
-        name: 'Workflow settings',
+        name: 'Flow settings',
         exact: true,
       });
     await settings.press('Enter');
-    const info = page.getByRole('dialog', { name: 'Workflow settings' });
+    const info = page.getByRole('dialog', { name: 'Flow settings' });
     const closeSettings = info.getByRole('button', { name: 'Close settings' });
     await expect(closeSettings).toBeFocused();
     await page.keyboard.press('Shift+Tab');

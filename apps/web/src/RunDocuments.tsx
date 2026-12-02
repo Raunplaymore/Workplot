@@ -53,7 +53,6 @@ export function RunDocuments({
   }
   const defaultFile = selected ?? results.at(-1);
   const stage = steps.find((step) => step.id === stepId);
-  const RootFolder = opened ? FolderOpen : Folder;
   return (
     <section className={styles.tree} aria-label="결과 문서 탐색">
       <div className={styles.header}>
@@ -69,7 +68,6 @@ export function RunDocuments({
             size={15}
             aria-hidden="true"
           />
-          <RootFolder className={styles.folder} size={17} aria-hidden="true" />
           <span>Documents</span>
           <small className={styles.count}>{results.length}개</small>
         </button>

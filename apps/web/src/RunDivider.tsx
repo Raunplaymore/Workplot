@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { editorPanelWidthKey } from './EditorSettings';
 import styles from './WorkflowStudio.module.css';
 
 const minDocumentWidth = 168;
@@ -20,7 +21,7 @@ function preference(storageKey: string, defaultSize: number, pixels: boolean) {
 const panels = {
   editor: {
     defaultSize: 0.4,
-    storageKey: 'workplot.designPanelFraction',
+    storageKey: editorPanelWidthKey,
     property: '--design-panel-width',
     label: '와이어와 속성 패널 사이 너비 조절',
     controls: 'workflow-wire-canvas',

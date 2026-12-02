@@ -90,7 +90,7 @@ export function WorkflowImport({
       <IconButton
         className={styles.trigger}
         icon={FileUp}
-        label="Import workflow…"
+        label="Import flow…"
         touchLabel="Import"
         onClick={() => input.current?.click()}
       />
@@ -99,7 +99,7 @@ export function WorkflowImport({
         type="file"
         hidden
         accept=".json,application/json"
-        aria-label="Workflow package"
+        aria-label="Flow package"
         onChange={(e) => {
           setFile(e.target.files?.[0] ?? null);
           e.target.value = '';
@@ -204,14 +204,14 @@ function ImportDialog({
     <dialog
       ref={dialog}
       className={styles.dialog}
-      aria-label="Import workflow"
+      aria-label="Import flow"
       onCancel={(e) => {
         e.preventDefault();
         if (!saving) close();
       }}
     >
       <header>
-        <h2>Import workflow</h2>
+        <h2>Import flow</h2>
         <IconButton
           icon={X}
           label="Close"
@@ -265,7 +265,7 @@ function ImportDialog({
               </section>
             )}
             <section>
-              <h4>Included workflows</h4>
+              <h4>Included flows</h4>
               {data.bundle.workflows.map((w) => {
                 const steps = orderedSteps(w.definition);
                 const fields = requiredInputFields(w.definition);
@@ -354,14 +354,14 @@ function ImportDialog({
               : data?.preview.installed
                 ? root?.definition.plugin
                   ? 'Open installed plugin'
-                  : 'Open installed workflow'
+                  : 'Open installed flow'
                 : data?.preview.localVersion != null
                   ? root?.definition.plugin
                     ? 'Update plugin'
-                    : 'Update workflow'
+                    : 'Update flow'
                   : root?.definition.plugin
                     ? 'Install plugin'
-                    : 'Import workflow'}
+                    : 'Import flow'}
           </button>
         )}
       </footer>

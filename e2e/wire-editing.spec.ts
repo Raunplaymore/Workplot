@@ -13,6 +13,7 @@ for (const width of [1440, 390]) {
       'Runs',
       'Library',
       'Editor',
+      'Inbox',
     ]);
     const entry = rail.getByRole('link', { name: 'Editor' });
     await entry.press('Enter');
@@ -51,6 +52,16 @@ for (const width of [1440, 390]) {
         titleBox!.y + titleBox!.height / 2 - (saveBox!.y + saveBox!.height / 2),
       ),
     ).toBeLessThan(5);
+    if (width === 1440) {
+      const toolBox = await header
+        .getByRole('button', { name: 'Flow list' })
+        .boundingBox();
+      expect(
+        Math.abs(
+          toolBox!.y + toolBox!.height / 2 - (saveBox!.y + saveBox!.height / 2),
+        ),
+      ).toBeLessThan(5);
+    }
     await header.getByRole('heading').focus();
     await page.keyboard.press('Tab');
     await expect(save).toBeFocused();
@@ -100,6 +111,44 @@ for (const width of [1440, 390]) {
     await expect(prompt).toHaveValue(original);
   });
 }
+
+test('editor preferences reopen the workspace without changing the draft', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareThreeStepDraft(page);
+  await page.goto('/#/design');
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  await prompt.fill('환경 설정을 바꿔도 유지할 지침');
+  const gear = page
+    .getByRole('contentinfo')
+    .getByRole('button', { name: 'Editor settings' });
+  await gear.press('Enter');
+  const settings = page.getByRole('dialog', { name: 'Editor settings' });
+  await settings
+    .getByRole('radio', { name: 'Fit to view' })
+    .press('ArrowRight');
+  await expect(
+    settings.getByRole('radio', { name: 'Restore last view' }),
+  ).toBeChecked();
+  await settings.getByRole('radio', { name: 'Collapsed' }).check();
+  await settings.getByRole('switch', { name: 'Canvas grid' }).uncheck();
+  await settings.getByRole('radio', { name: 'Large' }).check();
+  await page.keyboard.press('Escape');
+  await expect(gear).toBeFocused();
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'Show properties' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Show properties' }).click();
+  await expect(prompt).toHaveValue('환경 설정을 바꿔도 유지할 지침');
+  await expect(prompt).toHaveCSS('font-size', '18px');
+  await expect(page.locator('.react-flow__background')).toHaveCount(0);
+  await gear.press('Enter');
+  await expect(
+    settings.getByRole('radio', { name: 'Restore last view' }),
+  ).toBeChecked();
+});
 
 test('wire editing keeps order, nearby selection and zoom through insertion, movement, deletion and undo', async ({
   page,

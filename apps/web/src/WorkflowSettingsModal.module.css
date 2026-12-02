@@ -12,7 +12,7 @@
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
-  width: min(54rem, calc(100% - 2rem));
+  width: min(var(--dialog-width, 54rem), calc(100% - 2rem));
   max-height: min(90dvh, 52rem);
   overflow: hidden;
   color: var(--text);
@@ -20,6 +20,10 @@
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 16px 48px rgb(12 14 19 / 28%);
+}
+
+.dialog[data-compact='true'] {
+  --dialog-width: 32rem;
 }
 
 .header {

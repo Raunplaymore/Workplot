@@ -7,10 +7,10 @@ test('saves searchable project and tags with the workflow version', async ({
   await prepareThreeStepDraft(page);
   await page.goto('/#/design');
   await page
-    .getByRole('button', { name: 'Workflow settings', exact: true })
+    .getByRole('button', { name: 'Flow settings', exact: true })
     .click();
   await page
-    .getByLabel('흐름 이름', { exact: true })
+    .getByLabel('플로우 이름', { exact: true })
     .fill('Classification review QA');
   await page.getByLabel('Project', { exact: true }).fill('Winter planning');
   const tags = page.getByLabel('Tags', { exact: true });
@@ -40,7 +40,7 @@ test('saves searchable project and tags with the workflow version', async ({
   await expect(search).toHaveValue('regression');
   await page.getByRole('button', { name: 'Edit saved v1' }).click();
   await page
-    .getByRole('button', { name: 'Workflow settings', exact: true })
+    .getByRole('button', { name: 'Flow settings', exact: true })
     .click();
   await expect(tags).toHaveValue('triage, regression');
   await expect(page.getByLabel('Project', { exact: true })).toHaveValue(

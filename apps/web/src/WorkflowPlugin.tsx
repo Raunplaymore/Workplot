@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Workflow, X } from 'lucide-react';
+import { RunDetailDialog } from './RunDetailDialog';
 import { IconButton } from './IconButton';
 import { ActionMenu, ActionMenuButton, type MenuPosition } from './ActionMenu';
 import {
@@ -22,71 +23,150 @@ type Props = {
   saved: (flow: WorkflowVersion) => Promise<void>;
 };
 
+export function WorkflowExport({
+  flow,
+  saved,
+  close,
+}: Pick<Props, 'flow' | 'saved'> & { close: () => void }) {
+  const [configuring, setConfiguring] = useState(false);
+  const [prepared, setPrepared] = useState<WorkflowVersion | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function download(version: WorkflowVersion, select: boolean) {
+    setBusy(true);
+    setError('');
+    try {
+      await downloadWorkflow({ ...version, name: version.definition.name });
+      if (select) await saved(version);
+      close();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '파일을 내보내지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (configuring && flow.definition.plugin)
+    return (
+      <RunDetailDialog
+        title="Export plugin"
+        close={() => {
+          if (!busy) close();
+        }}
+      >
+        <h3>
+          {flow.definition.name} · v{flow.version}
+        </h3>
+        <dl>
+          <dt>Input</dt>
+          <dd>{flow.definition.plugin.input}</dd>
+          <dt>Output</dt>
+          <dd>{flow.definition.plugin.output}</dd>
+        </dl>
+        <ol>
+          {orderedSteps(flow.definition).map((step) => (
+            <li key={step.id}>
+              {step.title} ·{' '}
+              {step.kind === 'review'
+                ? 'Approval'
+                : writableStep(step, orderedSteps(flow.definition))
+                  ? 'Workspace write'
+                  : 'Read only'}
+            </li>
+          ))}
+        </ol>
+        <button disabled={busy} onClick={() => void download(flow, false)}>
+          Download plugin
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </RunDetailDialog>
+    );
+  if (configuring && !prepared)
+    return (
+      <PluginDialog
+        mode="build"
+        flow={flow}
+        targets={[]}
+        saved={async (plugin) => {
+          setPrepared(plugin);
+          await download(plugin, true);
+        }}
+        close={() => setConfiguring(false)}
+        exporting
+      />
+    );
+  return (
+    <RunDetailDialog
+      title="Export"
+      close={() => {
+        if (!busy) close();
+      }}
+    >
+      <p>
+        {(prepared ?? flow).definition.name} · v{(prepared ?? flow).version}
+      </p>
+      <div className={styles.actions}>
+        {!prepared && (
+          <button disabled={busy} onClick={() => void download(flow, false)}>
+            Flow JSON
+          </button>
+        )}
+        <button
+          disabled={busy}
+          onClick={() =>
+            prepared ? void download(prepared, true) : setConfiguring(true)
+          }
+        >
+          {prepared ? 'Download plugin' : 'Plugin'}
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </RunDetailDialog>
+  );
+}
+
 export function PluginActions({
   flow,
   targets,
   saved,
-  children,
   editSteps,
 }: Props & {
-  children: React.ReactNode;
   editSteps?: () => void;
 }) {
   const [menu, setMenu] = useState<MenuPosition | null>(null);
   const [mode, setMode] = useState<'build' | 'link' | null>(null);
-  const [error, setError] = useState('');
-  const plugin = flow.definition.plugin;
   return (
     <div className={styles.actions}>
-      {children}
-      {plugin ? (
-        <>
-          <IconButton
-            icon={Workflow}
-            label="Connect to workflow"
-            touchLabel="Connect"
-            className={styles.linkAction}
-            aria-haspopup="dialog"
-            onClick={() => setMode('link')}
-          />
-          <ActionMenuButton
-            label="Plugin actions"
-            expanded={!!menu}
-            change={setMenu}
-          />
-          {menu && (
-            <ActionMenu
-              label="Plugin actions"
-              position={menu}
-              close={() => setMenu(null)}
-              items={[
-                {
-                  label: 'Edit plugin details',
-                  action: () => setMode('build'),
-                },
-                {
-                  label: 'Edit workflow steps',
-                  disabled: !editSteps,
-                  action: () => editSteps?.(),
-                },
-                {
-                  label: 'Export plugin',
-                  action: () =>
-                    void downloadWorkflow({
-                      ...flow,
-                      name: flow.definition.name,
-                    }).catch((e) => setError(e.message)),
-                },
-              ]}
-            />
-          )}
-        </>
-      ) : (
-        <button aria-haspopup="dialog" onClick={() => setMode('build')}>
-          Create plugin
-        </button>
+      <IconButton
+        icon={Workflow}
+        label="Connect to flow"
+        touchLabel="Connect"
+        className={styles.linkAction}
+        aria-haspopup="dialog"
+        onClick={() => setMode('link')}
+      />
+      <ActionMenuButton
+        label="Plugin actions"
+        expanded={!!menu}
+        change={setMenu}
+      />
+      {menu && (
+        <ActionMenu
+          label="Plugin actions"
+          position={menu}
+          close={() => setMenu(null)}
+          items={[
+            {
+              label: 'Edit plugin details',
+              action: () => setMode('build'),
+            },
+            {
+              label: 'Edit flow steps',
+              disabled: !editSteps,
+              action: () => editSteps?.(),
+            },
+          ]}
+        />
       )}
-      {error && <p role="alert">{error}</p>}
       {mode && (
         <PluginDialog
           mode={mode}
@@ -101,12 +181,13 @@ export function PluginActions({
 }
 
 function PluginDialog({
+  exporting = false,
   mode,
   flow,
   targets,
   saved,
   close,
-}: Props & { mode: 'build' | 'link'; close: () => void }) {
+}: Props & { exporting?: boolean; mode: 'build' | 'link'; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -224,10 +305,12 @@ function PluginDialog({
   }
   const title =
     mode === 'link'
-      ? 'Connect to workflow'
+      ? 'Connect to flow'
       : original
         ? 'Edit plugin'
-        : 'Create plugin';
+        : exporting
+          ? 'Export plugin'
+          : 'Create plugin';
   return createPortal(
     <dialog
       className={styles.dialog}
@@ -346,10 +429,10 @@ function PluginDialog({
         ) : (
           <>
             {targets.every((x) => x.id === flow.id) && (
-              <p role="status">Library에 연결할 워크플로를 먼저 저장하세요.</p>
+              <p role="status">Library에 연결할 플로우를 먼저 저장하세요.</p>
             )}
             <label className={styles.field}>
-              Destination workflow
+              Destination flow
               <select
                 value={target}
                 onChange={(e) => {
@@ -359,7 +442,7 @@ function PluginDialog({
                   setTarget(e.target.value);
                 }}
               >
-                <option value="">Select a workflow</option>
+                <option value="">Select a flow</option>
                 {targets
                   .filter((x) => x.id !== flow.id)
                   .map((x) => (
@@ -370,7 +453,7 @@ function PluginDialog({
               </select>
             </label>
             {parent?.definition.plugin ? (
-              <p role="alert">플러그인을 받을 일반 워크플로를 선택하세요.</p>
+              <p role="alert">플러그인을 받을 일반 플로우를 선택하세요.</p>
             ) : (
               parent && (
                 <label className={styles.field}>
@@ -430,7 +513,11 @@ function PluginDialog({
           }
           onClick={() => void save()}
         >
-          {mode === 'link' || original ? 'Save new version' : 'Save plugin'}
+          {mode === 'link' || original
+            ? 'Save new version'
+            : exporting
+              ? 'Save and export plugin'
+              : 'Save plugin'}
         </button>
       </footer>
     </dialog>,

@@ -68,7 +68,8 @@
 }
 
 .tools :is(button, a):hover,
-.tools button[aria-pressed='true'] {
+.tools button[aria-pressed='true'],
+.tools button[aria-expanded='true'] {
   border-color: var(--border);
   background: var(--selection);
 }
@@ -98,4 +99,28 @@
 ::highlight(workplot-document-match) {
   color: #241700;
   background: #ffdb87;
+}
+
+.summary {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  max-height: min(28vh, 14rem);
+  overflow-y: auto;
+  padding: 0.65rem 0 0.85rem;
+  border-top: 1px solid var(--border);
+  font-size: var(--type-ui);
+}
+.summary strong {
+  font-size: var(--type-caption);
+  color: var(--document-wire);
+}
+.summary p {
+  max-width: 70ch;
+  margin: 0.3rem 0 0;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.summary button {
+  margin-top: 0.35rem;
 }

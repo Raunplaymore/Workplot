@@ -36,7 +36,7 @@ export function WorkflowSettingsDialog({
   return (
     <WorkflowSettingsModal
       trigger={
-        <IconButton icon={Settings2} label="Workflow settings" alignTip="end" />
+        <IconButton icon={Settings2} label="Flow settings" alignTip="end" />
       }
       description={
         <>
@@ -130,7 +130,7 @@ export function WorkflowSettingsDialog({
         ) : (
           <>
             <section>
-              <h3>Workflow</h3>
+              <h3>Flow</h3>
               <dl>
                 {!definition && (
                   <Field label="설계 정보">

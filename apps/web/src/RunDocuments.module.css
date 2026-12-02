@@ -132,6 +132,7 @@ button[aria-expanded='true'] .chevron {
 }
 
 .header {
+  container-type: inline-size;
   display: flex;
   min-height: var(--run-pane-bar-height, 44px);
   align-items: center;
@@ -144,6 +145,9 @@ button[aria-expanded='true'] .chevron {
 
 .header .root {
   flex: 1 1 auto;
+  padding-inline: 8px;
+  gap: 4px;
+  white-space: nowrap;
   width: auto;
   border: 0;
 }
@@ -154,4 +158,14 @@ button[aria-expanded='true'] .chevron {
   justify-content: center;
   padding: 0;
   color: var(--muted);
+}
+
+@container (max-width: 180px) {
+  .header .count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
