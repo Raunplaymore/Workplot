@@ -52,6 +52,8 @@ export const proposalRequestSchema = z.union([
   z.strictObject({
     mode: z.literal('create'),
     reviewBeforeRevision: z.literal(true).optional(),
+    harness: z.literal(true).optional(),
+    draftMethod: chatMethodSchema.optional(),
     clarifications,
     request: z.string().trim().min(1).max(1000),
   }),
@@ -122,20 +124,30 @@ const newFlow = z.strictObject({
 const clarifiedFlow = newFlow.extend({
   resolvedGoal: z.string().trim().max(1000),
 });
+const harnessAdvice = z.strictObject({
+  setup: z.array(z.string().trim().min(1).max(180)).max(8),
+});
+function newFlowSchema(clarified: boolean, harness: boolean) {
+  const flow = clarified ? clarifiedFlow : newFlow;
+  return harness ? flow.extend({ harness: harnessAdvice }) : flow;
+}
 export function buildNewProposal(
   goal: string,
   raw: unknown,
   clarified = false,
   reviewBeforeRevision = false,
+  harness = false,
 ): z.infer<typeof proposalResponseSchema> {
-  const plan = clarified
-    ? clarifiedFlow.parse(raw)
-    : { ...newFlow.parse(raw), resolvedGoal: goal };
+  const plan: z.infer<typeof newFlow> & {
+    resolvedGoal?: string;
+    harness?: z.infer<typeof harnessAdvice>;
+  } = newFlowSchema(clarified, harness).parse(raw);
+  const resolvedGoal = clarified ? plan.resolvedGoal : goal;
   if (plan.clarification) {
     if (plan.steps.length) throw new Error('ambiguous proposal');
     return { kind: 'question', text: plan.clarification };
   }
-  if (!plan.resolvedGoal) throw new Error('missing goal');
+  if (!resolvedGoal) throw new Error('missing goal');
   if (!plan.steps.some((step) => step.kind === 'task'))
     throw new Error('no task');
   if (reviewBeforeRevision) {
@@ -153,7 +165,10 @@ export function buildNewProposal(
   }
   const steps = plan.steps.map((step, index) => ({
     ...step,
-    ...(step.kind === 'task' && { agent: 'codex' as const }),
+    ...(step.kind === 'task' && {
+      agent: 'codex' as const,
+      ...(harness && { workspaceAccess: 'read-only' as const }),
+    }),
     position: { x: index * 240, y: 90 },
   }));
   const links = steps
@@ -161,8 +176,9 @@ export function buildNewProposal(
     .map((step, index) => ({ from: steps[index]!.id, to: step.id }));
   return {
     kind: 'proposal',
+    ...(plan.harness && { harness: plan.harness }),
     definition: workflowDefinitionSchema.parse({
-      goal: plan.resolvedGoal,
+      goal: resolvedGoal,
       name: plan.name,
       steps,
       links,
@@ -173,15 +189,14 @@ export function proposalOutputSchema(
   mode: 'create' | 'edit' = 'edit',
   clarified = false,
   hasSelectedSkill = false,
+  harness = false,
 ) {
   return z.toJSONSchema(
     mode === 'edit'
       ? hasSelectedSkill
         ? skillEdits
         : edits
-      : clarified
-        ? clarifiedFlow
-        : newFlow,
+      : newFlowSchema(clarified, harness),
     {
       target: 'draft-7',
     },
@@ -193,6 +208,7 @@ export const proposalResponseSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('proposal'),
     definition: workflowDefinitionSchema,
+    harness: harnessAdvice.optional(),
   }),
 ]);
 

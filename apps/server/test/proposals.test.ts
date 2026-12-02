@@ -169,6 +169,45 @@ test('clarified proposals validate the exchange and carry the resolved goal into
   ).toEqual({ kind: 'question', text: '누가 읽을 문서인가요?' });
 });
 
+test('harness setup stays outside the saved definition and new tasks start read-only', () => {
+  const plan = {
+    clarification: '',
+    name: '안내문',
+    steps: [
+      {
+        id: 'draft',
+        kind: 'task',
+        title: '초안',
+        instructions: '작성',
+        inputFrom: [],
+      },
+      { id: 'review', kind: 'review', title: '확인' },
+    ],
+    harness: {
+      setup: ['필요하면 다음 회차 시작을 설정합니다.'],
+    },
+  };
+  const result = buildNewProposal('안내', plan, false, false, true);
+  expect(result).toMatchObject({
+    kind: 'proposal',
+    harness: plan.harness,
+    definition: {
+      steps: [{ workspaceAccess: 'read-only' }, { kind: 'review' }],
+    },
+  });
+  if (result.kind !== 'proposal') throw Error('expected proposal');
+  expect(result.definition).not.toHaveProperty('harness');
+  expect(() =>
+    buildNewProposal(
+      '안내',
+      { ...plan, harness: { setup: [''] } },
+      false,
+      false,
+      true,
+    ),
+  ).toThrow();
+});
+
 test('edits instructions and goals without changing gates, input or existing versions', () => {
   const edit = {
     ...edits,

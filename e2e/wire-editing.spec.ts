@@ -468,6 +468,26 @@ test('a new flow starts with one AI task and an empty instruction field', async 
   const field = page.getByRole('textbox', { name: 'Prompt', exact: true });
   await expect(field).toHaveValue('');
   await expect(field).toHaveAttribute('placeholder', /어떤 결과/);
+  await page.route('**/api/editor-chat', (route) => {
+    expect(route.request().postDataJSON().prompt).toBeNull();
+    return route.fulfill({
+      json: {
+        answer: '작업 노드에 완료 기준을 추가해 주세요.',
+        replacement: '',
+      },
+    });
+  });
+  await page
+    .getByRole('combobox', { name: 'Chat scope' })
+    .selectOption('review');
+  const request = page.getByRole('textbox', { name: '변경 요청', exact: true });
+  await request.fill('이 흐름을 시작하려면 무엇이 필요해?');
+  await request.press('Enter');
+  const review = page.getByRole('dialog', { name: 'Flow review' });
+  await expect(
+    review.getByText('작업 노드에 완료 기준을 추가해 주세요.'),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
   await field.fill('작업 기록에서 남은 일을 정리하세요.');
   await expect(nodes).toContainText('작업 기록에서 남은 일');
 });

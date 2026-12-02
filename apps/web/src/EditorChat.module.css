@@ -20,6 +20,9 @@
 .panel::backdrop {
   background: rgb(0 0 0 / 18%);
 }
+.panel {
+  overscroll-behavior: contain;
+}
 .panel header {
   display: flex;
   justify-content: space-between;
@@ -42,13 +45,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.panel textarea {
-  box-sizing: border-box;
-  width: 100%;
-}
-.panel form button {
-  float: right;
-}
 .panel {
   box-shadow: -6px 0 24px rgb(0 0 0 / 14%);
   padding: clamp(14px, 2vw, 24px);
@@ -62,8 +58,7 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.panel button,
-.panel textarea {
+.thread button {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -71,26 +66,18 @@
   border-radius: 8px;
   padding: 0.45rem 0.75rem;
 }
-.panel button {
+.thread button {
   cursor: pointer;
   font-size: var(--type-ui);
   min-height: 40px;
 }
-.panel button:disabled {
+.thread button:disabled {
   cursor: default;
   opacity: 0.6;
 }
 .panel form {
   border-top: 1px solid var(--border);
   padding-top: 0.75rem;
-}
-.panel textarea {
-  resize: vertical;
-  max-height: 25dvh;
-}
-.panel form button {
-  background: var(--text);
-  color: var(--surface);
 }
 .thread section strong {
   font-size: var(--type-ui);

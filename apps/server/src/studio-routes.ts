@@ -738,6 +738,8 @@ export function registerStudioRoutes(
       const guided =
         'reviewBeforeRevision' in body.data &&
         body.data.reviewBeforeRevision === true;
+      const harness = 'harness' in body.data && body.data.harness === true;
+      const draftMethod = 'draftMethod' in body.data && body.data.draftMethod;
       const definition =
         'definition' in body.data ? body.data.definition : null;
       return respondWithProposal(reply, async (signal) => {
@@ -784,6 +786,16 @@ export function registerStudioRoutes(
             ),
             'utf8',
           ),
+          ...(harness && {
+            harnessGuidance: await readFile(
+              new URL(
+                '../../../.agents/skills/workplot/references/harness-design.md',
+                import.meta.url,
+              ),
+              'utf8',
+            ),
+            ...(draftMethod && { draftMethod }),
+          }),
           task: !definition
             ? '새 플로우의 한국어 이름과 단계를 실행 순서대로 제안하세요. 설계에 확인이 필요하면 clarification에 질문을 쓰고 name과 steps를 비우세요. 설계가 가능하면 clarification은 빈 문자열입니다.'
             : '기존 플로우의 변경안만 제안하세요. additions의 after는 삽입할 위치의 기존 단계 ID이고 새 ID는 고유한 영문 소문자입니다. 검토 단계 추가는 after, id, title, kind=review만 씁니다. 삭제는 removals, 문서 연결 변경은 inputs에 대상과 필요한 모든 선행 작업 ID, 작업 지침 변경은 instructions에 stepId와 새 지침 전문을 넣으세요. 삭제된 단계의 입력 연결은 제거됩니다. goal과 doneWhen은 바꿀 때만 지정하세요. 확인 질문이면 모든 변경을 비우고, 변경안이면 clarification을 비우세요.',
@@ -828,11 +840,12 @@ export function registerStudioRoutes(
             definition ? 'edit' : 'create',
             clarified,
             !!selectedSkill,
+            harness,
           ),
         );
         return definition
           ? buildProposal(definition, raw, selectedSkill)
-          : buildNewProposal(instruction, raw, clarified, guided);
+          : buildNewProposal(instruction, raw, clarified, guided, harness);
       });
     });
     protectedRoutes.get<{ Params: { id: string } }>(

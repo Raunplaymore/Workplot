@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { localRequest } from './local-request';
+import { ActionButton } from './ActionButton';
+import { ChatInput } from './ChatInput';
 import styles from './EditorChat.module.css';
 
 export type ChatTarget = {
@@ -10,6 +13,7 @@ export type ChatTarget = {
   stepId?: string;
   file?: string;
   sessions?: { id: string; runNumber: number }[];
+  initial?: { id: string; text: string };
 };
 type Message = { role: 'assistant' | 'user'; text: string };
 export function EditorChat({
@@ -32,26 +36,36 @@ export function EditorChat({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [base, setBase] = useState(target.prompt);
+  const sentInitial = useRef('');
+  const field = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const title = target.file
+    ? 'Document chat'
+    : target.stepId
+      ? 'Step chat'
+      : 'Flow review';
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
     const el = dialog.current!;
-    if (open) el.showModal();
+    if (open) {
+      el.showModal();
+      field.current?.focus();
+    }
     return () => el.close();
   }, [open]);
   useEffect(() => {
     if (open) end.current?.scrollIntoView({ block: 'nearest' });
   }, [messages, open]);
-  async function send() {
-    if (!request.trim() || busy) return;
+  async function send(text = request) {
+    if (!text.trim() || controller.current) return;
     const ac = new AbortController();
     controller.current = ac;
     setBusy(true);
     setError('');
     const history: Message[] = [
       ...messages,
-      { role: 'user', text: request.trim() },
+      { role: 'user', text: text.trim() },
     ];
     try {
       const records = await Promise.all(
@@ -106,22 +120,44 @@ export function EditorChat({
       if (!ac.signal.aborted)
         setError(e instanceof Error ? e.message : '요청 실패');
     } finally {
+      controller.current = null;
       if (!ac.signal.aborted) setBusy(false);
     }
   }
+  const sendInitial = useEffectEvent((text: string) => {
+    setRequest(text);
+    void send(text);
+  });
+  useEffect(() => {
+    if (
+      !open ||
+      busy ||
+      !target.initial ||
+      sentInitial.current === target.initial.id
+    )
+      return;
+    const { id, text } = target.initial;
+    const frame = requestAnimationFrame(() => {
+      sentInitial.current = id;
+      sendInitial(text);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, busy, target.initial]);
   return (
     <dialog
       ref={dialog}
       className={styles.panel}
-      aria-label="Ask AI"
+      aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
         close();
       }}
     >
       <header>
-        <h2>Ask AI</h2>
-        <button onClick={close}>Close</button>
+        <h2>{title}</h2>
+        <ActionButton aria-label="Close" title="Close" onClick={close}>
+          <X size={18} aria-hidden="true" />
+        </ActionButton>
       </header>
       <small>{target.label}</small>
       <div className={styles.thread} aria-live="polite">
@@ -165,22 +201,18 @@ export function EditorChat({
           void send();
         }}
       >
-        <label>
-          Message
-          <textarea
-            autoFocus
-            rows={3}
-            maxLength={2000}
-            value={request}
-            disabled={busy}
-            onChange={(e) => setRequest(e.target.value)}
-            placeholder="평가하거나 수정할 내용을 적어 주세요"
-          />
-        </label>
+        <ChatInput
+          ref={field}
+          aria-label="Message"
+          maxLength={2000}
+          value={request}
+          readOnly={busy}
+          onChange={(e) => setRequest(e.target.value)}
+          placeholder="평가하거나 수정할 내용을 적어 주세요…"
+          canSend={!busy && !!request.trim()}
+        />
+        {busy && <small role="status">변경안을 검토 중…</small>}
         {error && <p role="alert">{error}</p>}
-        <button disabled={busy || !request.trim()}>
-          {busy ? 'Thinking…' : 'Send'}
-        </button>
       </form>
     </dialog>
   );

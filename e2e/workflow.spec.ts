@@ -155,6 +155,13 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await page.getByLabel('편집할 단계').selectOption('draft');
     await page.route('**/api/editor-chat', async (route) => {
       const body = route.request().postDataJSON();
+      if (body.prompt === null) {
+        expect(body.target).toContain('Flow');
+        expect(body.messages[0].text).toBe('전체 흐름 평가');
+        return route.fulfill({
+          json: { answer: '검토 단계가 연결되어 있습니다.', replacement: '' },
+        });
+      }
       expect(body.target).toContain('초안 작성');
       const revise = body.messages.length > 1;
       if (revise) expect(body.messages[1].text).toBe('완료 기준을 보완하세요.');
@@ -165,17 +172,42 @@ test('edits a saved flow by keyboard and passes that version through review to t
         },
       });
     });
-    const ask = page.getByRole('button', { name: 'Ask AI', exact: true });
-    await ask.click();
-    const chat = page.getByRole('dialog', { name: 'Ask AI' });
-    await chat.getByLabel('Message').fill('지침 평가');
-    await chat.getByRole('button', { name: 'Send' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Ask AI', exact: true }),
+    ).toHaveCount(0);
+    const scope = page.getByRole('combobox', { name: 'Chat scope' });
+    const request = page.getByRole('textbox', {
+      name: '변경 요청',
+      exact: true,
+    });
+    await scope.selectOption('review');
+    await request.fill('전체 흐름 평가');
+    await request.press('Enter');
+    const flowReview = page.getByRole('dialog', { name: 'Flow review' });
+    await expect(
+      flowReview.getByText('검토 단계가 연결되어 있습니다.'),
+    ).toBeVisible();
+    await expect(
+      flowReview.getByRole('button', { name: 'Apply to draft' }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await scope.selectOption('step');
+    await request.fill('지침 평가');
+    await request.press('Enter');
+    const chat = page.getByRole('dialog', { name: 'Step chat' });
     await expect(chat.getByText('완료 기준을 보완하세요.')).toBeVisible();
     await expect(
       chat.getByRole('button', { name: 'Apply to draft' }),
     ).toHaveCount(0);
-    await chat.getByLabel('Message').fill('반영할 지침 제안');
-    await chat.getByRole('button', { name: 'Send' }).click();
+    await page.keyboard.press('Escape');
+    await request.fill('반영할 지침 제안');
+    await request.press('Enter');
+    await expect(
+      chat.getByRole('textbox', { name: 'Message', exact: true }),
+    ).toBeVisible();
+    await expect(
+      chat.getByText('반영할 지침 제안', { exact: true }),
+    ).toBeVisible();
     await chat.getByRole('button', { name: 'Apply to draft' }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByLabel('Prompt')).toHaveValue('검증된 지침');

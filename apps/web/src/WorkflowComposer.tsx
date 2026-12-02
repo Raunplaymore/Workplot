@@ -1,4 +1,4 @@
-import { ArrowUp, MessageSquareText, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   designSkillsSchema,
@@ -8,29 +8,40 @@ import {
 } from '@studio/contracts';
 import { workflowSuggestion } from './workflow-suggestion';
 import { localRequest } from './local-request';
+import { ChatInput } from './ChatInput';
 import styles from './WorkflowStudio.module.css';
 
 export function WorkflowComposer({
   base,
   disabled,
+  chatDisabled,
   value,
   change,
   skill,
   selectSkill,
   submit,
+  selectedStep,
+  reviewFlow,
 }: {
   base: WorkflowDefinition;
   disabled: boolean;
+  chatDisabled: boolean;
   value: string;
   change: (text: string) => void;
   skill: DesignSkill | null;
   selectSkill: (skill: DesignSkill | null) => void;
   submit: (text: string) => void;
+  selectedStep?: { title: string; submit: (text: string) => void };
+  reviewFlow?: (text: string) => void;
 }) {
   const selection = useRef<AbortController | null>(null);
   useEffect(() => () => selection.current?.abort(), []);
   const field = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
+  const [scope, setScope] = useState('flow');
+  const editingFlow = scope === 'flow';
+  const node = scope === 'step' ? selectedStep : undefined;
+  const unavailableScope = scope === 'step' && !node;
   const [caret, setCaret] = useState(0),
     [dismissed, dismiss] = useState(false);
   const [catalog, setCatalog] = useState<ReturnType<
@@ -41,7 +52,7 @@ export function WorkflowComposer({
   const mention = /(?:^|\s)\$([\p{L}\p{M}\p{N}_:-]*)$/u.exec(
     value.slice(0, caret),
   );
-  const open = !!mention && !dismissed;
+  const open = editingFlow && !!mention && !dismissed;
   const query = mention?.[1]?.toLocaleLowerCase() ?? '';
   const options = (catalog ?? []).filter((s) =>
     (s.title + ' ' + s.description).toLocaleLowerCase().includes(query),
@@ -105,9 +116,13 @@ export function WorkflowComposer({
     });
   }
   const suggestion =
-    !disabled && !value.trim() && !skill ? workflowSuggestion(base) : undefined;
+    !disabled && editingFlow && !value.trim() && !skill
+      ? workflowSuggestion(base)
+      : undefined;
   const instruction =
-    value.trim() || (skill ? '$' + skill.title + ' 써줘' : '');
+    value.trim() || (editingFlow && skill ? '$' + skill.title + ' 써줘' : '');
+  const locked = editingFlow ? disabled : chatDisabled;
+  const canSend = !locked && !open && !unavailableScope && !!instruction;
   return (
     <form
       className={styles.composer}
@@ -120,10 +135,34 @@ export function WorkflowComposer({
       }}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!disabled && !open && instruction) submit(instruction);
+        if (!canSend) return;
+        if (editingFlow) {
+          submit(instruction);
+          return;
+        }
+        if (node) node.submit(instruction);
+        else reviewFlow?.(instruction);
+        change('');
       }}
     >
-      {skill && (
+      <div className={styles.composerScope}>
+        <select
+          aria-label="Chat scope"
+          value={scope}
+          onChange={(event) => {
+            setScope(event.target.value);
+            dismiss(true);
+            field.current?.focus();
+          }}
+        >
+          <option value="flow">Flow</option>
+          {reviewFlow && <option value="review">Flow review</option>}
+          <option value="step" disabled={!selectedStep}>
+            {selectedStep ? 'Step · ' + selectedStep.title : 'Step'}
+          </option>
+        </select>
+      </div>
+      {skill && editingFlow && (
         <div className={styles.skillChip}>
           <details key={skill.id}>
             <summary>{skill.title}</summary>
@@ -142,70 +181,65 @@ export function WorkflowComposer({
         </div>
       )}
       <div className={styles.composerEntry}>
-        <label>
-          <span>
-            <MessageSquareText size={17} aria-hidden="true" /> 말로 플로우 수정
-          </span>
-          <textarea
-            aria-label="변경 요청"
-            ref={field}
-            rows={2}
-            maxLength={2000}
-            value={value}
-            placeholder="바꾸고 싶은 내용 입력 · $로 Codex 스킬 찾기"
-            aria-autocomplete="list"
-            aria-controls={open ? listId : undefined}
-            aria-activedescendant={
-              open && current >= 0 ? listId + '-' + current : undefined
-            }
-            onSelect={(e) => {
-              setCaret(e.currentTarget.selectionStart);
-            }}
-            onChange={(e) => {
+        <ChatInput
+          aria-label="변경 요청"
+          ref={field}
+          maxLength={2000}
+          value={value}
+          placeholder={
+            unavailableScope
+              ? '편집할 작업 노드를 선택해 주세요…'
+              : node
+                ? '이 단계에서 고칠 내용을 적어 주세요…'
+                : editingFlow
+                  ? '바꾸고 싶은 내용 입력 · $로 Codex 스킬 찾기…'
+                  : '플로우에서 검토할 내용을 적어 주세요…'
+          }
+          aria-autocomplete={editingFlow ? 'list' : undefined}
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={
+            open && current >= 0 ? listId + '-' + current : undefined
+          }
+          canSend={canSend}
+          sendLabel={editingFlow ? 'Propose changes' : 'Send message'}
+          onSelect={(e) => {
+            setCaret(e.currentTarget.selectionStart);
+          }}
+          onChange={(e) => {
+            selection.current?.abort();
+            change(e.target.value);
+            setCaret(e.target.selectionStart);
+            dismiss(false);
+            highlight(0);
+          }}
+          onKeyDown={(e) => {
+            if (
+              !open ||
+              e.nativeEvent.isComposing ||
+              e.nativeEvent.keyCode === 229
+            )
+              return;
+            if (e.key === 'Escape') {
               selection.current?.abort();
-              change(e.target.value);
-              setCaret(e.target.selectionStart);
-              dismiss(false);
-              highlight(0);
-            }}
-            onKeyDown={(e) => {
-              if (
-                !open ||
-                e.nativeEvent.isComposing ||
-                e.nativeEvent.keyCode === 229
-              )
-                return;
-              if (e.key === 'Escape') {
-                selection.current?.abort();
-                e.preventDefault();
-                dismiss(true);
-              }
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                if (options.length)
-                  highlight(
-                    (current +
-                      (e.key === 'ArrowDown' ? 1 : -1) +
-                      options.length) %
-                      options.length,
-                  );
-              }
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                if (!error && options[current]) void pick(options[current]);
-              }
-            }}
-          />
-        </label>
-        <button
-          className={styles.primary}
-          type="submit"
-          disabled={disabled || open || !instruction}
-          title="Propose changes"
-          aria-label="Propose changes"
-        >
-          <ArrowUp size={18} aria-hidden="true" />
-        </button>
+              e.preventDefault();
+              dismiss(true);
+            }
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (options.length)
+                highlight(
+                  (current +
+                    (e.key === 'ArrowDown' ? 1 : -1) +
+                    options.length) %
+                    options.length,
+                );
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (!error && options[current]) void pick(options[current]);
+            }
+          }}
+        />
         {open && (
           <div className={styles.skillMenu}>
             <div role="listbox" aria-label="Codex 스킬" id={listId}>

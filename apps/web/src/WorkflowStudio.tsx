@@ -4,6 +4,7 @@ import { readWorksheet } from './worksheet';
 import { NewFlowChat } from './NewFlowChat';
 import { IconButton } from './IconButton';
 import { ActionButton } from './ActionButton';
+import { X } from 'lucide-react';
 import { RunDocuments } from './RunDocuments';
 import { RunDocumentSearch, RunJump } from './RunLookup';
 import {
@@ -380,6 +381,7 @@ export function WorkflowStudio({
   const [flowSettings, setFlowSettings] = useState(
     initial?.flowSettings ?? false,
   );
+  const [editorSetup, setEditorSetup] = useState(initial?.setup ?? []);
   const [materialGoal, setMaterialGoal] = useState<string>();
   const [materialRequest, setMaterialRequest] = useState<string>();
   const [materialFiles, setMaterialFiles] = useState<RequestFiles>();
@@ -626,7 +628,14 @@ export function WorkflowStudio({
       if (dirty)
         sessionStorage.setItem(
           recoveryKey(saved?.id),
-          JSON.stringify({ draft, baseline, saved, selected, flowSettings }),
+          JSON.stringify({
+            draft,
+            baseline,
+            saved,
+            selected,
+            flowSettings,
+            setup: editorSetup,
+          }),
         );
       else {
         sessionStorage.removeItem(recoveryKey(saved?.id));
@@ -644,7 +653,7 @@ export function WorkflowStudio({
         return () => window.removeEventListener('beforeunload', warn);
       }
     }
-  }, [draft, baseline, saved, selected, flowSettings, dirty]);
+  }, [draft, baseline, saved, selected, flowSettings, editorSetup, dirty]);
   const ordered = orderedSteps(draft);
   const joined = ordered.length === draft.steps.length;
   const steps = joined ? ordered : draft.steps;
@@ -795,6 +804,7 @@ export function WorkflowStudio({
     targetStep: Step | undefined,
     file?: string,
     sessions?: ChatTarget['sessions'],
+    initial?: string,
   ) {
     const key = JSON.stringify([
       saved?.id,
@@ -807,7 +817,7 @@ export function WorkflowStudio({
       key,
       label: [
         draft.name,
-        targetStep?.title ?? (file ? undefined : 'Wire'),
+        targetStep?.title ?? (file ? undefined : 'Flow'),
         file,
         sessions?.map((r) => 'Session ' + r.runNumber).join(' / '),
       ]
@@ -828,6 +838,7 @@ export function WorkflowStudio({
       stepId: targetStep?.id,
       file,
       sessions,
+      ...(initial && { initial: { id: crypto.randomUUID(), text: initial } }),
     };
     setChatTargets((items) => [...items.filter((i) => i.key !== key), target]);
     setOpenChat(key);
@@ -1147,6 +1158,7 @@ export function WorkflowStudio({
     record: WorkflowVersion | null,
     keepView = false,
   ) {
+    setEditorSetup([]);
     setChatTargets([]);
     setOpenChat('');
     setSelectedWire('');
@@ -1211,6 +1223,7 @@ export function WorkflowStudio({
           setDraft(recovered.draft);
           select(recovered.selected);
           setFlowSettings(recovered.flowSettings);
+          setEditorSetup(recovered.setup ?? []);
           setRestored(true);
           return;
         }
@@ -3086,14 +3099,33 @@ export function WorkflowStudio({
             {error}
           </p>
         )}
+        {surface === 'design' &&
+          !waitingForDesign &&
+          editorSetup.length > 0 && (
+            <section className={styles.editorSetup} aria-label="Editor setup">
+              <div>
+                <strong>Editor setup</strong>
+                <ul>
+                  {editorSetup.map((item, index) => (
+                    <li key={index}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              <IconButton
+                icon={X}
+                label="Dismiss setup"
+                onClick={() => setEditorSetup([])}
+              />
+            </section>
+          )}
         {surface === 'chat' && (
           <NewFlowChat
-            saved={() => void updateList().catch((e) => setError(message(e)))}
             available={connected && codexAvailable}
             dirty={dirty}
-            apply={(next) => {
+            apply={(next, setup) => {
               reset(blank, null);
               setDraft(next);
+              setEditorSetup(setup);
               select(orderedSteps(next)[0]!.id);
               location.hash = designUrl();
             }}
@@ -3640,19 +3672,6 @@ export function WorkflowStudio({
                     <small>플로우 설계</small>
                     <h2>와이어 편집기</h2>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      askEditor(
-                        flowSettings || chosenWire || !properties
-                          ? undefined
-                          : step,
-                      )
-                    }
-                    disabled={!connected || !codexAvailable}
-                  >
-                    Ask AI
-                  </button>
                   {chosenWire && (
                     <ActionMenuButton
                       label="Wire menu"
@@ -3941,6 +3960,22 @@ export function WorkflowStudio({
                 <WorkflowProposal
                   key={editSession}
                   base={draft}
+                  chatDisabled={busy || !connected || !codexAvailable}
+                  reviewFlow={(text) =>
+                    askEditor(undefined, undefined, undefined, text)
+                  }
+                  selectedStep={
+                    !flowSettings &&
+                    !chosenWire &&
+                    step?.kind === 'task' &&
+                    !step.workflowRef
+                      ? {
+                          title: step.title,
+                          submit: (text) =>
+                            askEditor(step, undefined, undefined, text),
+                        }
+                      : undefined
+                  }
                   disabled={
                     busy ||
                     !connected ||

@@ -106,7 +106,7 @@ test('resumes the first unanswered chat message after a reload', async ({
 
 for (const width of [390, 1440]) {
   test(
-    'turns a reviewed chat result into a reusable Flow at ' + width + 'px',
+    'creates an editable Flow with setup guidance at ' + width + 'px',
     async ({ page }) => {
       await page.setViewportSize({ width, height: 850 });
       await page.route('**/api/tools', (route) =>
@@ -136,29 +136,54 @@ for (const width of [390, 1440]) {
       const correction = '담당자가 없는 결정은 따로 묶어 줘.';
       const first = '- 금요일 배포 — 민아\n- 공지 — 담당 미정';
       const second = '## 결정\n- 금요일 배포 — 민아\n\n## 담당 미정\n- 공지';
-      let writes = 0;
-      let savedId = '';
-      await page.route('**/api/flow-chat/methods/*', async (route) => {
-        writes++;
-        expect(route.request().postDataJSON()).toEqual(revised);
-        const response = await route.fetch();
-        expect(response.status()).toBe(200);
-        const record = await response.json();
-        expect(record.definition.input).toBeUndefined();
-        expect(
-          record.definition.steps.map((step: { kind: string }) => step.kind),
-        ).toEqual(['task', 'review']);
-        expect(record.definition.steps[0].instructions).toBe(
-          revised.instructions,
-        );
-        expect(JSON.stringify(record.definition)).not.toContain('민아');
-        if (writes === 1) {
-          savedId = record.id;
-          await route.abort();
-        } else {
-          expect(record.id).toBe(savedId);
-          await route.fulfill({ response });
-        }
+      let proposals = 0;
+      const flow = {
+        name: revised.name,
+        steps: [
+          {
+            id: 'draft',
+            kind: 'task',
+            agent: 'codex',
+            title: revised.name,
+            instructions: revised.instructions,
+            position: { x: 0, y: 90 },
+          },
+          {
+            id: 'verify',
+            kind: 'task',
+            agent: 'codex',
+            title: '원본 대조',
+            instructions: '요약에 포함된 결정과 담당자를 원본과 대조하세요.',
+            inputFrom: ['draft'],
+            position: { x: 240, y: 90 },
+          },
+          {
+            id: 'review',
+            kind: 'review',
+            title: '결과 확인',
+            position: { x: 480, y: 90 },
+          },
+        ],
+        links: [
+          { from: 'draft', to: 'verify' },
+          { from: 'verify', to: 'review' },
+        ],
+      };
+      await page.route('**/api/workflow-proposals', (route) => {
+        proposals++;
+        expect(route.request().postDataJSON()).toMatchObject({
+          harness: true,
+          draftMethod: revised,
+        });
+        return route.fulfill({
+          json: {
+            kind: 'proposal',
+            definition: flow,
+            harness: {
+              setup: ['다음 회차를 위임할 경우 Editor에서 한도를 설정하세요.'],
+            },
+          },
+        });
       });
       await page.route('**/api/flow-chat', (route) => {
         const { history, previousMethod } = route.request().postDataJSON();
@@ -198,21 +223,22 @@ for (const width of [390, 1440]) {
       await expect(
         page.getByRole('button', { name: 'Save as Flow' }),
       ).toHaveCount(0);
-      expect(writes).toBe(0);
       await create.click();
-      await expect(page.getByRole('alert')).toBeVisible();
-      await create.click();
-      const library = results
-        .last()
-        .getByRole('link', { name: 'Open in Library' });
-      await expect(library).toHaveAttribute('href', '#/library/' + savedId);
-      await page.reload();
-      await expect(create).toHaveCount(0);
-      await library.click();
+      await expect(page).toHaveURL(/#\/design$/);
       await expect(
-        page.getByRole('heading', { name: method.name, exact: true }),
-      ).toBeVisible();
-      expect(writes).toBe(2);
+        page.getByRole('region', { name: 'Editor setup' }),
+      ).toContainText('위임할 경우');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(
+        page.getByRole('combobox', { name: 'Chat scope' }),
+      ).toHaveValue('flow');
+      await page.reload();
+      await expect(
+        page.getByRole('region', { name: 'Editor setup' }),
+      ).toContainText('위임할 경우');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByText('Saved · v1', { exact: true })).toBeVisible();
+      expect(proposals).toBe(1);
     },
   );
 }

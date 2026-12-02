@@ -1597,21 +1597,31 @@ button.runListJump[data-action-emphasis] {
   background: light-dark(#fff, var(--surface));
   border-top: 1px solid var(--border);
 }
-.composer label span {
+.editorSetup {
+  flex: none;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  color: light-dark(#264836, var(--text));
-  margin-bottom: 4px;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  padding: 8px 18px;
+  background: var(--wash);
+  border-bottom: 1px solid var(--border);
+  max-height: 24dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
-.composer textarea {
-  resize: none;
-  padding-right: 58px;
+.editorSetup ul {
+  margin: 4px 0;
+  padding-inline-start: 1.25rem;
 }
-.composerEntry > button {
-  position: absolute;
-  bottom: 6px;
-  right: 6px;
+.composerScope {
+  margin-block-end: 6px;
+}
+.composerScope select {
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+  font-size: var(--type-caption);
 }
 .graph
   :global(

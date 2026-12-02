@@ -19,12 +19,16 @@ export function WorkflowProposal({
   guidedSave,
   reuse,
   disabled = false,
+  chatDisabled = disabled,
   propose,
   apply,
   close,
+  selectedStep,
+  reviewFlow,
 }: {
   base: WorkflowDefinition | null;
   disabled?: boolean;
+  chatDisabled?: boolean;
   reuse?: (
     match: WorkflowMatch,
     signal: AbortSignal,
@@ -40,6 +44,8 @@ export function WorkflowProposal({
   ) => Promise<unknown>;
   apply: (definition: WorkflowDefinition) => void;
   close: () => void;
+  selectedStep?: { title: string; submit: (text: string) => void };
+  reviewFlow?: (text: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<AbortController | null>(null);
@@ -193,7 +199,10 @@ export function WorkflowProposal({
     return (
       <WorkflowComposer
         base={base}
+        selectedStep={selectedStep}
+        reviewFlow={reviewFlow}
         disabled={disabled}
+        chatDisabled={chatDisabled}
         value={request}
         change={setRequest}
         skill={skill}

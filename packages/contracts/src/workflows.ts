@@ -261,6 +261,7 @@ export const editorRecoverySchema = z.strictObject({
   saved: workflowVersionSchema.nullable(),
   selected: z.string(),
   flowSettings: z.boolean(),
+  setup: z.array(z.string().trim().min(1).max(180)).max(8).optional(),
 });
 export const workflowUpdateSchema = z.strictObject({
   baseVersion: versionSchema,
