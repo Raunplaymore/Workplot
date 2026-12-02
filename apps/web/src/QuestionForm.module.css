@@ -49,64 +49,312 @@
   flex: none;
 }
 
+.sheet {
+  --form-paper: light-dark(#ffffff, #25282b);
+  --form-heading: light-dark(#f2f6f4, #292e32);
+  --form-ink: light-dark(#182d2b, #edf3f1);
+  --form-muted: light-dark(#546460, #b2c1bc);
+  --form-rule: light-dark(#d6dfda, #41494a);
+  --form-field: light-dark(#fcfdfc, #202427);
+  --form-edge: light-dark(#99aaa3, #65716e);
+  --form-accent: light-dark(#206452, #99d8c4);
+  --form-on-accent: light-dark(#fff, #152a23);
+  --inset: clamp(1rem, 4vw, 2rem);
+  box-sizing: border-box;
+  min-width: 0;
+  background: var(--form-paper);
+  border: 1px solid var(--form-rule);
+  border-radius: 14px;
+  color: var(--form-ink);
+  container-type: inline-size;
+}
+.sheet .sheetHeader {
+  display: grid;
+  align-content: start;
+  gap: 0.85rem;
+  padding: 1.1rem var(--inset) 1.25rem;
+  border-bottom: 1px solid var(--form-rule);
+  border-radius: 13px 13px 0 0;
+  background: var(--form-heading);
+}
+.formContext,
+.progressLine,
+.sheetActions,
+.interview footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.formContext {
+  color: var(--form-muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.formContext > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.formContext svg {
+  color: var(--form-accent);
+}
+.formContext > button {
+  border: 1px solid var(--form-rule);
+  border-radius: 8px;
+  background: var(--form-paper);
+}
+.sheet .sheetHeader h2 {
+  margin: 0;
+  color: var(--form-ink);
+  font-size: clamp(1.32rem, 3.8cqi, 1.82rem);
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  scroll-margin: 1rem;
+}
+.progressLine,
+.formContext small,
+.remaining {
+  color: var(--form-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.sheet progress {
+  display: block;
+  height: 4px;
+  width: 100%;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  appearance: none;
+  background: var(--form-rule);
+  color: var(--form-accent);
+}
+.sheet progress::-webkit-progress-bar {
+  background: var(--form-rule);
+}
+.sheet progress::-webkit-progress-value {
+  background: var(--form-accent);
+}
+.sheet progress::-moz-progress-bar {
+  background: var(--form-accent);
+}
+.worksheetFields,
+.interview,
+.loading {
+  padding: 0.2rem var(--inset);
+}
+.sheet .worksheetRow {
+  display: flow-root;
+  min-inline-size: 0;
+  padding: 1.15rem 0;
+  margin: 0;
+  border: 0;
+}
+.worksheetRow + .worksheetRow {
+  border-top: 1px solid var(--form-rule);
+}
+.worksheetRow legend {
+  float: left;
+  width: 100%;
+  margin: 0 0 0.55rem;
+  padding: 0;
+  font-weight: 650;
+  font-size: 0.98rem;
+}
+.rowParts {
+  clear: both;
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.sheet label > span,
+.readAnswer small {
+  color: var(--form-muted);
+  font-size: 0.85rem;
+}
+.sheet :is(textarea, input:not([type='radio'])) {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 44px;
+  max-block-size: 50dvh;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--form-edge);
+  border-radius: 7px;
+  background: var(--form-field);
+  color: var(--form-ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 450;
+  line-height: 1.5;
+}
+.sheet textarea {
+  resize: vertical;
+}
+.sheet :is(input, textarea):focus-visible {
+  outline: 2px solid var(--form-accent);
+  outline-offset: 2px;
+}
+.sheetActions,
+.interview footer {
+  border-top: 1px solid var(--form-rule);
+  padding: 0.8rem var(--inset);
+}
+.sheetActions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  background: var(--form-paper);
+  border-radius: 0 0 13px 13px;
+}
+.sheetActions button,
+.interview footer button,
+.modal footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 44px;
+  border: 1px solid var(--form-rule, var(--border));
+  border-radius: 7px;
+  padding: 0.55rem 0.9rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--form-ink, var(--text));
+  background: var(--form-paper, var(--surface));
+}
+.sheetActions .submitAction,
+.interview footer button:last-child {
+  margin-inline-start: auto;
+  border-color: transparent;
+  background: var(--form-accent);
+  color: var(--form-on-accent);
+}
+.sheetActions button:disabled,
+.interview footer button:disabled {
+  background: var(--form-heading);
+  border-color: var(--form-rule);
+  color: var(--form-muted);
+  opacity: 0.8;
+}
+.readAnswer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.readAnswer small {
+  display: block;
+  margin-bottom: 0.2rem;
+}
 .interview {
   display: grid;
   min-inline-size: 0;
   gap: 1rem;
-}
-.interview header {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 1rem;
-  color: var(--muted);
-  font-weight: 600;
-}
-.interview small {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.interview h2 {
-  margin: 0;
-  font-size: var(--type-section);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-.interview :is(input:not([type='radio']), textarea) {
-  box-sizing: border-box;
-  max-inline-size: 100%;
-  min-block-size: 44px;
-  background: var(--surface);
-}
-.interview textarea {
-  max-block-size: 50dvh;
-  line-height: 1.55;
-}
-.interview fieldset {
-  margin: 0;
-  padding: 0;
-  min-inline-size: 0;
-  border: 0;
+  padding-block: 1.2rem 0;
 }
 .interview footer {
+  margin-inline: calc(-1 * var(--inset));
+}
+.interview fieldset {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.interview legend {
+  margin-block-end: 0.65rem;
+  color: var(--form-muted);
+  font-size: 0.85rem;
+}
+.interview label.option {
   display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 46px;
+  padding-inline: 0.8rem;
+  border: 1px solid var(--form-edge);
+  border-radius: 7px;
+  background: var(--form-field);
+  cursor: pointer;
+}
+.interview label.option:has(input:checked) {
+  border-color: var(--form-accent);
+  background: color-mix(in srgb, var(--form-accent) 10%, var(--form-field));
+}
+.option input {
+  accent-color: var(--form-accent);
+}
+.sheet .sectionField {
   gap: 0.5rem;
 }
-.interview footer button {
-  min-block-size: 44px;
-  padding-inline: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
+.sectionField + .sectionField {
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--form-rule);
 }
-.interview footer button:last-child:enabled {
-  background: var(--focus);
-  color: var(--on-accent);
-  border-color: transparent;
-  font-weight: 650;
+.sheet .sectionField > span {
+  color: var(--form-ink);
+  font-size: 1rem;
+}
+.sheet .loading {
+  padding-block: 1.5rem;
+}
+@container (min-width: 36rem) {
+  .worksheetRow legend {
+    width: 23%;
+    margin: 0.6rem 0 0;
+  }
+  .rowParts {
+    clear: none;
+    margin-inline-start: 25%;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+}
+.sheet .guide {
+  max-inline-size: 58ch;
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--form-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.sheet .worksheetRow:focus-within legend {
+  color: var(--form-accent);
+}
+section.sheet .worksheetRow textarea {
+  background: var(--form-field);
+  border-color: var(--form-edge);
+  color: var(--form-ink);
+  font-weight: 450;
+  resize: vertical;
+}
+@supports (field-sizing: content) {
+  section.sheet .worksheetRow textarea {
+    field-sizing: content;
+    min-block-size: 3rem;
+  }
+}
+
+@media (max-width: 800px) {
+  .sheet {
+    --inset: clamp(1rem, 5vw, 1.5rem);
+    border: 0;
+    border-radius: 0;
+  }
+  .sheet .sheetHeader {
+    border-radius: 0;
+    padding-block-start: 0.8rem;
+  }
+  .sheetActions {
+    border-radius: 0;
+  }
 }

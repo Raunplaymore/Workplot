@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import {
   delegationStatusSchema,
   runViewSchema,
@@ -35,11 +36,13 @@ export function ActiveSessionCard({
   history,
   status,
   action,
+  needsInput,
 }: {
   row: RunList[number];
   history: RunList;
   status: string;
   action: string;
+  needsInput: boolean;
 }) {
   const cardId = useId();
   const titleId = cardId + '-title';
@@ -153,29 +156,32 @@ export function ActiveSessionCard({
   const docs = detail?.documents ?? [];
   const latest = docs.at(-1);
   return (
-    <article className={styles.activeCard}>
+    <article className={styles.activeCard} data-needs-input={needsInput}>
       <header>
         <h4 id={titleId}>{row.name}</h4>
-        <span>
-          v{workflowVersion} · {history.length + 1}회차
-        </span>
+        <strong id={statusId}>
+          {status}
+          {detail?.stage && ' · ' + detail.stage}
+        </strong>
       </header>
-      <strong id={statusId}>
-        {status}
-        {detail?.stage && ' · ' + detail.stage}
-      </strong>
       <a
+        className={styles.activeAction}
         href={'#/runs/' + id}
         aria-labelledby={actionId + ' ' + titleId}
         aria-describedby={statusId}
       >
         <span id={actionId}>
-          {detail?.nextSession ? 'Review next session' : action}
-        </span>{' '}
-        <span aria-hidden="true">→</span>
+          {needsInput && detail?.nextSession ? 'Review next session' : action}
+        </span>
+        <ArrowRight size={16} aria-hidden="true" />
       </a>
-      <details>
-        <summary>Session details</summary>
+      <details className={styles.cardDetails}>
+        <summary aria-label="Session details" title="Session details">
+          <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <small>
+          v{workflowVersion} · {history.length + 1}회차
+        </small>
         {detail?.task && <p>{detail.task}</p>}
         {latest && latest.text !== detail?.task && (
           <p>

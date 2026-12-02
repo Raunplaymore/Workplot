@@ -5,6 +5,8 @@ import {
   type WorkflowVersion,
 } from '@studio/contracts';
 import { RunDetailDialog } from './RunDetailDialog';
+import { ActionButton } from './ActionButton';
+import { Columns2 } from 'lucide-react';
 import { localRequest } from './local-request';
 import styles from './WorkflowStudio.module.css';
 
@@ -81,15 +83,15 @@ export function RunWireComparison({
     (saved ? ' / Saved v' + saved.version : '');
   return (
     <>
-      <button
+      <ActionButton
         aria-haspopup="dialog"
         onClick={() => {
           refresh();
           setOpen(true);
         }}
       >
-        {title}
-      </button>
+        <Columns2 size={16} aria-hidden="true" /> Compare wire
+      </ActionButton>
       {open && (
         <RunDetailDialog title={title} close={() => setOpen(false)}>
           <p>

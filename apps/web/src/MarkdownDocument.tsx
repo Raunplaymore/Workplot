@@ -5,7 +5,25 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import styles from './MarkdownDocument.module.css';
 
-export function MarkdownDocument({ text }: { text: string }) {
+export function MarkdownDocument({
+  text,
+  view = 'inline',
+}: {
+  text: string;
+  view?: 'inline' | 'preview' | 'source';
+}) {
+  if (view === 'source') {
+    return (
+      <pre
+        data-markdown-source=""
+        className={styles.raw}
+        aria-label="Markdown source"
+        tabIndex={0}
+      >
+        {text}
+      </pre>
+    );
+  }
   return (
     <>
       <article
@@ -57,10 +75,12 @@ export function MarkdownDocument({ text }: { text: string }) {
           {formatUiEvidenceMarkdown(text)}
         </Markdown>
       </article>
-      <details className={styles.source}>
-        <summary>View source</summary>
-        <pre data-markdown-source="">{text}</pre>
-      </details>
+      {view === 'inline' && (
+        <details className={styles.source}>
+          <summary>View source</summary>
+          <pre data-markdown-source="">{text}</pre>
+        </details>
+      )}
     </>
   );
 }

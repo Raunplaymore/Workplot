@@ -1,32 +1,84 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import styles from './WorkflowStudio.module.css';
 
-function preference(storageKey: string, defaultShare: number) {
+const minDocumentWidth = 168;
+const maxDocumentWidth = 328;
+
+function preference(storageKey: string, defaultSize: number, pixels: boolean) {
   try {
     const n = Number(localStorage.getItem(storageKey));
-    if (n > 0 && n < 1) return n;
+    if (
+      pixels ? n >= minDocumentWidth && n <= maxDocumentWidth : n > 0 && n < 1
+    )
+      return n;
   } catch {
     /* Storage is optional. */
   }
-  return defaultShare;
+  return defaultSize;
 }
 
-export function RunDivider({ editor = false }: { editor?: boolean } = {}) {
-  const defaultShare = editor ? 0.4 : 0.32;
-  const storageKey = editor
-    ? 'workplot.designPanelFraction'
-    : 'workplot.runDetailFraction';
+const panels = {
+  editor: {
+    defaultSize: 0.4,
+    storageKey: 'workplot.designPanelFraction',
+    property: '--design-panel-width',
+    label: '와이어와 속성 패널 사이 너비 조절',
+    controls: 'workflow-wire-canvas',
+    section: '와이어',
+    minLeft: 300,
+    minRight: 320,
+  },
+  details: {
+    defaultSize: 0.32,
+    storageKey: 'workplot.runDetailFraction',
+    property: '--run-detail-width',
+    label: '문서와 실행 상세 사이 너비 조절',
+    controls: 'run-documents',
+    section: '문서',
+    minLeft: 300,
+    minRight: 260,
+  },
+  documents: {
+    defaultSize: 224,
+    storageKey: 'workplot.documentPanelWidth',
+    property: '--run-document-width',
+    label: '문서 탐색과 본문 사이 너비 조절',
+    controls: 'run-document-browser',
+    section: '문서 탐색',
+    minLeft: minDocumentWidth,
+    minRight: 380,
+  },
+};
+
+export function RunDivider({
+  panel = 'details',
+}: { panel?: keyof typeof panels } = {}) {
+  const {
+    defaultSize,
+    storageKey,
+    property,
+    label,
+    controls,
+    section,
+    minLeft,
+    minRight,
+  } = panels[panel];
+  const documents = panel === 'documents';
   const divider = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointer: number; offset: number } | null>(null);
-  const [share, setShare] = useState(() =>
-    preference(storageKey, defaultShare),
+  const [size, setSize] = useState(() =>
+    preference(storageKey, defaultSize, documents),
   );
   const [width, setWidth] = useState(0);
-  const minLeft = 300,
-    gap = 12;
-  const maxLeft = Math.max(minLeft, width - gap - (editor ? 320 : 260));
+  const gap = 12;
+  const available = width - gap - minRight;
+  const maxLeft = Math.max(
+    minLeft,
+    documents ? Math.min(maxDocumentWidth, available) : available,
+  );
   const clamp = (n: number) => Math.min(maxLeft, Math.max(minLeft, n));
-  const left = clamp(Math.round(width * (1 - share)) - gap);
+  const left = clamp(Math.round(documents ? size : width * (1 - size) - gap));
+  const panelWidth = documents ? left : width - left - gap;
   useLayoutEffect(() => {
     const root = divider.current?.parentElement;
     if (!root) return;
@@ -38,27 +90,25 @@ export function RunDivider({ editor = false }: { editor?: boolean } = {}) {
   }, []);
   useLayoutEffect(() => {
     const root = divider.current?.parentElement;
-    if (width && root)
-      root.style.setProperty(
-        editor ? '--design-panel-width' : '--run-detail-width',
-        width - left - gap + 'px',
-      );
-  }, [width, left, editor]);
-  function change(leftWidth: number) {
-    if (!width) return;
-    const fraction = (width - gap - clamp(leftWidth)) / width;
-    setShare(fraction);
+    if (width && root) root.style.setProperty(property, panelWidth + 'px');
+  }, [width, panelWidth, property]);
+  function setting(leftWidth: number) {
+    const clamped = clamp(leftWidth);
+    return documents ? clamped : (width - gap - clamped) / width;
   }
-  function remember(fraction: number) {
+  function change(leftWidth: number) {
+    if (width) setSize(setting(leftWidth));
+  }
+  function remember(nextSize: number) {
     try {
-      localStorage.setItem(storageKey, String(fraction));
+      localStorage.setItem(storageKey, String(nextSize));
     } catch {
       /* private mode */
     }
   }
   function moveAndSave(n: number) {
     change(n);
-    if (width) remember((width - gap - clamp(n)) / width);
+    if (width) remember(setting(n));
   }
   return (
     <div
@@ -66,16 +116,12 @@ export function RunDivider({ editor = false }: { editor?: boolean } = {}) {
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
-      aria-label={
-        editor
-          ? '와이어와 속성 패널 사이 너비 조절'
-          : '문서와 실행 상세 사이 너비 조절'
-      }
-      aria-controls={editor ? 'workflow-wire-canvas' : 'run-documents'}
+      aria-label={label}
+      aria-controls={controls}
       aria-valuemin={minLeft}
       aria-valuemax={maxLeft}
       aria-valuenow={left}
-      aria-valuetext={`${editor ? '와이어' : '문서'} ${left}px`}
+      aria-valuetext={section + ' ' + left + 'px'}
       className={styles.runDivider}
       title="드래그 또는 ← → 키로 너비 조절 · 두 번 클릭해 초기화"
       onPointerDown={(e) => {
@@ -108,8 +154,8 @@ export function RunDivider({ editor = false }: { editor?: boolean } = {}) {
         drag.current = null;
       }}
       onDoubleClick={() => {
-        setShare(defaultShare);
-        remember(defaultShare);
+        setSize(defaultSize);
+        remember(defaultSize);
       }}
       onKeyDown={(e) => {
         const delta = e.shiftKey ? 80 : 24;

@@ -80,6 +80,19 @@
   background: var(--wash);
   text-align: start;
 }
+.raw {
+  margin: 0;
+  min-width: 0;
+  color: var(--text);
+  font:
+    0.85rem/1.7 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
 .source {
   margin-top: 1.2em;
   color: var(--muted);

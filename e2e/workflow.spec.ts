@@ -292,13 +292,24 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByRole('button', { name: 'Approve and continue' }),
     ).toBeDisabled();
     releaseDocument();
+    await expect(page.locator('[data-markdown-body]')).toHaveText(reviewText);
+    const viewSource = page.getByRole('button', {
+      name: 'View source',
+      exact: true,
+    });
+    await viewSource.press('Enter');
+    await expect(viewSource).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-markdown-source]')).toHaveText(reviewText);
+    await expect(page.locator('[data-markdown-body]')).toHaveCount(0);
+    await viewSource.press('Enter');
+    await expect(viewSource).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-markdown-body]')).toHaveText(reviewText);
     await expect(
       page.getByRole('button', { name: 'Approve and continue' }),
     ).toBeEnabled();
     await page.evaluate(() => sessionStorage.removeItem('studio-run'));
     await page.reload();
-    await page.getByRole('link', { name: 'Runs' }).click();
+    await page.getByRole('link', { name: 'Back to Runs', exact: true }).click();
     const pending = page.getByRole('button', { name: 'Awaiting input 1' });
     await pending.click();
     await page.getByRole('button', { name: 'Open review' }).click();
@@ -312,10 +323,23 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(
       page.getByRole('button', { name: 'Approve document and continue' }),
     ).toHaveCount(0);
-    await expect(page.locator('[data-markdown-source]')).toHaveText(reviewText);
+    await expect(page.locator('[data-markdown-body]')).toHaveText(reviewText);
     await page.getByRole('button', { name: 'Run details', exact: true }).tap();
-    await page.getByRole('button', { name: 'draft.md', exact: true }).tap();
-    await expect(page.locator('[data-markdown-source]')).toHaveText(
+    const documents = page.getByRole('region', { name: '결과 문서 탐색' });
+    const draftFolder = documents.getByRole('button', {
+      name: '초안 작성',
+      exact: true,
+    });
+    const draftFile = documents.getByRole('button', {
+      name: 'draft.md',
+      exact: true,
+    });
+    await expect(draftFolder).toHaveAttribute('aria-expanded', 'false');
+    await expect(draftFile).toBeHidden();
+    await draftFolder.press('Enter');
+    await expect(draftFolder).toHaveAttribute('aria-expanded', 'true');
+    await draftFile.tap();
+    await expect(page.locator('[data-markdown-body]')).toHaveText(
       '가상 초안 결과',
     );
     await expect(
@@ -324,7 +348,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await reviewDocument
       .getByRole('button', { name: 'Open document for review' })
       .tap();
-    await expect(page.locator('[data-markdown-source]')).toHaveText(reviewText);
+    await expect(page.locator('[data-markdown-body]')).toHaveText(reviewText);
     const reader = page.getByRole('region', { name: '실행 상세' });
     expect(
       await reader.evaluate((el) => el.scrollHeight > el.clientHeight),
@@ -346,24 +370,190 @@ test('edits a saved flow by keyboard and passes that version through review to t
         { stepId: 'draft', text: '가상 초안 결과\n' },
       ],
     });
-    await page.getByRole('button', { name: 'revision.md' }).press('Enter');
+    const documentToggle = page.getByRole('button', {
+      name: 'Documents',
+      exact: true,
+    });
+    await expect(documentToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(documents).toBeHidden();
+    await documentToggle.press('Enter');
+    await expect(documents).toBeVisible();
+    const searchDocuments = documents.getByRole('button', {
+      name: 'Search documents',
+    });
+    await searchDocuments.press('Enter');
+    const searchPanel = page.getByRole('dialog', { name: 'Search documents' });
+    const documentQuery = searchPanel.getByRole('searchbox');
+    await expect(documentQuery).toBeFocused();
+    await documentQuery.fill('근거를 확인했습니다.');
+    await expect(searchPanel.locator('mark')).toHaveText(
+      '근거를 확인했습니다.',
+    );
+    await searchPanel
+      .getByRole('button')
+      .filter({ has: page.locator('mark') })
+      .press('Enter');
+    await expect(searchPanel).toBeHidden();
+    await expect(page.locator('[data-markdown-body]')).toContainText(
+      '검토 항목 1',
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => CSS.highlights.get('workplot-document-match')?.size,
+        ),
+      )
+      .toBe(1);
+    await documentToggle.press('Enter');
+    await searchDocuments.press('Enter');
+    await searchPanel.getByRole('button', { name: 'File name' }).click();
+    await documentQuery.fill('revISION.md');
+    await searchPanel
+      .getByRole('button', { name: 'revision.md', exact: true })
+      .click();
+    await expect(page.locator('[data-markdown-body]')).toHaveText(
+      '가상 수정 결과',
+    );
+    await documentToggle.press('Enter');
+    const jumpTo = page.getByRole('button', { name: 'Jump to…' });
+    await jumpTo.press('Enter');
+    const activityPanel = page.getByRole('dialog', { name: 'Jump to…' });
+    const activityQuery = activityPanel.getByRole('searchbox');
+    await activityQuery.fill('Approval');
+    await expect(
+      activityPanel.getByText('승인 완료', { exact: true }),
+    ).toBeVisible();
+    await activityQuery.press('Escape');
+    await expect(activityPanel).toBeHidden();
+    await expect(jumpTo).toBeFocused();
+    await jumpTo.press('Enter');
+    await activityQuery.fill('Approval');
+    await activityPanel.getByRole('link', { name: /승인 완료/ }).click();
+    const activityLog = page.getByRole('dialog', { name: 'Run log' });
+    await expect(activityLog.locator('[aria-current=true]')).toBeFocused();
+    await activityLog.getByRole('button', { name: 'Close' }).click();
+    await expect(activityLog).toBeHidden();
+    if (!(await documents.isVisible())) await documentToggle.click();
+    await expect(documents).toBeVisible();
+    const finalFolder = documents.getByRole('button', {
+      name: '수정본 작성',
+      exact: true,
+    });
+    if ((await finalFolder.getAttribute('aria-expanded')) === 'false')
+      await finalFolder.press('Enter');
+    const revision = documents.getByRole('button', {
+      name: 'revision.md',
+      exact: true,
+    });
+    await revision.press('Enter');
     await expect(page.locator('[data-markdown-body]')).toContainText(
       '가상 수정 결과',
     );
+    await expect(revision).toHaveAttribute('aria-pressed', 'true');
+    const tree = documents.getByRole('button', { name: /^Documents/ });
+    await tree.press('Space');
+    await expect(revision).toBeHidden();
+    await expect(page.locator('[data-markdown-body]')).toContainText(
+      '가상 수정 결과',
+    );
+    await tree.press('Space');
+    await expect(revision).toHaveAttribute('aria-pressed', 'true');
+
+    const detailsToggle = page.getByRole('button', {
+      name: 'Run details',
+      exact: true,
+    });
+    const inspector = page.locator('#run-inspector');
+    await documentToggle.press('Enter');
+    await expect(documents).toBeHidden();
+    await expect(inspector).toBeVisible();
+    await expect(page.locator('[data-markdown-body]')).toContainText(
+      '가상 수정 결과',
+    );
+    await documentToggle.press('Enter');
+    await expect(revision).toHaveAttribute('aria-pressed', 'true');
+    await detailsToggle.press('Enter');
+    await expect(inspector).toBeHidden();
+    await expect(documents).toBeVisible();
+    await detailsToggle.press('Enter');
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page.getByText('Run log', { exact: true }).click();
+    const sequence = inspector.getByRole('region', { name: '실행 순서' });
+    const firstStep = sequence.getByRole('button', { name: /^초안 작성/ });
+    await firstStep.press('Enter');
+    const stepDialog = page.getByRole('dialog', { name: '초안 작성' });
+    await expect(stepDialog).toContainText('실행 당시 지침');
+    await page.keyboard.press('Escape');
+    await expect(firstStep).toBeFocused();
+
+    const reviseTool = inspector.getByRole('button', {
+      name: 'Save instructions or rerun',
+    });
+    await reviseTool.press('Enter');
+    const editDialog = page.getByRole('dialog', {
+      name: 'Save instructions or rerun',
+    });
+    await editDialog.getByLabel('변경할 단계').selectOption('revision');
+    await editDialog.getByLabel('새 작업 지침').fill('미저장 지침');
+    await page.keyboard.press('Escape');
+    await expect(reviseTool).toBeFocused();
+    await reviseTool.press('Enter');
+    await expect(editDialog.getByLabel('새 작업 지침')).toHaveValue(
+      '미저장 지침',
+    );
     await expect(
-      page.getByRole('list', { name: '최근 실행 이벤트' }),
+      editDialog.getByRole('button', { name: 'Close' }),
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(editDialog).toBeHidden();
+
+    const runLog = inspector.getByRole('button', {
+      name: 'Run log',
+      exact: true,
+    });
+    await runLog.press('Enter');
+    const logDialog = page.getByRole('dialog', { name: 'Run log' });
+    await expect(
+      logDialog.getByRole('list', { name: '최근 실행 이벤트' }),
     ).toContainText('완료');
-    await page
-      .getByRole('dialog', { name: 'Run log' })
-      .getByRole('button', { name: 'Close' })
-      .click();
+    await logDialog.getByRole('button', { name: 'Close' }).click();
+    await expect(runLog).toBeFocused();
     await page.setViewportSize({ width: 1440, height: 960 });
+    const documentsSeparator = page.getByRole('separator', {
+      name: '문서 탐색과 본문 사이 너비 조절',
+    });
+    const detailsSeparator = page.getByRole('separator', {
+      name: '문서와 실행 상세 사이 너비 조절',
+    });
+    await expect(documentsSeparator).toBeVisible();
+    await expect(documentsSeparator).toHaveAttribute('aria-valuenow', '224');
+    const paper = page.locator('[data-markdown-body]');
+    const before = (await paper.boundingBox())!;
+    const sidebar = (await documents.boundingBox())!;
+    expect(before.x).toBeGreaterThan(sidebar.x + sidebar.width);
+    const leftWidth = Number(
+      await documentsSeparator.getAttribute('aria-valuenow'),
+    );
+    await documentsSeparator.press('ArrowRight');
+    await expect(documentsSeparator).toHaveAttribute(
+      'aria-valuenow',
+      String(leftWidth + 24),
+    );
+    const rightWidth = Number(
+      await detailsSeparator.getAttribute('aria-valuenow'),
+    );
+    await detailsSeparator.press('ArrowRight');
+    await expect(detailsSeparator).toHaveAttribute(
+      'aria-valuenow',
+      String(rightWidth + 24),
+    );
+    await expect(documentsSeparator).toHaveAttribute(
+      'aria-valuenow',
+      String(leftWidth + 24),
+    );
     await page.getByRole('button', { name: 'Edit saved workflow' }).click();
     await expect(
       page.getByRole('heading', { name: '다음 실행의 GPT 설정' }),
@@ -392,7 +582,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
     ).toBeVisible();
     await handle('revision', 'source').dragTo(handle('review', 'target'));
     await expect(editor.locator('option').last()).toHaveText('4. 초안 검토');
-    await page.getByRole('link', { name: 'Runs' }).click();
+    await page.getByRole('link', { name: 'Runs', exact: true }).click();
     await page.goBack();
     await expect(editor.locator('option').last()).toHaveText('4. 초안 검토');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -431,8 +621,16 @@ test('edits a saved flow by keyboard and passes that version through review to t
         name: 'Workflow settings',
         exact: true,
       });
-    await settings.click();
+    await settings.press('Enter');
     const info = page.getByRole('dialog', { name: 'Workflow settings' });
+    const closeSettings = info.getByRole('button', { name: 'Close settings' });
+    await expect(closeSettings).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(info.getByRole('button', { name: 'Activity' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(closeSettings).toBeFocused();
+    await page.mouse.click(1, 1);
+    await expect(info).toBeVisible();
     await expect(info.getByText('gpt-6.2-sol', { exact: true })).toBeVisible();
     await expect(info.getByText('medium', { exact: true })).toBeVisible();
     await info.getByRole('button', { name: 'Activity' }).click();
@@ -440,6 +638,13 @@ test('edits a saved flow by keyboard and passes that version through review to t
       info.getByRole('heading', { name: 'AI activity' }),
     ).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(settings).toBeFocused();
+    await expect(info).toBeHidden();
+    await settings.press('Enter');
+    await expect(
+      info.getByRole('button', { name: 'Settings', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await closeSettings.press('Enter');
     await expect(settings).toBeFocused();
     await expect(page.getByText('검토 후 계속할까요?')).toBeVisible();
     expect(

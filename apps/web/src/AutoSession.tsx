@@ -1,3 +1,4 @@
+import { ActionButton } from './ActionButton';
 import { useEffect, useRef, useState } from 'react';
 import {
   MAX_ADDITIONAL_SESSIONS,
@@ -283,9 +284,12 @@ export function AutoSession({
       ) : (
         (canConfigure || canRestart) &&
         !editing && (
-          <button onClick={() => (handoffOnly ? edit(true) : void propose())}>
+          <ActionButton
+            emphasis={canRestart ? 'primary' : 'secondary'}
+            onClick={() => (handoffOnly ? edit(true) : void propose())}
+          >
             {canRestart ? 'Start from last handoff' : 'Set up auto-approval'}
-          </button>
+          </ActionButton>
         )
       )}
       {editing && handoffOnly && (

@@ -27,6 +27,11 @@ for (const width of [1440, 390]) {
     await expect(viewRuns).toHaveCount(0);
     await save.click();
     await expect(status).toHaveText('Saved · v1');
+    if (width === 390) {
+      await expect(
+        panel.getByRole('textbox', { name: 'Prompt', exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+    }
     const picker = panel.getByLabel('편집할 단계');
     await picker.press('3');
     await expect(picker).toHaveValue('revision');
@@ -267,6 +272,25 @@ test('wire menu inserts an editable improvement router between two stages', asyn
     const screen = middle.matrixTransform(path.getScreenCTM()!);
     return { x: screen.x, y: screen.y };
   });
+  await page.mouse.click(point.x, point.y);
+  const trigger = page.getByRole('button', { name: 'Wire menu', exact: true });
+  const wireActions = page.getByRole('menu', { name: '와이어 작업' });
+  await trigger.press('ArrowDown');
+  await expect(
+    wireActions.getByRole('menuitem', { name: 'Insert improvement router' }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    wireActions.getByRole('menuitem', { name: 'Insert AI review' }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(wireActions).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.press('ArrowUp');
+  await expect(
+    wireActions.getByRole('menuitem', { name: 'Disconnect' }),
+  ).toBeFocused();
+  await page.keyboard.press('Escape');
   await page.mouse.click(point.x, point.y, { button: 'right' });
   await page
     .getByRole('menuitem', { name: 'Insert improvement router' })

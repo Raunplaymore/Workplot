@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Columns2 } from 'lucide-react';
+import { IconButton } from './IconButton';
 import {
   resultPromptOriginSchema,
   workflowVersionSchema,
@@ -123,18 +125,17 @@ export function RunPromptComparison({
   }
   return (
     <>
-      <button
-        type="button"
+      <IconButton
+        icon={Columns2}
+        label="Compare prompts"
         ref={trigger}
-        className={styles.compareLink}
+        alignTip="end"
         aria-haspopup="dialog"
         onClick={() => {
           dialog.current?.showModal();
           setOpen(true);
         }}
-      >
-        Compare
-      </button>
+      />
       {createPortal(
         <dialog
           ref={dialog}

@@ -122,9 +122,23 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     });
     const p = await context.newPage();
     await p.goto(sender.url + '/#/library/' + parent.id);
-    await p
-      .getByRole('button', { name: 'Review pipeline · Menu', exact: true })
-      .click();
+    const menuTrigger = p.getByRole('button', {
+      name: 'Review pipeline · Menu',
+      exact: true,
+    });
+    const menu = p.getByRole('menu', { name: 'Review pipeline 작업' });
+    await menuTrigger.press('ArrowUp');
+    await expect(
+      menu.getByRole('menuitem', { name: /^Move to trash/ }),
+    ).toBeFocused();
+    await p.keyboard.press('Home');
+    await expect(
+      menu.getByRole('menuitem', { name: 'Run with new input…' }),
+    ).toBeFocused();
+    await p.keyboard.press('Escape');
+    await expect(menuTrigger).toBeFocused();
+    await expect(menuTrigger).toHaveAttribute('aria-expanded', 'false');
+    await menuTrigger.press('Enter');
     const download = p.waitForEvent('download');
     await p
       .getByRole('menuitem', { name: 'Export workflow', exact: true })
@@ -168,7 +182,25 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
       .click();
     await expect(dialog).toHaveCount(0);
     expect(p.url()).toBe(received);
+    await expect(p.getByRole('button', { name: / · Menu$/ })).toHaveCount(1);
+    const search = p.getByRole('searchbox');
+    await expect(search).toBeHidden();
+    await p.getByRole('button', { name: 'Browse library' }).press('Enter');
+    await expect(search).toBeFocused();
     await expect(p.getByRole('button', { name: / · Menu$/ })).toHaveCount(2);
+    await search.fill('Review pipeline');
+    await expect(
+      p.getByRole('heading', { name: 'Review pipeline' }),
+    ).toBeHidden();
+    await search.press('Enter');
+    const heading = p.getByRole('heading', { name: 'Review pipeline' });
+    await expect(heading).toBeFocused();
+    await expect(search).toBeHidden();
+    await p.goBack();
+    await expect(search).toHaveValue('Review pipeline');
+    await expect(search).toBeFocused();
+    await search.press('Enter');
+    await expect(heading).toBeFocused();
     await p.getByRole('button', { name: 'New input', exact: true }).click();
     await p.getByLabel('이번 작업 자료').fill('New material on the receiver');
     const started = p.waitForRequest(
@@ -381,7 +413,7 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
     ).toBeVisible();
     await interview.getByRole('radio', { name: 'Capacity' }).check();
     await interview.getByRole('button', { name: 'Finish form' }).press('Enter');
-    await expect(paper.locator('[data-markdown-source]')).toHaveText(
+    await expect(paper.locator('[data-markdown-body]')).toHaveText(
       'Verified team result',
     );
     await expect(
@@ -408,10 +440,23 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
     await expect(
       dialog.getByRole('button', { name: 'Add schedule' }),
     ).toBeEnabled();
-    await expect(
-      dialog.getByRole('button', { name: 'Register as Codex skill' }),
-    ).toBeVisible();
+    const skill = dialog.getByRole('button', {
+      name: 'Register as Codex skill',
+    });
+    await expect(skill).toBeVisible();
+    await dialog.getByRole('button', { name: 'Add schedule' }).press('Enter');
+    const material = dialog.getByLabel('예약 원본 자료');
+    await material.fill('Unsaved schedule material');
+    await skill.press('Enter');
+    const skillName = dialog.getByLabel('Codex 스킬 이름');
+    await skillName.fill('unsaved-draft');
     await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(settings).toBeFocused();
+    await settings.press('Enter');
+    await expect(material).toHaveValue('Unsaved schedule material');
+    await expect(skillName).toHaveValue('unsaved-draft');
+    await dialog.getByRole('button', { name: 'Close settings' }).press('Enter');
     await expect(settings).toBeFocused();
     await resume.click();
     await paper.getByRole('button', { name: 'Approve and continue' }).click();
@@ -516,6 +561,115 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
     await page.close();
     await receiver.app.close();
     await sender.app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('opens a saved flow from Library, saves and runs it from Editor, then reviews it from Runs', async ({
+  browser,
+}, info) => {
+  const dir = await mkdtemp(join(tmpdir(), 'workplot-actions-'));
+  const fixture = await station(dir, 'actions');
+  try {
+    for (const width of [390, 1440]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+        hasTouch: width === 390,
+      });
+      const page = await context.newPage();
+      try {
+        const name = 'Shared workflow ' + width;
+        const flow = await fixture.create({
+          name,
+          input: 'Sample local input',
+          steps: [
+            {
+              id: 'draft',
+              kind: 'task',
+              title: 'Draft',
+              instructions: 'Read the sample.',
+              position: { x: 0, y: 0 },
+            },
+            {
+              id: 'review',
+              kind: 'review',
+              title: 'Review',
+              position: { x: 250, y: 0 },
+            },
+          ],
+          links: [{ from: 'draft', to: 'review' }],
+        });
+        await page.goto(fixture.url + '/#/library');
+        const search = page.getByRole('searchbox');
+        await search.fill(name);
+        await search.press('Enter');
+        const more = page.getByRole('button', { name: name + ' · Menu' });
+        expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await more.press('ArrowDown');
+        await page
+          .getByRole('menuitem', { name: 'Edit', exact: true })
+          .press('Enter');
+        await expect(page).toHaveURL(/#\/design\//);
+        const edit = page.getByRole('textbox', { name: 'Prompt', exact: true });
+        const save = page.getByRole('button', { name: 'Save', exact: true });
+        const run = page.getByRole('button', {
+          name: 'Run saved version',
+          exact: true,
+        });
+        const instructions =
+          'Use the sample input to verify the new prompt at ' + width + ' px.';
+        await edit.fill(instructions);
+        await expect(save).toHaveAttribute('data-action-emphasis', 'primary');
+        expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await expect(run).toBeDisabled();
+        await save.press('Enter');
+        await expect(
+          page.getByText('Saved · v2', { exact: true }),
+        ).toBeVisible();
+        await expect(run).toBeEnabled();
+        await expect(run).toHaveAttribute('data-action-emphasis', 'primary');
+        expect((await run.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await page.screenshot({
+          path: info.outputPath('editor-actions-' + width + '.png'),
+        });
+        await run.press('Enter');
+        await expect(page.getByText('검토 후 계속할까요?')).toBeVisible();
+        const id = new URL(page.url()).hash.split('/')[2]!;
+        await page.getByRole('link', { name: 'Runs', exact: true }).click();
+        await page
+          .getByRole('link', { name: 'Review document ' + name, exact: true })
+          .press('Enter');
+        await expect(page.locator('[data-markdown-body]')).toHaveText(
+          'Verified team result',
+        );
+        const approve = page.getByRole('button', {
+          name: 'Approve and continue',
+        });
+        await expect(approve).toBeEnabled();
+        expect((await approve.boundingBox())!.height).toBeGreaterThanOrEqual(
+          44,
+        );
+        await approve.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: info.outputPath('review-actions-' + width + '.png'),
+        });
+        await approve.press('Enter');
+        await expect
+          .poll(
+            async () => (await fixture.get('/runs/' + id + '/view')).summary,
+          )
+          .toMatchObject({
+            workflowId: flow.id,
+            workflowVersion: 2,
+            status: 'completed',
+          });
+        expect(fixture.prompts.at(-1)).toBe(instructions);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await fixture.app.close();
     await rm(dir, { recursive: true, force: true });
   }
 });

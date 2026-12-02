@@ -1,3 +1,4 @@
+import { ArrowRight, Check, ListChecks } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { QuestionField, RunView } from '@studio/contracts';
 import styles from './QuestionForm.module.css';
@@ -172,8 +173,8 @@ function SectionAnswers({
   return (
     <>
       {section.labels.map((label, i) => (
-        <label key={i}>
-          {label}
+        <label className={styles.sectionField} key={i}>
+          <span>{label}</span>
           <textarea
             rows={2}
             value={values[i]}
@@ -200,6 +201,11 @@ function SectionAnswers({
           onClick={() => submit(gate.id, answer)}
         >
           {index + 1 === total ? 'Finish form' : 'Next'}
+          {index + 1 === total ? (
+            <Check size={16} aria-hidden="true" />
+          ) : (
+            <ArrowRight size={16} aria-hidden="true" />
+          )}
         </button>
       </footer>
     </>
@@ -280,6 +286,11 @@ function FieldAnswer({
           onClick={() => submit(gate.id, value.trim())}
         >
           {index + 1 === total ? 'Finish form' : 'Next'}
+          {index + 1 === total ? (
+            <Check size={16} aria-hidden="true" />
+          ) : (
+            <ArrowRight size={16} aria-hidden="true" />
+          )}
         </button>
       </footer>
     </>
@@ -344,23 +355,37 @@ export function RunQuestionForm({
     }
   }, [gate?.id, form]);
   return (
-    <section className={styles.interview} aria-label="Interview form">
-      <header>
-        <span>{title}</span>
-        {form && (
-          <small>
-            {form.index + 1} / {form.total}
-          </small>
-        )}
-      </header>
-      {gate && form ? (
-        <>
+    <section className={styles.sheet} aria-label="Interview form">
+      <header className={styles.sheetHeader}>
+        <div className={styles.formContext}>
+          <span>
+            <ListChecks size={17} aria-hidden="true" />
+            {title}
+          </span>
+          {form && (
+            <small>
+              {form.index + 1} / {form.total}
+            </small>
+          )}
+        </div>
+        {gate && form && (
           <h2 id={questionId} ref={heading} tabIndex={-1}>
             {(form.field.kind === 'long' &&
               !form.field.adaptive &&
               sectionParts(form.field.prompt)?.title) ||
               gate.text}
           </h2>
+        )}
+        {form && (
+          <progress
+            aria-label="현재 질문"
+            value={form.index + 1}
+            max={form.total}
+          />
+        )}
+      </header>
+      {gate && form ? (
+        <div className={styles.interview}>
           <FieldAnswer
             key={gate.id}
             questionId={questionId}
@@ -371,9 +396,11 @@ export function RunQuestionForm({
               submit(id, text);
             }}
           />
-        </>
+        </div>
       ) : (
-        <p role="status">질문을 준비하고 있습니다…</p>
+        <p className={styles.loading} role="status">
+          질문을 준비하고 있습니다…
+        </p>
       )}
     </section>
   );

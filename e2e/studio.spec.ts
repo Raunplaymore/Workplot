@@ -285,6 +285,7 @@ for (const width of [390, 1280]) {
         workflowVersion: 1,
         recordedAt: '2026-01-01T00:00:00.000Z',
         status: 'waiting',
+        occupiesSlot: index !== 0,
       },
     }));
     let detailReads = 0;
@@ -296,6 +297,7 @@ for (const width of [390, 1280]) {
             ...responses[0],
             name: '실행 중인 작업',
             status: 'running',
+            occupiesSlot: true,
             gateKind: undefined,
             id: '00000000-0000-4000-8000-000000000009',
           },
@@ -308,7 +310,15 @@ for (const width of [390, 1280]) {
         detailReads++;
         return route.fulfill({
           json: {
-            summary: { ...summary, provider: 'codex', cliVersion: '1.0.0' },
+            summary: {
+              id: summary.id,
+              workflowId: summary.workflowId,
+              workflowVersion: summary.workflowVersion,
+              recordedAt: summary.recordedAt,
+              status: summary.status,
+              provider: 'codex',
+              cliVersion: '1.0.0',
+            },
             stepId: 'stage',
             note: null,
             results: [],
@@ -402,6 +412,12 @@ for (const width of [390, 1280]) {
       .getByRole('region', { name: '진행 중인 워크플롯' })
       .getByRole('article');
     await expect(cards).toHaveCount(4);
+    await expect(
+      page.getByRole('heading', { name: '확인 필요 3' }),
+    ).toBeInViewport();
+    await expect(
+      page.getByRole('heading', { name: '실행 및 대기 1' }),
+    ).toBeVisible();
     const jump = page.getByRole('button', { name: 'Run list', exact: true });
     if (width === 390) {
       await expect(jump).toBeInViewport({ ratio: 1 });
@@ -462,7 +478,7 @@ for (const width of [390, 1280]) {
         await page.keyboard.press('Tab');
         if (
           await cardFor('기록 1')
-            .getByText('Session details', { exact: true })
+            .getByLabel('Session details', { exact: true })
             .evaluate((el) => el === document.activeElement)
         )
           await page.keyboard.press('Tab');
@@ -584,4 +600,99 @@ test('an unavailable Library query can be retried without leaving the page', asy
     page.getByText('저장한 워크플로가 없습니다.', { exact: false }),
   ).toBeVisible();
   expect(reads).toBe(2);
+});
+
+test('switches workflows and reopens the last run and document', async ({
+  page,
+}) => {
+  const favoriteId = '00000000-0000-4000-8000-000000000021';
+  const recentId = '00000000-0000-4000-8000-000000000022';
+  const unusedId = '00000000-0000-4000-8000-000000000023';
+  const [newest, other, readBefore] = [
+    [favoriteId, '즐겨찾는 업무'],
+    [recentId, '다른 업무'],
+    [favoriteId, '즐겨찾는 업무'],
+  ].map(([workflowId, name], i) => ({
+    id: '00000000-0000-4000-8000-00000000003' + i,
+    workflowId,
+    workflowVersion: 1,
+    recordedAt: new Date(Date.UTC(2026, 10, 3 - i)).toISOString(),
+    name,
+    status: 'completed',
+  }));
+  await page.route('**/api/runs', (route) =>
+    route.fulfill({ json: [newest, other, readBefore] }),
+  );
+  await page.route('**/api/library', (route) =>
+    route.fulfill({
+      json: [
+        { id: favoriteId, name: newest!.name, favorite: true },
+        { id: recentId, name: other!.name, favorite: false },
+        { id: unusedId, name: '실행 전 업무', favorite: true },
+      ].map((entry) => ({
+        ...entry,
+        version: 1,
+        location: 'active',
+        goal: '',
+        savedAt: newest!.recordedAt,
+      })),
+    }),
+  );
+  await page.route('**/api/runs/*/view', (route) => {
+    const id = route.request().url().split('/').at(-2);
+    const row = [newest, other, readBefore].find((item) => item!.id === id)!;
+    return route.fulfill({
+      json: {
+        summary: {
+          id: row.id,
+          workflowId: row.workflowId,
+          workflowVersion: row.workflowVersion,
+          recordedAt: row.recordedAt,
+          status: row.status,
+          provider: 'codex',
+          cliVersion: '1.0.0',
+        },
+        stepId: null,
+        note: null,
+        gate: null,
+        results: ['first.md', 'second.md'],
+      },
+    });
+  });
+  await page.route('**/api/runs/*/results/*.md', (route) =>
+    route.fulfill({
+      body: new URL(route.request().url()).pathname.endsWith('/second.md')
+        ? '이전에 읽던 내용'
+        : '첫 문서',
+    }),
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const firstUrl = '#/runs/' + readBefore!.id + '?file=second.md';
+  await page.goto('/' + firstUrl);
+  await expect(
+    page.getByRole('heading', { name: 'second.md', exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Switch workflow · 즐겨찾는 업무' })
+    .press('Enter');
+  const switcher = page.getByRole('dialog', { name: 'Switch workflow' });
+  await expect(
+    switcher.getByRole('link', { name: /실행 전 업무/ }),
+  ).toHaveAttribute('href', '#/library/' + unusedId);
+  await switcher.getByRole('link', { name: /다른 업무/ }).click();
+  await expect(page).toHaveURL(new RegExp('#/runs/' + other!.id + '$'));
+  await page.reload();
+  await page
+    .getByRole('button', { name: 'Switch workflow · 다른 업무' })
+    .press('Enter');
+  const remembered = switcher.getByRole('link', { name: /즐겨찾는 업무/ });
+  await expect(remembered).toHaveAttribute('href', firstUrl);
+  await remembered.press('Enter');
+  await expect(
+    page.getByRole('heading', { name: 'second.md', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('이전에 읽던 내용', { exact: true }),
+  ).toBeVisible();
 });
