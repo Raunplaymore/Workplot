@@ -24,6 +24,17 @@ export const designSkillSchema = designSkillSummarySchema.extend({
 export type DesignSkill = z.infer<typeof designSkillSchema>;
 export type DesignSkillRef = z.infer<typeof designSkillRefSchema>;
 
+export const chatMethodSchema = z.strictObject({
+  name: z.string().trim().min(1).max(100),
+  instructions: z.string().trim().min(1).max(8000),
+  review: z.boolean(),
+});
+export const flowChatReplySchema = z.strictObject({
+  answer: z.string().trim().min(1).max(12000),
+  method: chatMethodSchema.nullable(),
+});
+export type ChatMethod = z.infer<typeof chatMethodSchema>;
+
 const clarificationTurn = z.strictObject({
   question: z.string().trim().min(1).max(1000),
   answer: z.string().trim().min(1).max(1000),

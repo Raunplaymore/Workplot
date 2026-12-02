@@ -1,14 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, Lightbulb, Sparkles, X } from 'lucide-react';
 import {
+  chatMethodSchema,
+  flowChatReplySchema,
+  workflowIdSchema,
+  workflowVersionSchema,
+  type ChatMethod,
   proposalResponseSchema,
   type WorkflowDefinition,
 } from '@studio/contracts';
+import { MarkdownDocument } from './MarkdownDocument';
 import { ActionButton } from './ActionButton';
 import { localRequest } from './local-request';
 import styles from './NewFlowChat.module.css';
 
-type Message = { role: 'user' | 'assistant'; text: string };
+type Message = {
+  role: 'user' | 'assistant';
+  text: string;
+  result?: { id: string; method: ChatMethod; saved?: boolean };
+};
 const tipGuides = {
   discover: {
     title: '지난주에 두 번 이상 했던 일이 있나요?',
@@ -60,7 +70,13 @@ function restore(): Message[] {
         (m) =>
           m &&
           (m.role === 'user' || m.role === 'assistant') &&
-          typeof m.text === 'string',
+          typeof m.text === 'string' &&
+          (m.result === undefined ||
+            (m.role === 'assistant' &&
+              workflowIdSchema.safeParse(m.result?.id).success &&
+              chatMethodSchema.safeParse(m.result.method).success &&
+              (m.result.saved === undefined ||
+                typeof m.result.saved === 'boolean'))),
       )
     )
       return items;
@@ -74,12 +90,15 @@ export function NewFlowChat({
   available,
   dirty,
   apply,
+  saved,
 }: {
   available: boolean;
   dirty: boolean;
+  saved: () => void;
   apply: (draft: WorkflowDefinition) => void;
 }) {
   const [messages, setMessages] = useState(restore);
+  const latestResult = messages.at(-1)?.result;
   const canRetryReply = messages.at(-1)?.role === 'user';
   const [input, setInput] = useState(() => {
     try {
@@ -97,7 +116,7 @@ export function NewFlowChat({
       /* Keep the composer usable without tab storage. */
     }
   }
-  const [busy, setBusy] = useState<'send' | 'create' | null>(null);
+  const [busy, setBusy] = useState<'send' | 'create' | 'save' | null>(null);
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -148,10 +167,12 @@ export function NewFlowChat({
       ? [...messages, { role: 'user', text }]
       : messages;
     if (!history.length || (action === 'send' && !text)) return;
-    const previous = JSON.stringify(history.slice(0, -1));
-    if (previous.length > 58000 && !create) {
+    if (
+      !create &&
+      history.reduce((total, turn) => total + turn.text.length, 0) > 66000
+    ) {
       setError(
-        '대화가 길어졌습니다. 지금까지의 내용으로 Flow 초안을 만들 수 있습니다.',
+        '대화가 길어졌습니다. 마지막 결과의 방식을 저장하거나 대화로 정한 일로 플로우를 만드세요.',
       );
       return;
     }
@@ -203,20 +224,27 @@ export function NewFlowChat({
         setMessages([...history, { role: 'assistant', text: result.text }]);
       } else {
         const response = await localRequest(
-          '/editor-chat',
+          '/flow-chat',
           'POST',
           {
-            target:
-              '새 Flow 설계 대화. 반복할 일과 원하는 결과를 이해하고 필요한 경우에만 한 번에 한 가지를 물으세요. 이미 정한 내용을 되묻지 말고 사용자 정정을 반영하세요. 충분하면 합의한 방식을 짧게 정리하세요.',
-            context: previous,
-            prompt: null,
-            messages: history.slice(-1),
+            history: history.map(({ role, text }) => ({ role, text })),
+            previousMethod:
+              history.findLast((turn) => turn.result)?.result?.method ?? null,
           },
           controller.signal,
         );
-        const result = await response.json();
-        if (!controller.signal.aborted)
-          setMessages([...history, { role: 'assistant', text: result.answer }]);
+        const { answer, method } = flowChatReplySchema.parse(
+          await response.json(),
+        );
+        if (!controller.signal.aborted) {
+          const result = method
+            ? { id: crypto.randomUUID(), method }
+            : undefined;
+          setMessages([
+            ...history,
+            { role: 'assistant', text: answer, result },
+          ]);
+        }
       }
     } catch (e) {
       if (!controller.signal.aborted) {
@@ -236,6 +264,41 @@ export function NewFlowChat({
       }
     }
   }
+  async function saveMethod(result: NonNullable<Message['result']>) {
+    if (active.current || result.saved) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy('save');
+    setError('');
+    try {
+      const response = await localRequest(
+        '/flow-chat/methods/' + result.id,
+        'PUT',
+        result.method,
+        controller.signal,
+      );
+      const record = workflowVersionSchema.parse(await response.json());
+      if (controller.signal.aborted) return;
+      if (record.id !== result.id)
+        throw Error('저장한 플로우를 확인할 수 없습니다.');
+      setMessages((current) =>
+        current.map((m) =>
+          m.result?.id === result.id
+            ? { ...m, result: { ...result, saved: true } }
+            : m,
+        ),
+      );
+      saved();
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(
+          e instanceof Error ? e.message : '플로우를 저장할 수 없습니다.',
+        );
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setBusy(null);
+    }
+  }
   return (
     <section className={styles.chat} aria-label="Flow design chat">
       <div
@@ -249,25 +312,41 @@ export function NewFlowChat({
             log.scrollHeight - log.clientHeight - log.scrollTop < 16;
         }}
       >
-        {!messages.length && (
-          <h2>어떤 일을 매번 AI에게 다시 설명하고 있나요?</h2>
+        {!messages.length && <h2>어떤 자료로 무엇을 만들까요?</h2>}
+        {messages.map((m, i) =>
+          m.result ? (
+            <section key={i} className={styles.result} aria-label="Result">
+              <MarkdownDocument text={m.text} view="preview" />
+              {(m.result.saved || i === messages.length - 1) && (
+                <footer className={styles.resultActions}>
+                  <details>
+                    <summary>{m.result.method.name}</summary>
+                    <p>{m.result.method.instructions}</p>
+                    {m.result.method.review && <p>결과 작성 후 사용자 검토</p>}
+                  </details>
+                  {m.result.saved && (
+                    <a href={'#/library/' + m.result.id}>Open in Library</a>
+                  )}
+                </footer>
+              )}
+            </section>
+          ) : (
+            <p key={i} data-speaker={m.role}>
+              <strong>{m.role === 'user' ? '나' : 'Workplot'}</strong>
+              {m.text}
+              {canRetryReply && !busy && i === messages.length - 1 && (
+                <span className={styles.retry}>
+                  <ActionButton
+                    disabled={!available}
+                    onClick={() => void submit('retry')}
+                  >
+                    Retry reply
+                  </ActionButton>
+                </span>
+              )}
+            </p>
+          ),
         )}
-        {messages.map((m, i) => (
-          <p key={i} data-speaker={m.role}>
-            <strong>{m.role === 'user' ? '나' : 'Workplot'}</strong>
-            {m.text}
-            {canRetryReply && !busy && i === messages.length - 1 && (
-              <span className={styles.retry}>
-                <ActionButton
-                  disabled={!available}
-                  onClick={() => void submit('retry')}
-                >
-                  Retry reply
-                </ActionButton>
-              </span>
-            )}
-          </p>
-        ))}
       </div>
       <form
         ref={composer}
@@ -280,7 +359,11 @@ export function NewFlowChat({
           <textarea
             ref={field}
             aria-label="Message"
-            placeholder="반복하고 싶은 일을 이야기해 주세요…"
+            placeholder={
+              latestResult
+                ? '이 결과에서 고칠 점을 적어 주세요…'
+                : '자료와 원하는 결과를 함께 적어 주세요…'
+            }
             value={input}
             maxLength={8000}
             readOnly={!!busy}
@@ -307,15 +390,17 @@ export function NewFlowChat({
           </button>
         </div>
         <small role="status">
-          {busy === 'send'
-            ? '답변 작성 중…'
-            : busy === 'create'
-              ? 'Flow 초안 작성 중…'
-              : dirty
-                ? 'Editor의 편집 내용을 저장하면 새 초안을 만들 수 있습니다.'
-                : !available
-                  ? '대화하려면 로컬 서버와 Codex 연결을 확인하세요.'
-                  : ''}
+          {busy === 'save'
+            ? 'Library에 플로우 저장 중…'
+            : busy === 'send'
+              ? '답변 작성 중…'
+              : busy === 'create'
+                ? 'Flow 초안 작성 중…'
+                : dirty && !latestResult
+                  ? 'Editor의 편집 내용을 저장하면 새 초안을 만들 수 있습니다.'
+                  : !available
+                    ? '대화하려면 로컬 서버와 Codex 연결을 확인하세요.'
+                    : ''}
         </small>
         {error && <small role="alert">{error}</small>}
       </form>
@@ -334,13 +419,36 @@ export function NewFlowChat({
         >
           <Lightbulb size={16} aria-hidden="true" /> Tips
         </button>
-        {messages.some((message) => message.role === 'assistant') && (
+        {!latestResult?.saved &&
+          messages.some((message) => message.role === 'assistant') && (
+            <button
+              type="button"
+              title={
+                latestResult
+                  ? 'Save this method to Library'
+                  : 'Open a draft in Editor'
+              }
+              disabled={!!busy || (!latestResult && (!available || dirty))}
+              onClick={() =>
+                void (latestResult
+                  ? saveMethod(latestResult)
+                  : submit('create'))
+              }
+            >
+              <Sparkles size={16} aria-hidden="true" /> Create Flow
+            </button>
+          )}
+        {latestResult?.saved && (
           <button
             type="button"
-            disabled={!available || !!busy || dirty}
-            onClick={() => void submit('create')}
+            disabled={!!busy || !!input}
+            onClick={() => {
+              setMessages([]);
+              setError('');
+              field.current?.focus();
+            }}
           >
-            <Sparkles size={16} aria-hidden="true" /> Create Flow
+            New chat
           </button>
         )}
       </footer>

@@ -3102,6 +3102,7 @@ export function WorkflowStudio({
         )}
         {surface === 'chat' && (
           <NewFlowChat
+            saved={() => void updateList().catch((e) => setError(message(e)))}
             available={connected && codexAvailable}
             dirty={dirty}
             apply={(next) => {

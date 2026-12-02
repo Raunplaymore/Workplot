@@ -736,6 +736,15 @@ export function openStudioStore(db: Database.Database) {
     listWorkflows: () => workflowListSchema.parse(list.all()),
     createWorkflow: (definition: WorkflowDefinition) =>
       insertWorkflow(randomUUID(), 1, definition),
+    createWorkflowOnce: db.transaction(
+      (id: string, definition: WorkflowDefinition) => {
+        if (!exact.get(id, 1)) return insertWorkflow(id, 1, definition);
+        const first = workflow(id, 1);
+        if (JSON.stringify(first.definition) !== JSON.stringify(definition))
+          throw new StoreConflict();
+        return first;
+      },
+    ).immediate,
     saveLinkedInstructions,
     updateWorkflow: (
       id: string,
