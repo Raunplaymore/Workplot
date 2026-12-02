@@ -1,4 +1,5 @@
 """Start the local Workplot dashboard or reuse the healthy instance on port 4310."""
+import argparse
 import fcntl
 import http.client
 import json
@@ -74,8 +75,12 @@ def start():
 
 
 if __name__ == "__main__":
+    pages = {"new": "new", "runs": "runs", "inbox": "inbox", "library": "library", "editor": "design"}
+    parser = argparse.ArgumentParser(description="요청한 Workplot 화면 열기")
+    parser.add_argument("page", choices=pages, default="new", nargs="?")
+    args = parser.parse_args()
     try:
-        print(f"Workplot {start()} · {URL}")
+        print(f"Workplot {start()} · {URL}#/{pages[args.page]}")
     except (OSError, RuntimeError, ValueError, http.client.HTTPException, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

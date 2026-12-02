@@ -101,7 +101,7 @@ const app = await buildApp(
         join(dir, matching ? 'match-cli.jsonl' : 'design-cli.jsonl'),
         JSON.stringify(event) + '\n',
       );
-    const { request, clarifications, skill } = payload;
+    const { request, clarifications, designGuidance } = payload;
     if (matching)
       record({
         event: 'request',
@@ -113,8 +113,10 @@ const app = await buildApp(
         event: 'request',
         request,
         clarifications,
-        ...(typeof skill === 'string' && {
-          skillSha256: createHash('sha256').update(skill).digest('hex'),
+        ...(typeof designGuidance === 'string' && {
+          designGuidanceSha256: createHash('sha256')
+            .update(designGuidance)
+            .digest('hex'),
         }),
         ...(payload.selectedDesignSkill && {
           selectedDesignSkill: {

@@ -20,6 +20,7 @@ function check(name, cmd, args) {
   return result.status === 0;
 }
 console.log('QA 결과', dir);
+check('dashboard-report', 'python3', ['-B', 'qa/test_dashboard_report.py']);
 for (const name of ['typecheck', 'lint', 'format:check'])
   check(name, 'npm', ['run', name]);
 if (check('build', 'npm', ['run', 'build'])) {

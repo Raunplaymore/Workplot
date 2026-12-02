@@ -33,7 +33,7 @@ test('Q36 실제 Codex workplot 설계 와이어와 업무 미실행', async ({ 
     const before = await activity();
     expect(before).toEqual({ versions: 0, runs: 0, workCalls: 0, files: [] });
     const start = (await lines('design-cli.jsonl')).length;
-    await page.goto('/');
+    await page.goto('/#/runs');
     await page
       .getByRole('button', { name: 'Start with a goal', exact: true })
       .click();
@@ -69,10 +69,12 @@ test('Q36 실제 Codex workplot 설계 와이어와 업무 미실행', async ({ 
       'spawn',
       'response',
     ]);
-    const skillSha256 = createHash('sha256')
-      .update(await readFile('.agents/skills/workplot/SKILL.md'))
+    const designGuidanceSha256 = createHash('sha256')
+      .update(
+        await readFile('.agents/skills/workplot/references/flow-design.md'),
+      )
       .digest('hex');
-    expect(records[0]).toMatchObject({ request: goal, skillSha256 });
+    expect(records[0]).toMatchObject({ request: goal, designGuidanceSha256 });
     expect(records[1].pid).toBeGreaterThan(0);
     const preview = await activity();
     expect(preview).toEqual(before);
@@ -87,7 +89,7 @@ test('Q36 실제 Codex workplot 설계 와이어와 업무 미실행', async ({ 
         {
           goal,
           definition,
-          skillSha256,
+          designGuidanceSha256,
           designPid: records[1].pid,
           before,
           preview,

@@ -18,7 +18,7 @@ Workplot은 반복할 업무를 와이어로 설계하고 로컬 Codex로 실행
 
 실행 현황 대시보드에서 진행 과제, 회차별 결과와 사용자 판단이 필요한 작업을 확인할 수 있습니다. 같은 로컬 서버에 접근할 수 있는 Codex 대화에서 `$workplot 워크플롯 현황 알려줘`라고 요청하면 실행 기록을 바탕으로 요약 리포트를 받을 수 있습니다.
 
-기본 스킬 이름은 `workplot`입니다. 로컬 서버는 새 흐름이나 와이어 변경안을 설계할 때 이 스킬의 지침을 Codex에 전달합니다. [스킬 원본](.agents/skills/workplot/SKILL.md)
+`$workplot`은 시작할 화면과 현재 필요한 결정을 안내합니다. 현황 보고는 문서 승인과 다음 회차 시작 승인을 구분하고 해당 검토 화면으로 연결합니다. 새 플로우와 와이어 변경안을 제안할 때 서버는 전용 설계 지침을 Codex에 전달합니다. [사용 안내](.agents/skills/workplot/SKILL.md) · [AI 설계 지침](.agents/skills/workplot/references/flow-design.md)
 
 ## 대시보드와 와이어 편집
 
@@ -41,7 +41,7 @@ Workplot은 반복할 업무를 와이어로 설계하고 로컬 Codex로 실행
 
 ## 실행
 
-이 Mac에서는 새 Codex 대화에서 `$workplot`을 입력하면 로컬 서버의 상태를 확인하고 필요할 때 시작한 뒤 대시보드 링크를 제공합니다. 개인 스킬 `~/.agents/skills/workplot`은 이 프로젝트의 `.agents/skills/workplot`에 연결돼 있습니다. 포트는 4310이며, 스킬이 시작한 서버의 로그는 `.local/dashboard-server.log`에 남습니다.
+이 Mac에서는 새 Codex 대화에서 `$workplot`을 입력하면 로컬 서버의 상태를 확인하고 필요할 때 시작한 뒤 New Flow 링크를 제공합니다. 대시보드를 요청하면 Runs, 내 결정을 기다리는 항목은 Inbox로 안내합니다. 개인 스킬 `~/.agents/skills/workplot`은 이 프로젝트의 `.agents/skills/workplot`에 연결돼 있습니다. 포트는 4310이며, 스킬이 시작한 서버의 로그는 `.local/dashboard-server.log`에 남습니다.
 
 Node.js 26.13.1과 함께 제공되는 npm을 사용합니다. 기존 nvm에 설치한 후 이 폴더에서 실행하세요.
 

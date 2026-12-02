@@ -20,11 +20,30 @@ def excerpt(text):
     return line if len(line) <= 260 else line[:259] + "…"
 
 
+def pending_decision(view, rid):
+    gate = view.get("gate")
+    if not gate:
+        return None
+    decision = {"url": ORIGIN + "/#/inbox/" + rid + "/review"}
+    if gate["kind"] == "review":
+        if gate.get("startNextSession") is True:
+            decision.update(kind="next_session_review", on_approval="인계 문서로 다음 회차를 시작합니다.")
+        else:
+            decision.update(kind="document_review", on_approval="이 문서를 확정하고 현재 회차를 계속하거나 완료합니다.")
+        decision["document"] = view["results"][-1] if view["results"] else None
+    elif gate["kind"] == "question":
+        decision["kind"] = "form" if gate.get("form") else "question"
+    else:
+        return None
+    return decision
+
+
 def collect(get):
     rows = get("/runs")
     by_id = {row["id"]: row for row in rows}
     active = [r for r in rows if r.get("occupiesSlot") or r.get("quotaRetryAt") or r["status"] in ("waiting", "running", "queued")]
-    report = {"as_of": datetime.now(SEOUL).isoformat(timespec="seconds"), "runs": []}
+    counts = dict.fromkeys(("document_review", "next_session_review", "question", "form", "quota", "unconfirmed"), 0)
+    report = {"as_of": datetime.now(SEOUL).isoformat(timespec="seconds"), "waiting_counts": counts, "runs": []}
     for row in active:
         rid = row["id"]
         history = []
@@ -40,12 +59,22 @@ def collect(get):
                 "recent": [{"status": h["status"], "summary": h.get("sessionSummary"), "url": ORIGIN+"/#/runs/"+h["id"]} for h in history[:3]]}
         report["runs"].append(item)
         base = "/runs/" + rid
+        waiting_for = None
         try:
             v = get(base+"/view")
+            item.update(status=v["summary"]["status"], gate=(v.get("gate") or {}).get("kind"),
+                        quotaRetryAt=v.get("quotaRetryAt"))
+            waiting_for = None
+            if item["quotaRetryAt"]:
+                waiting_for = "quota"
+            elif item["status"] == "waiting":
+                decision = pending_decision(v, rid)
+                waiting_for = decision["kind"] if decision else "unconfirmed"
+                if decision:
+                    item["decision"] = decision
             workflow = get("/workflows/"+row["workflowId"]+"/versions/"+str(row["workflowVersion"])+"?expanded=1")
             titles = {s["id"]: s["title"] for s in workflow["definition"]["steps"]}
-            item.update(status=v["summary"]["status"], stage=titles.get(v["stepId"], v["stepId"]),
-                        gate=(v.get("gate") or {}).get("kind"), quotaRetryAt=v.get("quotaRetryAt") or row.get("quotaRetryAt"),
+            item.update(stage=titles.get(v["stepId"], v["stepId"]),
                         request=v["summary"].get("taskRequest","")[:260], documents=[])
             for file in v["results"]:
                 text = get(base+"/results/"+quote(file,safe=""), plain=True)
@@ -59,6 +88,14 @@ def collect(get):
                                       "note": d["note"]}
         except (ValueError, OSError, HTTPException) as err:
             item["partial_error"] = str(err)
+            if "gate" not in item:
+                if row.get("quotaRetryAt"):
+                    waiting_for = "quota"
+                elif row["status"] == "waiting":
+                    waiting_for = "unconfirmed"
+        if waiting_for:
+            counts[waiting_for] += 1
+            item["waiting_for"] = waiting_for
     closed = {}
     for row in sorted(rows, key=lambda r: r.get("recordedAt", ""), reverse=True):
         if row["status"] in ("completed", "failed", "stopped"):
