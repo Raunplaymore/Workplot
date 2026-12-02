@@ -10,7 +10,7 @@ import {
   writableStep,
   type WorkflowVersion,
 } from '@studio/contracts';
-import { localRequest, LocalRequestError } from './local-request';
+import { localJson, localRequest, LocalRequestError } from './local-request';
 import styles from './WorkflowPackage.module.css';
 
 type Reference = { id: string; version: number };
@@ -171,12 +171,17 @@ function ImportDialog({
     setError('');
     try {
       const { bundle, preview } = data;
-      const response = await localRequest('/workflow-packages/import', 'POST', {
-        bundle,
-        expectedLocalVersion: preview.localVersion,
-        revision: preview.revision,
-      });
-      const version = workflowVersionSchema.parse(await response.json());
+
+      const version = await localJson(
+        workflowVersionSchema,
+        '/workflow-packages/import',
+        'POST',
+        {
+          bundle,
+          expectedLocalVersion: preview.localVersion,
+          revision: preview.revision,
+        },
+      );
       await imported(version);
       close();
     } catch (e) {

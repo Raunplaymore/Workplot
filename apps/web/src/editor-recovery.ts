@@ -16,7 +16,6 @@ export function readEditorRecovery(id?: string | null) {
     if (!raw) return null;
     const value = JSON.parse(raw);
     const result = editorRecoverySchema.safeParse(value);
-    // Preserve whitespace in partially typed instructions and titles.
     if (!result.success || (id && result.data.saved?.id !== id)) return null;
     const recovered = value as typeof result.data;
     recovered.draft.steps = clearMissingDocumentInputs(recovered.draft.steps);

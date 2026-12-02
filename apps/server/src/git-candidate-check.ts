@@ -7,8 +7,6 @@ import { constants } from 'node:fs';
 import { copyFile, mkdir, realpath, writeFile } from 'node:fs/promises';
 import { git } from './git-worktree.js';
 
-// Candidate scripts can only write to the disposable checkout and its private home.
-// Never fall back to running project scripts with the server's permissions.
 async function runNpm(
   cwd: string,
   scratch: string,
@@ -30,7 +28,6 @@ async function runNpm(
   const home = join(scratch, 'home');
   await mkdir(home, { recursive: true });
   const browsers = join(homedir(), 'Library/Caches/ms-playwright');
-  // Allow tool discovery using the installed CLI, keeping credentials outside the sandbox.
   const codex = qaPort
     ? await promisify(execFile)('/usr/bin/which', ['codex'])
         .then((r) => r.stdout.trim())
@@ -121,9 +118,7 @@ async function runNpm(
       if (child.pid)
         try {
           process.kill(-child.pid, 'SIGKILL');
-        } catch {
-          /* Already exited. */
-        }
+        } catch {}
     };
     const timer = setTimeout(() => {
       timeout = true;
@@ -157,8 +152,6 @@ async function runNpm(
     });
   });
 }
-// Seed only the content-addressed archives explicitly pinned by the candidate lockfile.
-// npm verifies their integrity and unpacks them using a private cache.
 async function seedOfflineCache(
   common: string,
   candidate: string,
@@ -207,7 +200,6 @@ async function seedOfflineCache(
     }
   }
 }
-// Read the team check from the target commit and execute it before any candidate script.
 export async function checkTeamPolicy(
   common: string,
   base: string,
@@ -281,8 +273,6 @@ export async function checkCandidate(
           merged.scripts[name] !== original.scripts[name])
       )
         throw Error('기준 검사 명령이 달라졌습니다: ' + name);
-      // Recognize the legacy Workplot config pinned to the live port. Its tests and script
-      // run unchanged, with an alternate Playwright webServer in the disposable checkout.
       const browserQA =
         workplot &&
         name === 'test:e2e' &&
@@ -297,8 +287,6 @@ export async function checkCandidate(
         const { port } = lease;
         const filename = 'workplot-candidate.playwright.config.ts';
         const fixture = 'workplot-qa-server.mjs';
-        // Older committed fixtures listen on 5173 and enforce that exact Host.
-        // Adapt those two QA-only literals inside the disposable server process.
         await copyFile(
           new URL('../../../qa/candidate-server.mjs', import.meta.url),
           join(checkout, fixture),

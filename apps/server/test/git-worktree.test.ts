@@ -124,8 +124,6 @@ it.runIf(process.platform === 'darwin')(
     );
     const repo = join(root, 'repo');
     const db = new Database(':memory:');
-    // The candidate suite already runs inside Seatbelt. Exercise checkpoint
-    // decisions against the detached tree here and the real verifier in host QA.
     const check = vi.spyOn(candidateChecks, 'checkCandidate');
     if (process.env.WORKPLOT_HOST_ISOLATION_QA !== '1')
       check.mockImplementation(async (_common, _base, candidate, checkout) => {

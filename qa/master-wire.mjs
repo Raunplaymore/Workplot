@@ -6,6 +6,7 @@ import { resolve, join, basename } from 'node:path';
 import Database from 'better-sqlite3';
 import { chromium } from 'playwright';
 import { buildApp } from '../apps/server/dist/app.js';
+import { injectBrowser } from './support.mjs';
 
 const [source, negative] = process.argv.slice(2);
 if (!source || !negative)
@@ -41,25 +42,7 @@ try {
           viewport: { width, height: 900 },
         }),
         page = await ctx.newPage();
-      await ctx.route('**/*', async (route) => {
-        const req = route.request(),
-          url = new globalThis.URL(req.url());
-        if (url.origin !== 'http://127.0.0.1:4310') return route.abort();
-        const res = await app.inject({
-          method: req.method(),
-          url: url.pathname + url.search,
-          headers: { ...(await req.allHeaders()), host: url.host },
-          payload: req.postData() ?? undefined,
-        });
-        const headers = Object.fromEntries(
-          Object.entries(res.headers).map(([k, v]) => [k, String(v)]),
-        );
-        await route.fulfill({
-          status: res.statusCode,
-          headers,
-          body: res.rawPayload,
-        });
-      });
+      await ctx.route('**/*', injectBrowser(app, 'http://127.0.0.1:4310'));
       await page.goto('http://127.0.0.1:4310/#/runs');
       await page
         .locator('a[href="#/masters/' + id + '"]')

@@ -1,4 +1,3 @@
-// Earlier workspaces saved each observation on a soft Markdown line break.
 export function formatUiEvidenceMarkdown(text: string): string {
   if (
     !text.startsWith('# 구현·검증 기록\n') ||

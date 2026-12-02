@@ -14,7 +14,7 @@ import {
   type ShelfEntry,
   type WorkflowDefinition,
 } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson, localRequest } from './local-request';
 import styles from './NodeShelf.module.css';
 
 export function NodeShelf({
@@ -65,9 +65,7 @@ export function NodeShelf({
       .length ?? 0) < 4;
   const sources = ordered.slice(0, index + 1).filter((n) => n.kind === 'task');
   async function refresh() {
-    const list = shelfEntrySchema
-      .array()
-      .parse(await (await localRequest('/node-shelf')).json());
+    const list = await localJson(shelfEntrySchema.array(), '/node-shelf');
     setEntries(list);
     return list;
   }
@@ -155,14 +153,10 @@ export function NodeShelf({
         throw new Error(
           '이름, 작업 지침, 결과 문서와 필요한 자료(최대 4개)를 확인하세요.',
         );
-      const item = shelfEntrySchema.parse(
-        await (
-          await localRequest('/node-shelf', 'POST', {
-            template: checked.data,
-            origin: update ? selectedStep.templateOrigin : undefined,
-          })
-        ).json(),
-      );
+      const item = await localJson(shelfEntrySchema, '/node-shelf', 'POST', {
+        template: checked.data,
+        origin: update ? selectedStep.templateOrigin : undefined,
+      });
       await refresh();
       setSearch(item.template.title);
       setFeedback({

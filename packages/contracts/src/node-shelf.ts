@@ -134,7 +134,6 @@ export function insertFittedNode(
           ],
         };
   const next = insertWorkflowStep(ordered, index, entry);
-  // Keep the next writer's existing inputs, including its formerly implicit input.
   const dest = next.slice(index + 2).find((n) => n.kind === 'task');
   if (dest && template.kind === 'task') {
     const old = ctx.steps.find((n) => n.id === dest.id)!.inputs;

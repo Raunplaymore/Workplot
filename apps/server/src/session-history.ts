@@ -47,7 +47,6 @@ export function createSessionHistory(
     WHEN json_extract(NEW.record,'$.summary.status') != json_extract(OLD.record,'$.summary.status')
     BEGIN UPDATE session_history SET closed=CASE WHEN json_extract(NEW.record,'$.summary.status') IN ${terminal} THEN ${clock} END,
     digest=NULL WHERE id=NEW.id AND expired=0; END;`);
-    // Initialize legacy sessions once. Their full grace period starts on installation.
     db.prepare(
       `INSERT OR IGNORE INTO session_history(id,closed)
       SELECT r.id, CASE WHEN json_extract(r.record,'$.summary.status') IN ${terminal} THEN ? END

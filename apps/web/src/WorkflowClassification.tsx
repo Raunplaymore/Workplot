@@ -22,7 +22,6 @@ export function WorkflowClassification({
 }) {
   const [typed, setTyped] = useState(tags?.join(', ') ?? '');
   const savedTags = tags ?? [];
-  // Keep the user's trailing comma while typing, and follow undo or draft replacement.
   const text =
     JSON.stringify(parseTags(typed)) === JSON.stringify(savedTags)
       ? typed

@@ -1,3 +1,4 @@
+// Master run page for parallel development and integration.
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, GitBranch, GitMerge } from 'lucide-react';
 import {

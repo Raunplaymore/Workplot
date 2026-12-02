@@ -276,7 +276,6 @@ button.runListJump[data-action-emphasis] {
   }
 }
 
-/* Persistent work surfaces */
 .rail {
   grid-row: 1/-1;
   display: flex;
@@ -827,9 +826,7 @@ button.runListJump[data-action-emphasis] {
 .documentSidebar {
   --run-tree-margin: 0;
 }
-.documentSidebar > .fileHint {
-  padding-inline: var(--run-pane-edge);
-}
+.documentSidebar > .fileHint,
 .documentReader > :is(.docTitle, .fileHint) {
   padding-inline: var(--run-pane-edge);
 }
@@ -872,7 +869,6 @@ button.runListJump[data-action-emphasis] {
   }
 }
 
-/* The run toolbar shares one baseline with the flow title. */
 .workspace .header:has(> .runPanels) {
   min-height: 44px;
   padding-block: 0;
@@ -1124,7 +1120,6 @@ button.runListJump[data-action-emphasis] {
   padding-inline-start: 0.65rem;
 }
 
-.runInspectorLogLink,
 .runInspectorRelation {
   color: var(--focus);
   inline-size: fit-content;
@@ -1432,10 +1427,7 @@ button.runListJump[data-action-emphasis] {
   .canvasTitle {
     padding: 8px 12px;
   }
-  .canvasTitle > div:first-child > small {
-    display: none;
-  }
-
+  .canvasTitle > div:first-child > small,
   .graph {
     display: none;
   }

@@ -53,7 +53,6 @@ async function discover(cwd: string, includePlugins = false) {
     killSignal: 'SIGKILL',
     stdio: ['pipe', 'pipe', 'ignore'],
   });
-  // A CLI that exits during its handshake also closes the input pipe.
   child.stdin.on('error', () => {});
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
   const send = (message: object) =>

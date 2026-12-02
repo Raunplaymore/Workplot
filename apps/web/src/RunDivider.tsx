@@ -12,9 +12,7 @@ function preference(storageKey: string, defaultSize: number, pixels: boolean) {
       pixels ? n >= minDocumentWidth && n <= maxDocumentWidth : n > 0 && n < 1
     )
       return n;
-  } catch {
-    /* Storage is optional. */
-  }
+  } catch {}
   return defaultSize;
 }
 
@@ -103,9 +101,7 @@ export function RunDivider({
   function remember(nextSize: number) {
     try {
       localStorage.setItem(storageKey, String(nextSize));
-    } catch {
-      /* private mode */
-    }
+    } catch {}
   }
   function moveAndSave(n: number) {
     change(n);

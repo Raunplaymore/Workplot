@@ -4,10 +4,10 @@ import { mkdtemp } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import console from 'node:console';
-import { URL } from 'node:url';
 import { writeWeeklyEvidence } from './weekly-evidence.mjs';
 import { chromium } from 'playwright';
 import { buildApp } from '../apps/server/dist/app.js';
+import { injectBrowser, qaSession } from './support.mjs';
 
 const dir = await mkdtemp(resolve('.local/weekly-routine-'));
 const origin = 'http://127.0.0.1:45619';
@@ -20,27 +20,7 @@ const app = await buildApp(
   undefined,
   { root: dir, port: 45619 },
 );
-const headers = {
-  host: '127.0.0.1:45619',
-  origin,
-  'x-studio-client': 'browser',
-};
-const session = await app.inject({
-  method: 'POST',
-  url: '/api/session',
-  headers,
-});
-headers.cookie = session.headers['set-cookie'].split(';')[0];
-async function req(method, path, payload) {
-  const res = await app.inject({
-    method,
-    url: '/api' + path,
-    headers,
-    payload,
-  });
-  assert.ok(res.statusCode < 300, res.body);
-  return res.headers['content-type']?.includes('json') ? res.json() : res.body;
-}
+const { request: req } = await qaSession(app, origin);
 async function waitFor(id, status) {
   const deadline = Date.now() + 180000;
   while (Date.now() < deadline) {
@@ -106,24 +86,7 @@ try {
   });
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  await page.route('**/*', async (route) => {
-    const request = route.request(),
-      url = new URL(request.url());
-    if (url.origin !== origin) return route.abort();
-    const r = await app.inject({
-      method: request.method(),
-      url: url.pathname + url.search,
-      headers: { ...(await request.allHeaders()), host: url.host },
-      payload: request.postData() ?? undefined,
-    });
-    await route.fulfill({
-      status: r.statusCode,
-      headers: Object.fromEntries(
-        Object.entries(r.headers).map(([k, v]) => [k, String(v)]),
-      ),
-      body: r.rawPayload,
-    });
-  });
+  await page.route('**/*', injectBrowser(app, origin));
   const records = [];
   for (const [index, week] of weeks.entries()) {
     const current = await req('GET', '/workflows/' + flow.id);

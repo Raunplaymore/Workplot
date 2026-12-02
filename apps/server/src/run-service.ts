@@ -95,6 +95,19 @@ type Execution = {
   process: RunInput['process'];
 };
 
+function newExecution(
+  summary: RunView['summary'],
+  results: string[] = [],
+  stepId: string | null = null,
+): Execution {
+  return {
+    view: { summary, results, gate: null, stepId, note: null },
+    controller: new AbortController(),
+    sessionId: null,
+    process: null,
+  };
+}
+
 const terminal = new Set(['completed', 'stopped', 'failed', 'unknown']);
 const failureText = {
   workspace_blocked: workspaceBlockedNote,
@@ -691,7 +704,6 @@ export function createRunService(
       execution.attempt = undefined;
     }
     let partialTree: Awaited<ReturnType<typeof worktrees.open>> | undefined;
-    // Recover only the missing document. The original verified-commit gate must still run.
     async function writeWithEvidenceRecovery(
       tree: Awaited<ReturnType<typeof worktrees.open>>,
       target: GitTarget,
@@ -1102,8 +1114,6 @@ export function createRunService(
             .filter((s) => s.kind === 'task' && s.tool === 'workplot-ui')
             .map((s) => produced.get(s.id))
             .at(-1);
-          // Entry into this task requires acceptance of its preceding review.
-          // A rerun of this task starts at that gate; a retry checks document hashes.
           const preceding = steps[index - 1];
           const approval =
             preceding?.kind === 'review' && previous
@@ -1142,7 +1152,6 @@ export function createRunService(
                   tree.task,
                 )
               : undefined;
-          // A timeout before the original commit gate needs a retry decision, not an early commit.
           const repairIncident =
             step.tool === 'verified-commit' && step.id === 'verify-repair'
               ? store.recoveryReport(id)
@@ -1808,12 +1817,7 @@ export function createRunService(
     summary: RunView['summary'],
     definition: ReturnType<StudioStore['workflow']>['definition'],
   ) {
-    const execution: Execution = {
-      view: { summary, results: [], gate: null, stepId: null, note: null },
-      controller: new AbortController(),
-      sessionId: null,
-      process: null,
-    };
+    const execution = newExecution(summary);
     track(execution);
     execution.done = run(execution, definition);
     return execution.view;
@@ -1830,19 +1834,9 @@ export function createRunService(
           sessionId,
         } = store.run(id);
         if (!checkpoint) continue;
-        const execution: Execution = {
-          view: {
-            summary,
-            results,
-            gate: null,
-            stepId: checkpoint.stepId,
-            note: null,
-          },
-          controller: new AbortController(),
-          restored: true,
-          sessionId,
-          process: null,
-        };
+        const execution = newExecution(summary, results, checkpoint.stepId);
+        execution.restored = true;
+        execution.sessionId = sessionId;
         const definition = store.executionDefinition(
           summary.workflowId,
           summary.workflowVersion,
@@ -1912,7 +1906,6 @@ export function createRunService(
           const restart = steps.findIndex((step) => step.id === origin.stepId);
           if (index < 0 || restart < 0) throw new StoreNotFound();
           if (index < restart) {
-            // The source run may itself have inherited this result.
             record = store.run(origin.runId);
             continue;
           }
@@ -2410,7 +2403,6 @@ export function createRunService(
       if (target?.kind !== 'task' || target.instructions === instructions)
         throw new StoreConflict();
       target.instructions = instructions;
-      // A gate immediately before the changed task approved the old instructions.
       while (index > 0 && steps[index - 1]?.kind === 'review') index--;
       const documents = new Map<string, Document>();
       for (const step of steps.slice(0, index)) {
@@ -2450,18 +2442,7 @@ export function createRunService(
         definition,
       );
       const startStep = steps[index]!.id;
-      const execution: Execution = {
-        view: {
-          summary,
-          results: [],
-          stepId: startStep,
-          note: null,
-          gate: null,
-        },
-        controller: new AbortController(),
-        sessionId: null,
-        process: null,
-      };
+      const execution = newExecution(summary, [], startStep);
       track(execution);
       execution.done = run(execution, expanded, {
         stepId: startStep,
@@ -2511,19 +2492,7 @@ export function createRunService(
       }
       if ((await runner.ready()) !== summary.cliVersion || !eligible())
         throw new StoreConflict();
-      const execution: Execution = {
-        view: {
-          summary,
-          results,
-          stepId: retry.stepId,
-          note: null,
-          gate: null,
-        },
-        controller: new AbortController(),
-        sessionId: null,
-        process: null,
-      };
-      // Consume this failure before yielding so a second tab cannot queue another attempt.
+      const execution = newExecution(summary, results, retry.stepId);
       persist(execution, 'queued');
       track(execution);
       execution.done = run(execution, definition, {

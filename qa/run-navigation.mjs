@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import console from 'node:console';
 import { buildApp } from '../apps/server/dist/app.js';
+import { qaSession, injectBrowser } from './support.mjs';
 const dir = await mkdtemp(resolve('.local/run-navigation-'));
 const runner = {
   ready: async () => '0.166.0',
@@ -19,27 +20,7 @@ const app = await buildApp(
   runner,
 );
 const origin = 'http://127.0.0.1:4310';
-const headers = {
-  host: '127.0.0.1:4310',
-  origin,
-  'x-studio-client': 'browser',
-};
-const session = await app.inject({
-  method: 'POST',
-  url: '/api/session',
-  headers,
-});
-const cookie = session.headers['set-cookie'].split(';')[0];
-async function req(method, url, payload) {
-  const r = await app.inject({
-    method,
-    url: '/api' + url,
-    headers: { ...headers, cookie },
-    payload,
-  });
-  assert.ok(r.statusCode < 300, r.body);
-  return r.json();
-}
+const { headers, request: req } = await qaSession(app, origin);
 const browser = await chromium.launch();
 try {
   const steps = ['draft', 'edit', 'removed'].map((id, i) => ({
@@ -118,7 +99,7 @@ try {
     const res = await app.inject({
       method: 'GET',
       url: '/api/runs/' + id + '/results/screen-design.md',
-      headers: { ...headers, cookie },
+      headers,
     });
     assert.equal(res.statusCode, 200);
     documents.set(id, res.body.trim());
@@ -126,24 +107,7 @@ try {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await ctx.newPage();
-    await ctx.route('**/*', async (route) => {
-      const req = route.request(),
-        url = new globalThis.URL(req.url());
-      if (url.origin !== origin) return route.abort();
-      const res = await app.inject({
-        method: req.method(),
-        url: url.pathname + url.search,
-        headers: { ...(await req.allHeaders()), host: url.host },
-        payload: req.postData() ?? undefined,
-      });
-      await route.fulfill({
-        status: res.statusCode,
-        headers: Object.fromEntries(
-          Object.entries(res.headers).map(([k, v]) => [k, String(v)]),
-        ),
-        body: res.rawPayload,
-      });
-    });
+    await ctx.route('**/*', injectBrowser(app, origin));
     const runUrl = origin + '/#/runs/' + ids[0];
     await page.goto(runUrl);
     const entry = (title) =>
@@ -310,7 +274,7 @@ try {
           '/api/workflows/' +
           wf.id +
           '/steps/screen-design/linked-instructions',
-        headers: { ...headers, cookie },
+        headers,
         payload: {
           baseVersion: updated.version,
           definition: {

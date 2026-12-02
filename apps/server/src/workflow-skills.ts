@@ -104,9 +104,7 @@ export function installWorkflowSkill(
     } catch (error) {
       try {
         rmdirSync(dir);
-      } catch {
-        /* preserve any concurrent file */
-      }
+      } catch {}
       throw error;
     }
   } else {

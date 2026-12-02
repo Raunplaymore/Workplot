@@ -1,77 +1,14 @@
 import console from 'node:console';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import process from 'node:process';
-import { setTimeout as delay } from 'node:timers/promises';
-import { buildApp } from '../apps/server/dist/app.js';
-import { codexRunner } from '../apps/server/dist/codex-runner.js';
+import { masterFixture } from './support.mjs';
 
-await mkdir('.local/master-qa', { recursive: true });
-const dir = await mkdtemp('.local/master-qa/pair-');
-const calls = [];
-const runner = {
-  ready: codexRunner.ready,
-  async write(prompt, signal, observe, ...args) {
-    const { masterTask, retryHandoff } = JSON.parse(prompt);
-    const call = { task: masterTask.taskId, retry: !!retryHandoff };
-    calls.push(call);
-    try {
-      return await codexRunner.write(
-        prompt,
-        signal,
-        (info) => {
-          Object.assign(call, info);
-          observe(info);
-        },
-        ...args,
-      );
-    } finally {
-      call.finishedAt = Date.now();
-    }
-  },
-};
-const headers = {
-  host: '127.0.0.1:4310',
-  origin: 'http://127.0.0.1:4310',
-  'x-studio-client': 'browser',
-};
-let app, cookie;
-async function open() {
-  app = await buildApp(
-    join(dir, 'qa.sqlite'),
-    resolve('apps/web/dist'),
-    undefined,
-    runner,
-  );
-  const res = await app.inject({
-    method: 'POST',
-    url: '/api/session',
-    headers,
-  });
-  cookie = res.headers['set-cookie'].split(';')[0];
-}
-async function req(method, path, payload) {
-  const res = await app.inject({
-    method,
-    url: '/api' + path,
-    payload,
-    headers: { ...headers, cookie },
-  });
-  assert.ok(res.statusCode < 300, res.body);
-  return res.json();
-}
-async function until(check) {
-  for (let i = 0; i < 1200; i++) {
-    const found = await check();
-    if (found) return found;
-    await delay(100);
-  }
-  throw Error('QA 상태 대기 시간 초과');
-}
-await open();
+const fixture = await masterFixture('pair-');
+const { dir, calls, until, request: req } = fixture;
 try {
   const wf = await req('POST', '/workflows', {
     name: '병렬 문서 QA',
@@ -130,8 +67,8 @@ try {
       .update(await readFile(join(dir, 'runs', b, 'write.md')))
       .digest('hex');
   const before = await hashB();
-  await app.close();
-  await open();
+  await fixture.app.close();
+  await fixture.open();
   assert.deepEqual(await start(), first);
   await status(a, 'failed');
   const browser = await chromium.launch();
@@ -153,7 +90,7 @@ try {
         if (++arrived === 2) release();
         await both;
       }
-      const res = await app.inject({
+      const res = await fixture.app.inject({
         method: r.method(),
         url: url.pathname + url.search,
         headers: { ...(await r.allHeaders()), host: url.host },
@@ -224,5 +161,5 @@ try {
   );
   console.log('PASS', dir, overlap, overlapEnd - overlap.at + 'ms');
 } finally {
-  await app.close();
+  await fixture.app.close();
 }

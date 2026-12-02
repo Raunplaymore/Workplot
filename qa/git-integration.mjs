@@ -15,6 +15,7 @@ import console from 'node:console';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { buildApp } from '../apps/server/dist/app.js';
+import { qaSession, injectBrowser } from './support.mjs';
 import { checkCandidate } from '../apps/server/dist/git-candidate-check.js';
 const root = await realpath(await mkdtemp(join(tmpdir(), 'workplot-g3-')));
 const repo = join(root, 'original'),
@@ -102,44 +103,19 @@ const before = await snapshot();
 const report = { root, before, scenarios: [] };
 const db = join(data, 'studio.sqlite');
 let app = await buildApp(db, resolve('apps/web/dist'));
-const headers = {
-  host: '127.0.0.1:4310',
-  origin: 'http://127.0.0.1:4310',
-  'x-studio-client': 'browser',
-};
+const origin = 'http://127.0.0.1:4310';
+let session;
 async function login() {
-  const s = await app.inject({ method: 'POST', url: '/api/session', headers });
-  headers.cookie = s.headers['set-cookie'].split(';')[0];
+  session = await qaSession(app, origin);
 }
-async function req(method, url, payload) {
-  const r = await app.inject({ method, url: '/api' + url, headers, payload });
-  assert.ok(r.statusCode < 300, r.body);
-  return r.json();
-}
+const req = (...args) => session.request(...args);
 async function wire(browser, master, scenario, expected) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
-  await page.route('**/*', async (route) => {
-    const req = route.request(),
-      url = new globalThis.URL(req.url());
-    if (url.origin !== headers.origin) return route.abort();
-    const res = await app.inject({
-      method: req.method(),
-      url: url.pathname + url.search,
-      headers: { ...(await req.allHeaders()), host: url.host },
-      payload: req.postData() ?? undefined,
-    });
-    await route.fulfill({
-      status: res.statusCode,
-      headers: Object.fromEntries(
-        Object.entries(res.headers).map(([k, v]) => [k, String(v)]),
-      ),
-      body: res.rawPayload,
-    });
-  });
+  await page.route('**/*', injectBrowser(app, origin));
   try {
-    await page.goto(headers.origin + '/#/masters/' + master);
+    await page.goto(origin + '/#/masters/' + master);
     const panel = page.getByLabel('Git 통합 큐');
     await panel.locator('summary').nth(1).click();
     assert.ok((await panel.innerText()).includes(expected));
@@ -326,7 +302,6 @@ try {
       assert.ok(jobs[1].candidate);
       assert.match(jobs[1].detail, /ERR_ASSERTION|AssertionError/);
       assert.ok(jobs[1].files.includes('A consumer.test.cjs'));
-      // Prove the incoming branch is green by itself with the same isolated checker.
       const scratch = await realpath(
           await mkdtemp(join(root, 'isolated-check-')),
         ),

@@ -236,7 +236,6 @@ export const workflowVersionSchema = z.strictObject({
   savedAt: z.iso.datetime(),
   definition: workflowDefinitionSchema,
 });
-// Editing permits unfinished fields and disconnected wires until the user saves.
 const [taskStep, reviewStep] =
   workflowDefinitionSchema.shape.steps.element.options;
 const editorText = z.string().max(100);

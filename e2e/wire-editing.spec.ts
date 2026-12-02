@@ -375,7 +375,6 @@ test('an added AI review stays put after a missed mouse release', async ({
   const initial = await position();
   await page.mouse.move(x, y);
   expect(await position()).toBe(initial);
-  // Model a release outside the window: the drag library gets no mouseup.
   await page.evaluate(() =>
     window.addEventListener('mouseup', (e) => e.stopImmediatePropagation(), {
       capture: true,

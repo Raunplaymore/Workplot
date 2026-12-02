@@ -49,7 +49,6 @@ button.button {
   }
 }
 
-/* Compact workspace tools share the same target and state across surfaces. */
 main :global([data-compact-tools]) > :is(button, a)[aria-label] {
   min-inline-size: 36px;
   min-block-size: 36px;

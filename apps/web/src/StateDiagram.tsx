@@ -2,7 +2,6 @@ import { useId } from 'react';
 import { VisualDialog } from './VisualDialog';
 import styles from './MarkdownDocument.module.css';
 
-// Render only flat state transitions. Preserve the full source for other Mermaid syntax.
 export function StateDiagram({ source }: { source: string }) {
   const marker = useId();
   const lines = source

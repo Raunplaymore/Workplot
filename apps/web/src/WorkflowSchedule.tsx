@@ -6,7 +6,7 @@ import {
   type ScheduleConfig,
   type WorkflowVersion,
 } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson, localRequest } from './local-request';
 import styles from './WorkflowLibrary.module.css';
 
 const days = ['일', '월', '화', '수', '목', '금', '토'];
@@ -41,8 +41,12 @@ export function useWorkflowSchedule(flow: WorkflowVersion, enabled: boolean) {
     const c = new AbortController();
     async function read() {
       try {
-        const value = schedulePanelSchema.parse(
-          await (await localRequest(path, 'GET', undefined, c.signal)).json(),
+        const value = await localJson(
+          schedulePanelSchema,
+          path,
+          'GET',
+          undefined,
+          c.signal,
         );
         if (!c.signal.aborted) setData(value);
       } catch (e) {

@@ -1,3 +1,4 @@
+// Library page for saved flows and their inputs.
 import { Close as DialogClose } from '@radix-ui/react-dialog';
 import { RunDetailDialog } from './RunDetailDialog';
 import { WorkflowSettingsModal } from './WorkflowSettingsModal';
@@ -53,7 +54,7 @@ import {
   type RunMaterial,
   type WorkflowVersion,
 } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson, localRequest } from './local-request';
 import styles from './WorkflowLibrary.module.css';
 
 function versionStatus(saved: number, runs: RunList | null, detail = false) {
@@ -232,9 +233,7 @@ export function WorkflowLibrary({
     }
   }
   async function refresh() {
-    setEntries(
-      librarySchema.parse(await (await localRequest('/library')).json()),
-    );
+    setEntries(await localJson(librarySchema, '/library'));
   }
   async function move(item: Entry, action: 'archive' | 'restore' | 'trash') {
     await localRequest('/workflows/' + item.id + '/location', 'PUT', {
@@ -247,9 +246,7 @@ export function WorkflowLibrary({
     item: Entry,
     fn: (v: WorkflowVersion) => void | Promise<void>,
   ) {
-    const v = workflowVersionSchema.parse(
-      await (await localRequest('/workflows/' + item.id)).json(),
-    );
+    const v = await localJson(workflowVersionSchema, '/workflows/' + item.id);
     await fn(v);
   }
   const [query, setQuery] = useState(
@@ -400,15 +397,12 @@ export function WorkflowLibrary({
     setResult(null);
     if (lastId)
       void (async () => {
-        const state = runViewSchema.parse(
-          await (
-            await localRequest(
-              '/runs/' + lastId + '/view',
-              'GET',
-              undefined,
-              c.signal,
-            )
-          ).json(),
+        const state = await localJson(
+          runViewSchema,
+          '/runs/' + lastId + '/view',
+          'GET',
+          undefined,
+          c.signal,
         );
         const file = state.results.at(-1);
         if (!file) return;
@@ -474,9 +468,7 @@ export function WorkflowLibrary({
         if (!c.signal.aborted)
           setLoadedMenuVersion(workflowVersionSchema.parse(data));
       })
-      .catch(() => {
-        /* The saved-input action stays disabled if the version cannot load. */
-      });
+      .catch(() => {});
     return () => c.abort();
   }, [menuItem, menuVersion]);
   useEffect(() => {
@@ -759,14 +751,14 @@ export function WorkflowLibrary({
                     action: () =>
                       void act(() =>
                         withVersion(menu.item, async (v) => {
-                          const duplicate = workflowVersionSchema.parse(
-                            await (
-                              await localRequest('/workflows', 'POST', {
-                                ...v.definition,
-                                name:
-                                  v.definition.name.slice(0, 90) + ' 복사본',
-                              })
-                            ).json(),
+                          const duplicate = await localJson(
+                            workflowVersionSchema,
+                            '/workflows',
+                            'POST',
+                            {
+                              ...v.definition,
+                              name: v.definition.name.slice(0, 90) + ' 복사본',
+                            },
                           );
                           await refresh();
                           setQuery('');
@@ -1120,7 +1112,6 @@ function LibrarySettings({
   editSettings: (id: string) => void;
 }) {
   const [visited, setVisited] = useState(false);
-  // Keep form state in the parent when Radix unmounts the closed dialog.
   const schedule = useWorkflowSchedule(flow, visited);
   const skills = useSkillRegistration(flow, visited);
   return (
@@ -1182,9 +1173,7 @@ function WaitingTarget({
             : view.results.at(-1);
         setTarget(label || '');
       })
-      .catch(() => {
-        /* The run link remains available while details are offline. */
-      });
+      .catch(() => {});
     return () => controller.abort();
   }, [row]);
   const action =
@@ -1558,7 +1547,6 @@ export function MaterialDialog({
       onCancel={(e) => {
         e.preventDefault();
         if (busy) return;
-        // Let the browser restore focus before React removes the dialog.
         e.currentTarget.close();
         close();
       }}

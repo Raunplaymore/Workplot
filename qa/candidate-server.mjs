@@ -1,4 +1,3 @@
-// Runs inside the disposable candidate checkout, including for older Workplot versions.
 import { URL } from 'node:url';
 import { registerHooks } from 'node:module';
 import process from 'node:process';

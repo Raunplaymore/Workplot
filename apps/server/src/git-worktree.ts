@@ -135,7 +135,6 @@ export function manageWorktrees(store: StudioStore, root: string) {
     const row = store.worktree(task);
     if (row && (row.directory !== directory || row.base !== base))
       problem('등록된 작업 공간과 실행 대상이 다릅니다.');
-    // Create only a new task. An already-opened tree must never be reset or reconstructed.
     if (!row?.ready) {
       await mkdir(dirname(directory), { recursive: true, mode: 0o700 });
       if ((await realpath(dirname(directory))) !== dirname(directory))
@@ -238,7 +237,6 @@ export function manageWorktrees(store: StudioStore, root: string) {
       const archive = join(runDirectory, 'worktree-records');
       const destination = join(archive, name);
       const relativeName = relative(tree.directory, source);
-      // Only a new, unstaged output of an executed inspection node is a session record.
       if (
         (await git(
           tree.directory,

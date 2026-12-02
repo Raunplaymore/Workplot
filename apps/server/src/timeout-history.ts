@@ -17,8 +17,6 @@ export function commandCheck(
     (event?.type !== 'item.started' && event?.type !== 'item.completed')
   )
     return;
-  // Store only a known check label and an opaque command identity. Arguments can contain user data.
-  // A shell sequence, pipeline or echo can return success without a passing check.
   const raw = item.command.trim();
   const command = (
     raw.match(/^(?:\/[\w/-]+\/)?(?:bash|zsh|sh)\s+-l?c\s+(['"])(.+)\1$/)?.[2] ??

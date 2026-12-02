@@ -1,4 +1,3 @@
-// Bump the recipe version when the summary instructions or output format change.
 const recipeVersion = 1;
 const maxEntries = 64;
 
@@ -19,7 +18,6 @@ export async function cachedDocumentSummary(
     return generate();
   }
 
-  // A run pins its workflow version; the body can still change during review.
   const bytes = new TextEncoder().encode(JSON.stringify([runId, file, text]));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const hash = Array.from(new Uint8Array(digest), (byte) =>
@@ -38,9 +36,7 @@ export async function cachedDocumentSummary(
         const saved = await response.text();
         if (saved.trim()) return saved;
       }
-    } catch {
-      // Storage can become unavailable while the document is open.
-    }
+    } catch {}
     signal.throwIfAborted();
     const summary = await generate();
     signal.throwIfAborted();
@@ -49,9 +45,7 @@ export async function cachedDocumentSummary(
       const keys = await cache.keys();
       for (const old of keys.slice(0, Math.max(0, keys.length - maxEntries)))
         await cache.delete(old);
-    } catch {
-      // The current reader can still display the summary if persistence fails.
-    }
+    } catch {}
     return summary;
   }
 

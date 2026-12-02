@@ -165,13 +165,6 @@
   background: var(--surface);
   resize: vertical;
 }
-.runActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-block: 12px;
-}
 .detail .primary,
 .dialog .primary {
   background: light-dark(#28533d, var(--focus));
@@ -219,7 +212,6 @@
   }
 }
 
-/* Keep run controls on their own row, including when every slot is occupied. */
 .detail header {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -551,12 +543,8 @@
   min-height: 44px;
   font-weight: 600;
 }
-.detail button.secondaryAction,
 .list li > button:not([aria-pressed='true']) {
   color: var(--muted);
-}
-.detail button.secondaryAction:not(:hover) {
-  border-color: transparent;
 }
 .detail a {
   color: var(--focus);

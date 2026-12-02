@@ -171,7 +171,6 @@ export function createGitPromotions(db: Database.Database, store: StudioStore) {
       git(common, 'rev-list', row.expected + '..' + row.candidate),
     ]);
     const commits = new Set(history.trim().split('\n'));
-    // A lane can carry verified work from an earlier master into this candidate.
     const jobs = db
       .prepare(
         "SELECT task, run, candidate FROM git_queue WHERE lane=? AND status='verified' AND candidate!=parent ORDER BY sequence",
@@ -281,7 +280,6 @@ export function createGitPromotions(db: Database.Database, store: StudioStore) {
         row.expected,
         row.candidate,
       );
-      // updateInstead protects tracked edits, but Git may overwrite an ignored path.
       const ignored = (
         await git(
           t.root,
@@ -309,7 +307,6 @@ export function createGitPromotions(db: Database.Database, store: StudioStore) {
       )
         .split('\0')
         .filter(Boolean);
-      // Sparse and assume-unchanged entries can hide local edits from git status.
       const hidden = (await git(t.root, 'ls-files', '-v', '-z'))
         .split('\0')
         .filter((entry) => /^[a-zS] /.test(entry))
@@ -347,7 +344,6 @@ export function createGitPromotions(db: Database.Database, store: StudioStore) {
       return applied(master, row);
     } catch (e) {
       if (sending) {
-        // A lost Git response can follow a successful transaction. Keep the intent on read failure.
         try {
           if (await received(row)) return applied(master, row);
           const { t } = context(row);

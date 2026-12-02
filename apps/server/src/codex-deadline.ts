@@ -10,7 +10,6 @@ export type CliItemEvent = {
   };
 };
 
-// Deadline is per CLI call. Productive work can use a second four-minute window.
 export function codexDeadline(
   writable: boolean,
   uiWork: boolean,

@@ -96,7 +96,6 @@ test('retains a complete loop through review, then prunes only unkept details af
       sessionId: null,
       process: null,
     });
-    // The test clock advances independently of SQLite's real-time status trigger.
     db.prepare('UPDATE session_history SET closed=? WHERE id=?').run(
       time,
       child.id,

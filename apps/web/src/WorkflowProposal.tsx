@@ -11,7 +11,7 @@ import {
   type WorkflowDefinition,
   type ClarificationTurn,
 } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson } from './local-request';
 import styles from './WorkflowStudio.module.css';
 
 export function WorkflowProposal({
@@ -127,13 +127,14 @@ export function WorkflowProposal({
       if (!revising && reuse && !context.length && !designNew) {
         setNoMatch(false);
         setSearching(true);
-        const response = await localRequest(
+
+        const { match: found } = await localJson(
+          matchResultSchema,
           '/workflow-matches',
           'POST',
           { goal: instruction },
           controller.signal,
         );
-        const found = matchResultSchema.parse(await response.json()).match;
         if (controller.signal.aborted) return;
         setSearching(false);
         if (found) {
@@ -179,6 +180,15 @@ export function WorkflowProposal({
       }
     }
   }
+  const renderClarifications = (items: typeof turns) =>
+    items.map((turn, index) => (
+      <div key={index} className={styles.clarification}>
+        <strong>AI 질문</strong>
+        <p>{turn.question}</p>
+        <strong>내 답변</strong>
+        <p>{turn.answer}</p>
+      </div>
+    ));
   if (base && !previewOpen) {
     return (
       <WorkflowComposer
@@ -338,14 +348,7 @@ export function WorkflowProposal({
           <p>{match.reason}</p>
         </section>
       )}
-      {turns.map((turn, index) => (
-        <div key={index} className={styles.clarification}>
-          <strong>AI 질문</strong>
-          <p>{turn.question}</p>
-          <strong>내 답변</strong>
-          <p>{turn.answer}</p>
-        </div>
-      ))}
+      {renderClarifications(turns)}
       {revising && (
         <label>
           수정 요청 내용
@@ -360,15 +363,7 @@ export function WorkflowProposal({
           />
         </label>
       )}
-      {revising &&
-        revisionTurns.map((turn, i) => (
-          <div key={i} className={styles.clarification}>
-            <strong>AI 질문</strong>
-            <p>{turn.question}</p>
-            <strong>내 답변</strong>
-            <p>{turn.answer}</p>
-          </div>
-        ))}
+      {revising && renderClarifications(revisionTurns)}
       {question && (
         <div className={styles.clarification}>
           <p id="workflow-clarification">

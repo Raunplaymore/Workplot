@@ -6,7 +6,7 @@ import {
   factLabels,
   type Comparison,
 } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson, localRequest } from './local-request';
 import styles from './DocumentComparison.module.css';
 
 const labels = {
@@ -102,9 +102,7 @@ export function DocumentComparison({ runId }: { runId: string }) {
     setHistory(next);
     try {
       localStorage.setItem(comparisonHistoryKey, JSON.stringify(next));
-    } catch {
-      // Keep the history available for this view when browser storage is unavailable.
-    }
+    } catch {}
   }, [href, original, revision]);
   useEffect(() => {
     const cancel = new AbortController();
@@ -130,8 +128,11 @@ export function DocumentComparison({ runId }: { runId: string }) {
         action === 'apply'
           ? { selected, version: data.version, fingerprint: data.fingerprint }
           : undefined;
-      const c = comparisonSchema.parse(
-        await (await localRequest(path + '/' + action, 'POST', body)).json(),
+      const c = await localJson(
+        comparisonSchema,
+        path + '/' + action,
+        'POST',
+        body,
       );
       setData(c);
       setSelected(c.selected);

@@ -1,4 +1,5 @@
 import { buildApp } from '../apps/server/dist/app.js';
+import { qaSession } from './support.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -9,24 +10,7 @@ await mkdir('.local/master-integration-qa', { recursive: true });
 const root = await mkdtemp(resolve('.local/master-integration-qa/live-'));
 console.log(root);
 const app = await buildApp(join(root, 'qa.sqlite'));
-const headers = {
-  host: '127.0.0.1:4310',
-  origin: 'http://127.0.0.1:4310',
-  'x-studio-client': 'browser',
-};
-const cookie = (
-  await app.inject({ method: 'POST', url: '/api/session', headers })
-).headers['set-cookie'].split(';')[0];
-async function req(method, path, payload) {
-  const r = await app.inject({
-    method,
-    url: '/api' + path,
-    headers: { ...headers, cookie },
-    payload,
-  });
-  assert.ok(r.statusCode < 300, r.body);
-  return r.json();
-}
+const { request: req } = await qaSession(app);
 try {
   const tasks = [];
   const changes = [

@@ -396,7 +396,6 @@ test('Q39 실제 Codex가 메타정보로 카페 흐름 하나를 추천하고 �
       /QA-PRIVATE-684|모퉁이서점, 느티로/,
     );
     await dialog.screenshot({ path: join(root, 'Q39-match.png') });
-    // A concurrent edit must not change the version the user actually chose.
     const otherTab = await page.context().newPage();
     await otherTab.goto('/');
     const updated = await otherTab.evaluate(

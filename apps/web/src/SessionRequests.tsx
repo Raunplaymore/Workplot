@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CornerDownRight, MessageSquarePlus } from 'lucide-react';
 import { sessionRequestView, type RunView } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson, localRequest } from './local-request';
 import styles from './SessionRequests.module.css';
 
 export function SessionRequests({ summary }: { summary: RunView['summary'] }) {
@@ -44,11 +44,10 @@ export function SessionRequests({ summary }: { summary: RunView['summary'] }) {
     requestId.current ||= crypto.randomUUID();
     sessionStorage.setItem(path + '.request-id', requestId.current);
     try {
-      const response = await localRequest(path, 'POST', {
+      const saved = await localJson(sessionRequestView, path, 'POST', {
         id: requestId.current,
         text: text.trim(),
       });
-      const saved = sessionRequestView.parse(await response.json());
       revision.current++;
       if (saved.runId === id) setView(saved);
       setReceipt(saved);

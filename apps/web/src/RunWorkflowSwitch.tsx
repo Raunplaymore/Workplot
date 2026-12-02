@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Star } from 'lucide-react';
 import { librarySchema, type RunList } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson } from './local-request';
 import { RunDetailDialog } from './RunDetailDialog';
 import styles from './RunLookup.module.css';
 
@@ -22,9 +22,7 @@ export function rememberRun(workflow: string, run: string, file?: string) {
         visitedAt: Date.now(),
       }),
     );
-  } catch {
-    // The switcher can still use the latest run when tab storage is unavailable.
-  }
+  } catch {}
 }
 
 function lastPosition(workflow: string): Position | undefined {
@@ -63,9 +61,13 @@ export function RunWorkflowSwitch({
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    void localRequest('/library', 'GET', undefined, controller.signal)
-      .then((response) => response.json())
-      .then((value) => librarySchema.parse(value))
+    void localJson(
+      librarySchema,
+      '/library',
+      'GET',
+      undefined,
+      controller.signal,
+    )
       .then((entries) => {
         if (!controller.signal.aborted) setLibrary(entries);
       })

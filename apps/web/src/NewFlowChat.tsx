@@ -1,3 +1,4 @@
+// New Flow page for drafting results and saving reusable methods.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, Lightbulb, Sparkles, X } from 'lucide-react';
 import {
@@ -11,7 +12,7 @@ import {
 } from '@studio/contracts';
 import { MarkdownDocument } from './MarkdownDocument';
 import { ActionButton } from './ActionButton';
-import { localRequest } from './local-request';
+import { localJson } from './local-request';
 import styles from './NewFlowChat.module.css';
 
 type Message = {
@@ -80,9 +81,7 @@ function restore(): Message[] {
       )
     )
       return items;
-  } catch {
-    /* Storage can be unavailable. */
-  }
+  } catch {}
   return [];
 }
 
@@ -112,9 +111,7 @@ export function NewFlowChat({
     try {
       if (value) sessionStorage.setItem(draftKey, value);
       else sessionStorage.removeItem(draftKey);
-    } catch {
-      /* Keep the composer usable without tab storage. */
-    }
+    } catch {}
   }
   const [busy, setBusy] = useState<'send' | 'create' | 'save' | null>(null);
   const [error, setError] = useState('');
@@ -147,9 +144,7 @@ export function NewFlowChat({
   useEffect(() => {
     try {
       sessionStorage.setItem(key, JSON.stringify(messages));
-    } catch {
-      /* Keep working in memory. */
-    }
+    } catch {}
   }, [messages]);
 
   async function submit(action: 'send' | 'create' | 'retry') {
@@ -198,7 +193,9 @@ export function NewFlowChat({
               answer: part,
             })),
         );
-        const response = await localRequest(
+
+        const result = await localJson(
+          proposalResponseSchema,
           '/workflow-proposals',
           'POST',
           {
@@ -209,21 +206,19 @@ export function NewFlowChat({
           },
           controller.signal,
         );
-        const result = proposalResponseSchema.parse(await response.json());
         if (controller.signal.aborted) return;
         if (result.kind === 'proposal') {
           try {
             sessionStorage.removeItem(key);
             sessionStorage.removeItem(draftKey);
-          } catch {
-            /* The draft can still open without browser storage. */
-          }
+          } catch {}
           apply(result.definition);
           return;
         }
         setMessages([...history, { role: 'assistant', text: result.text }]);
       } else {
-        const response = await localRequest(
+        const { answer, method } = await localJson(
+          flowChatReplySchema,
           '/flow-chat',
           'POST',
           {
@@ -232,9 +227,6 @@ export function NewFlowChat({
               history.findLast((turn) => turn.result)?.result?.method ?? null,
           },
           controller.signal,
-        );
-        const { answer, method } = flowChatReplySchema.parse(
-          await response.json(),
         );
         if (!controller.signal.aborted) {
           const result = method
@@ -271,13 +263,13 @@ export function NewFlowChat({
     setBusy('save');
     setError('');
     try {
-      const response = await localRequest(
+      const record = await localJson(
+        workflowVersionSchema,
         '/flow-chat/methods/' + result.id,
         'PUT',
         result.method,
         controller.signal,
       );
-      const record = workflowVersionSchema.parse(await response.json());
       if (controller.signal.aborted) return;
       if (record.id !== result.id)
         throw Error('저장한 플로우를 확인할 수 없습니다.');

@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process';
 
-// The IPC channel closes even when SIGKILL prevents the server's shutdown hooks.
 if (!process.connected) process.exit(1);
 const cli = spawn('codex', process.argv.slice(2), {
   detached: true,

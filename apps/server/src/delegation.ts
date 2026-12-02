@@ -149,7 +149,6 @@ export function createDelegation(
         state.note =
           '재시도 대기 · 함께 실행할 수 없는 작업이 끝나면 실패한 단계부터 재개합니다.';
     }
-    // These historical end reasons were recorded only after evaluating this run.
     const legacyFinal =
       !row.enabled &&
       [
@@ -463,9 +462,7 @@ export function createDelegation(
       if (v.results.includes(file)) {
         const raw = await runs.reviewedArtifact(id, gateId, file);
         evidenceFiles.push(file);
-        // Workspace reports are authored by the agent, including any formatted check lines.
         if (v.summary.isolatedGit) continue;
-        // Only server-recorded checks and the actual patch are evidence. Model descriptions are not proof.
         const diff = raw.match(/\x60\x60\x60diff\n([\s\S]*?)\n\x60\x60\x60/);
         if (diff) evidence.push(diff[1]!);
         const section = raw

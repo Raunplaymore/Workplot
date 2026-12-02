@@ -34,7 +34,6 @@ export function createGitIntegration(store: StudioStore) {
       signal.throwIfAborted();
       await verifyGit(target, target.path, false);
       const worktree = store.worktree(summary.developmentTaskId!)!;
-      // G2 owns this pool outside the original source. Only use its recorded task directory.
       const pool = dirname(dirname(worktree.directory));
       common = join(pool, 'repo.git');
       if (
@@ -156,7 +155,6 @@ export function createGitIntegration(store: StudioStore) {
         signal,
       );
       signal.throwIfAborted();
-      // An immutable private ref keeps the exact tested commit reachable. SQLite selects the lane tip.
       await git(
         common,
         'update-ref',

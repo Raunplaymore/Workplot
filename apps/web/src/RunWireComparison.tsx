@@ -7,7 +7,7 @@ import {
 import { RunDetailDialog } from './RunDetailDialog';
 import { IconButton } from './IconButton';
 import { Columns2 } from 'lucide-react';
-import { localRequest } from './local-request';
+import { localJson } from './local-request';
 import styles from './WorkflowStudio.module.css';
 
 export function useSavedVersion(id?: string) {
@@ -17,9 +17,13 @@ export function useSavedVersion(id?: string) {
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
-    localRequest('/workflows/' + id, 'GET', undefined, controller.signal)
-      .then((response) => response.json())
-      .then((value) => workflowVersionSchema.parse(value))
+    localJson(
+      workflowVersionSchema,
+      '/workflows/' + id,
+      'GET',
+      undefined,
+      controller.signal,
+    )
       .then((value) => {
         if (!controller.signal.aborted) setSaved(value);
       })

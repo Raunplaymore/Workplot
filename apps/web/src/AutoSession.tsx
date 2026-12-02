@@ -7,7 +7,7 @@ import {
   type CompletionGoal,
   type DelegationStatus,
 } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson, localRequest } from './local-request';
 function morning() {
   const d = new Date();
   d.setHours(7, 0, 0, 0);
@@ -49,8 +49,12 @@ export function AutoSession({
     let t: ReturnType<typeof setTimeout>;
     async function read() {
       try {
-        const v = delegationStatusSchema.parse(
-          await (await localRequest(path, 'GET', undefined, c.signal)).json(),
+        const v = await localJson(
+          delegationStatusSchema,
+          path,
+          'GET',
+          undefined,
+          c.signal,
         );
         if (!c.signal.aborted) setState(v);
       } catch (e) {
@@ -108,6 +112,10 @@ export function AutoSession({
       }
     }
   }
+  const criteria = lines
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
   async function save(on: boolean) {
     setBusy(true);
     say('');
@@ -125,10 +133,7 @@ export function AutoSession({
           : on
             ? {
                 ...draft,
-                criteria: lines
-                  .split('\n')
-                  .map((s) => s.trim())
-                  .filter(Boolean),
+                criteria,
                 maxSessions: unlimited ? null : max,
                 until: new Date(until).toISOString(),
               }
@@ -140,14 +145,11 @@ export function AutoSession({
         location.hash = '/runs/' + child.id;
         return;
       }
-      const v = delegationStatusSchema.parse(
-        await (
-          await localRequest(
-            path,
-            on ? 'PUT' : 'DELETE',
-            on ? payload : undefined,
-          )
-        ).json(),
+      const v = await localJson(
+        delegationStatusSchema,
+        path,
+        on ? 'PUT' : 'DELETE',
+        on ? payload : undefined,
       );
       setState(v);
       edit(false);
@@ -158,7 +160,20 @@ export function AutoSession({
       setBusy(false);
     }
   }
-  const sessionLimit = (
+  const deadline = Date.parse(until);
+  const remaining = deadline - Date.now();
+  const validLimit =
+    unlimited ||
+    (Number.isInteger(max) && max >= 1 && max <= MAX_ADDITIONAL_SESSIONS);
+  const validGoal =
+    handoffOnly ||
+    completionGoalSchema.safeParse({
+      ...draft,
+      criteria,
+    }).success;
+  const canEnable =
+    !busy && validLimit && validGoal && remaining > 0 && remaining <= 86400000;
+  const sessionControls = (
     <>
       <label>
         <input
@@ -180,11 +195,21 @@ export function AutoSession({
           />
         </label>
       )}
+      <label>
+        종료 시각 (24시간 이내)
+        <input
+          type="datetime-local"
+          value={until}
+          onChange={(e) => setUntil(e.target.value)}
+        />
+      </label>
+      <button disabled={!canEnable} onClick={() => void save(true)}>
+        {canRestart
+          ? 'Start from handoff with auto-approval'
+          : 'Enable auto-approval'}
+      </button>
     </>
   );
-  const invalidLimit =
-    !unlimited &&
-    (!Number.isInteger(max) || max < 1 || max > MAX_ADDITIONAL_SESSIONS);
   if (!canConfigure && !canRestart && !state?.config) return null;
   return (
     <section aria-label="다음 세션 자동승인" style={{ marginBlock: '12px' }}>
@@ -261,10 +286,11 @@ export function AutoSession({
               setBusy(true);
               try {
                 setState(
-                  delegationStatusSchema.parse(
-                    await (
-                      await localRequest(path + '/resume', 'POST', {})
-                    ).json(),
+                  await localJson(
+                    delegationStatusSchema,
+                    path + '/resume',
+                    'POST',
+                    {},
                   ),
                 );
                 say('');
@@ -306,30 +332,7 @@ export function AutoSession({
             중간 추천 과제는 직접 승인합니다. 마지막 인계 문서를 다음 회차에
             전달합니다.
           </p>
-          {sessionLimit}
-          <label>
-            종료 시각 (24시간 이내)
-            <input
-              type="datetime-local"
-              value={until}
-              onChange={(e) => setUntil(e.target.value)}
-            />
-          </label>
-          <button
-            disabled={
-              busy ||
-              invalidLimit ||
-              !(
-                Date.parse(until) > Date.now() &&
-                Date.parse(until) <= Date.now() + 86400000
-              )
-            }
-            onClick={() => void save(true)}
-          >
-            {canRestart
-              ? 'Start from handoff with auto-approval'
-              : 'Enable auto-approval'}
-          </button>
+          {sessionControls}
           <button disabled={busy} onClick={() => edit(false)}>
             Close
           </button>
@@ -390,37 +393,7 @@ export function AutoSession({
                   }
                 />
               </label>
-              {sessionLimit}
-              <label>
-                종료 시각 (24시간 이내)
-                <input
-                  type="datetime-local"
-                  value={until}
-                  onChange={(e) => setUntil(e.target.value)}
-                />
-              </label>
-              <button
-                disabled={
-                  busy ||
-                  !completionGoalSchema.safeParse({
-                    ...draft,
-                    criteria: lines
-                      .split('\n')
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  }).success ||
-                  invalidLimit ||
-                  !(
-                    Date.parse(until) > Date.now() &&
-                    Date.parse(until) <= Date.now() + 86400000
-                  )
-                }
-                onClick={() => void save(true)}
-              >
-                {canRestart
-                  ? 'Start from handoff with auto-approval'
-                  : 'Enable auto-approval'}
-              </button>
+              {sessionControls}
             </>
           )}
           {!busy && (

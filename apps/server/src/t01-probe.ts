@@ -1,4 +1,3 @@
-// API use remains disabled until the user explicitly requests it.
 if (process.argv.includes('--live')) {
   console.error(
     'API 사용 금지: 사용자 명시 요청 전에는 실제 호출을 실행할 수 없습니다.',

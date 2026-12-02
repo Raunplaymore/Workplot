@@ -10,7 +10,6 @@ export function workflowSuggestion(
   const instructions = tasks
     .map((s) => s.title + ' ' + s.instructions)
     .join(' ');
-  // An explicit opt-out should never become a shortcut to add more work.
   if (/없이|불필요|생략|건너뛰|제외|하지 않|하지 말|필요 없/.test(intent))
     return;
   if (

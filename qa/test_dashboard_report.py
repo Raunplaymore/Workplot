@@ -31,7 +31,6 @@ class DashboardDecisionTest(unittest.TestCase):
                 status, gate, retry = snapshot
                 return {"summary": {"status": status}, "gate": gate, "quotaRetryAt": retry,
                         "results": ["brief.md", "final.md"], "stepId": "same-title"}
-            # A document or definition can become unavailable after the gate was read.
             raise ValueError("unavailable")
 
         report = collect(get)

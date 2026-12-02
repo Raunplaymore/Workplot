@@ -38,9 +38,7 @@ export function DocumentWorksheet({
     let draft: { original?: string; answers?: unknown[][] } | null = null;
     try {
       draft = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
-    } catch {
-      /* Storage can be unavailable. */
-    }
+    } catch {}
     return sheet.rows.map((row, i) =>
       row.parts.map((_, j) => {
         const answer = draft?.original === text && draft.answers?.[i]?.[j];
@@ -126,9 +124,7 @@ export function DocumentWorksheet({
           submit(result, () => {
             try {
               sessionStorage.removeItem(storageKey);
-            } catch {
-              /* Optional draft. */
-            }
+            } catch {}
           });
         }}
       >

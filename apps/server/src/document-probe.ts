@@ -117,7 +117,6 @@ export async function checkDocumentSwitching(
       const page = await context.newPage();
       page.setDefaultTimeout(3500);
       await page.goto(origin + '/#/runs/' + id);
-      // Use the visible contents of this fixture across different snapshot renderers.
       const renderedBody = (index: number) =>
         page
           .getByRole('main')
@@ -255,7 +254,6 @@ export async function checkDocumentSwitching(
           observed,
         });
       }
-      // Exercise navigation on the same synthetic run, without writing to a user workflow.
       const capture = async (name: string) => {
         await page.screenshot({
           path: join(work, width + '-' + name + '.png'),

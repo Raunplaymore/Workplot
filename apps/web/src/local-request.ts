@@ -105,3 +105,10 @@ export async function localRequest(
   }
   return response;
 }
+
+export async function localJson<T>(
+  schema: { parse(value: unknown): T },
+  ...request: Parameters<typeof localRequest>
+): Promise<T> {
+  return schema.parse(await (await localRequest(...request)).json());
+}

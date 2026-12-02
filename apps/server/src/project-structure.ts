@@ -135,7 +135,6 @@ export async function projectStructure(cwd: string) {
         const group = parsedGroup.data;
         const actions = await Promise.all(
           group.hooks.map(async (action) => {
-            // Commands are declarations. Display a verified package file without exposing command arguments.
             const filenames =
               action.command?.match(
                 /[a-zA-Z0-9_./-]+\.(?:[cm]?js|py|sh|ps1)\b/g,

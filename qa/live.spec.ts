@@ -839,7 +839,6 @@ for (const scenario of [
             /작성|초안|문안|편집|교정|검토|완성|정리|다듬/,
           );
         }
-        // A publication-ready document may mention Slack. Reject an instruction to deliver it.
         const action =
           /(?:발송|전송|게시|업로드)(?:하기|하세요|하라|한다|합니다|해\s*주세요)|(?:채널|Slack|슬랙)(?:에|으로)[^.!?\n]{0,35}(?:보내(?:기|세요)|전달(?:하기|하세요|한다|합니다))|(?:문서|소개문|문안|파일|메시지)[을를]\s*전달(?:하기|하세요|한다|합니다)|(?:발송|전송|게시|업로드)\s*$/i;
         expect(step.title).not.toMatch(action);
@@ -1964,7 +1963,6 @@ test('Q43 예약 시각에 최신 파일로 한 번 실행하고 사용자 승�
   const dir = join(root, 'runs', rid);
   const draft = await readFile(join(dir, 'draft.md'), 'utf8');
   expect(draft).toContain('예약연습카페');
-  // Advance only this isolated QA schedule to emulate its next occurrence during review.
   const db = new Database(join(root, 'studio.sqlite'));
   try {
     db.prepare('UPDATE workflow_schedules SET nextAt=? WHERE id=?').run(
@@ -2370,7 +2368,6 @@ test('보관함에서 마지막 완료 버전과 저장 자료를 구분해 실�
       .getByRole('listitem')
       .last(),
   ).toContainText(recorded.failureReason);
-  // Earlier versions stored only the status on a failed event.
   await page.route('**/api/runs/' + failedId + '/events', async (route) => {
     const result = await route.fetch();
     const events = await result.json();

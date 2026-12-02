@@ -6,7 +6,7 @@ import { localRequest } from './local-request';
 import styles from './RunDocumentReader.module.css';
 
 async function summarize(file: string, text: string, signal: AbortSignal) {
-  const limit = 60000; // The local editor chat accepts this many context characters.
+  const limit = 60000;
   async function ask(context: string, merging: boolean): Promise<string> {
     const response = await localRequest(
       '/editor-chat',

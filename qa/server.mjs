@@ -43,7 +43,6 @@ const app = await buildApp(
       return codexRunner.ready();
     },
     write(prompt, signal, observe, tool, documentOnly) {
-      // The server permits one active run. Record its actual CLI calls separately from UI events.
       const run = store.listRuns().find((row) => row.status === 'running');
       if (!run) throw new Error('실행 ID 확인 실패');
       const {

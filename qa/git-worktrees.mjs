@@ -15,6 +15,7 @@ import process from 'node:process';
 import console from 'node:console';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildApp } from '../apps/server/dist/app.js';
+import { qaSession } from './support.mjs';
 
 const fixture = await realpath(await mkdtemp(join(tmpdir(), 'workplot-g2-')));
 const repository = join(fixture, 'source'),
@@ -61,23 +62,8 @@ async function original() {
   };
 }
 const before = await original();
-const headers = {
-  host: '127.0.0.1:4310',
-  origin: 'http://127.0.0.1:4310',
-  'x-studio-client': 'browser',
-};
 const app = await buildApp(join(data, 'studio.sqlite'));
-const session = await app.inject({
-  method: 'POST',
-  url: '/api/session',
-  headers,
-});
-headers.cookie = session.headers['set-cookie'].split(';')[0];
-async function req(method, route, payload) {
-  const r = await app.inject({ method, url: '/api' + route, headers, payload });
-  assert(r.statusCode < 300, r.body);
-  return r.json();
-}
+const { request: req } = await qaSession(app);
 async function until(check) {
   for (let i = 0; i < 1250; i++) {
     const v = await check();

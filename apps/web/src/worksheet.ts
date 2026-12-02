@@ -1,4 +1,3 @@
-// Recognize only an explicitly unsubmitted answer section made entirely of blank rows.
 export function readWorksheet(text: string) {
   const newline = text.includes('\r\n') ? '\r\n' : '\n';
   const lines = text.split(newline);
@@ -33,7 +32,6 @@ export function readWorksheet(text: string) {
       parts: parts.map((part) => part![1] ?? ''),
     });
   }
-  // A partial match must leave the ordinary document editor available.
   for (; index < lines.length && !/^#{1,6}\s/.test(lines[index]!); index++) {
     if (/_{3,}/.test(lines[index]!)) return null;
   }

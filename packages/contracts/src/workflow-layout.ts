@@ -21,7 +21,6 @@ export function insertWorkflowStep(
   let y = anchor.y;
   const tail = steps.slice(after + 1);
   if (isHorizontalRow(steps)) {
-    // Shift only until an existing gap absorbs the inserted card.
     let minimum = x + spacing;
     for (const [i, node] of tail.entries()) {
       if (node.position.x >= minimum) break;

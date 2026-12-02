@@ -39,14 +39,11 @@ const runner = {
       await writeFile(join(workFolder, policyPath), 'process.exitCode = 0;\n');
       execFileSync('npm', ['test'], { cwd: workFolder });
       execFileSync(process.execPath, [policyPath], { cwd: workFolder });
-    } else if (masterTask?.taskId === 'control') {
-      // The second independent task contributes no source changes.
-    } else if (teamCheckOnly) {
+    } else if (masterTask?.taskId !== 'control') {
+      if (!teamCheckOnly) return codexRunner.write(...args);
       const task = masterTask.taskId;
       assert.ok(['a', 'b'].includes(task));
       await writeFile(join(workFolder, task + '.txt'), task + '-first\n');
-    } else {
-      return codexRunner.write(...args);
     }
     args[2]({ sessionId: randomUUID() });
     return { kind: 'document', text: 'QA 작업 완료' };
@@ -98,8 +95,6 @@ async function verify() {
       { encoding: 'utf8' },
     ).trim();
   const q = (s) => "'" + s.replaceAll("'", "'\\''") + "'";
-  // The shim kills only this QA server after the real local receive-pack has returned success.
-  // No fault switches or injectable hooks in the product.
   await writeFile(
     join(bin, 'git'),
     [
@@ -377,7 +372,6 @@ async function verify() {
     const s = await prepare('first');
     report.concurrent = s;
     const api = s.route + '/git-promotion/approve';
-    // Old candidates have no team receipt. Both an absent receipt and one for a different SHA must fail closed.
     const probeDb = new Database(database);
     const receipt = probeDb
       .prepare('SELECT * FROM team_check_receipts WHERE base=? AND candidate=?')
@@ -460,7 +454,6 @@ async function verify() {
     assert.equal(await count(), 0);
     git('update-index', '--no-assume-unchanged', 'a.txt');
     await file('a.txt', 'base\n');
-    // Synchronize both real UI POSTs after the click, so both tabs submit the same approval ticket.
     const submitted = [];
     let release;
     const both = new Promise((ok) => {
@@ -500,7 +493,6 @@ async function verify() {
     const t = await prepare('second');
     report.changed = t;
     const [one, two] = await pagesFor(t);
-    // Move the original after verification and introduce a failing check, then repair it in a later commit.
     await file('outside.txt', '사용자가 추가한 변경\n');
     await file('test.cjs', "throw Error('G4 원본의 실패 테스트');\n");
     git('add', '.');

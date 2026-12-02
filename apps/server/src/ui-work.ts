@@ -170,8 +170,6 @@ export async function runUiWork(
   const key = 'ui-' + ctx.stepId;
   const dest = join(ctx.directory, key);
   const fingerprint = digest(task);
-  // If the process stopped after publishing the workspace but before recording its document,
-  // reuse the exact checked result on retry.
   const saved = await readFile(join(dest, 'record.json'), 'utf8').catch(
     (e: NodeJS.ErrnoException) => {
       if (e.code !== 'ENOENT') throw e;

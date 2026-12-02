@@ -1,3 +1,4 @@
+// Workplot workspace shell and shared status bar.
 import { useEffect, useRef, useState } from 'react';
 import { healthSchema, toolsSchema, type ToolStatus } from '@studio/contracts';
 import {

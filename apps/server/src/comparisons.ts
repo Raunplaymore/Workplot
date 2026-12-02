@@ -52,7 +52,6 @@ export function checkedFacts(
   return parsed.data;
 }
 
-// Unique quotations let users select two factual changes even within one sentence.
 export function comparisonParts(
   original: string,
   revision: string,

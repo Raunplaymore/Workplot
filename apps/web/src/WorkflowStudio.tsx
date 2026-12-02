@@ -1,3 +1,4 @@
+// Flow editor and run details workspace.
 import { DocumentWorksheet } from './DocumentWorksheet';
 import { readWorksheet } from './worksheet';
 import { NewFlowChat } from './NewFlowChat';
@@ -93,7 +94,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { DocumentComparison } from './DocumentComparison';
-import { LocalRequestError, localRequest } from './local-request';
+import { localJson, LocalRequestError, localRequest } from './local-request';
 import {
   useEffect,
   useId,
@@ -334,9 +335,7 @@ export function WorkflowStudio({
         location.replace('#/new');
       }
       localStorage.setItem('workplot.visited', '1');
-    } catch {
-      /* Explicit routes work without browser storage. */
-    }
+    } catch {}
   }, [initial]);
   const inbox = surface === 'inbox' || (surface === 'detail' && inboxRoute());
   const pending =
@@ -563,8 +562,6 @@ export function WorkflowStudio({
   const [nodeSizes, setNodeSizes] = useState<Record<string, Dimensions>>({});
   const mouseNodeDrag = useRef(false);
   useEffect(() => {
-    // React Flow ends mouse drags on window.mouseup. Recover if the release
-    // happened outside the window, before D3 processes another mouse move.
     function finish() {
       if (!mouseNodeDrag.current) return;
       mouseNodeDrag.current = false;
@@ -762,13 +759,8 @@ export function WorkflowStudio({
     async function refresh() {
       try {
         const [result, settings] = await Promise.all([
-          localRequest('/runs')
-            .then((r) => r.json())
-            .then((v) => runListSchema.parse(v)),
-          localRequest('/development-slots')
-            .then((r) => r.json())
-            .then((v) => slotSettingsSchema.parse(v))
-            .catch(() => null),
+          localJson(runListSchema, '/runs'),
+          localJson(slotSettingsSchema, '/development-slots').catch(() => null),
         ]);
         if (!disposed) {
           setRunList({ rows: result, error: '' });
@@ -930,9 +922,7 @@ export function WorkflowStudio({
       (run.gate?.startNextSession || preview?.name === run.results.at(-1)));
 
   async function updateList() {
-    setList(
-      workflowListSchema.parse(await (await localRequest('/workflows')).json()),
-    );
+    setList(await localJson(workflowListSchema, '/workflows'));
   }
   useEffect(() => {
     if (!connected) return;
@@ -1066,8 +1056,9 @@ export function WorkflowStudio({
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const updated = runViewSchema.parse(
-          await (await localRequest('/runs/' + runId + '/view')).json(),
+        const updated = await localJson(
+          runViewSchema,
+          '/runs/' + runId + '/view',
         );
         if (!disposed) {
           setMissingRun('');
@@ -1156,7 +1147,6 @@ export function WorkflowStudio({
     if (surface !== 'design') return;
     if (target === null) {
       if (saved && location.hash === '#/design') {
-        // Older bookmarks and recovered drafts acquire their permanent address.
         window.history.replaceState(
           window.history.state,
           '',
@@ -1189,7 +1179,6 @@ export function WorkflowStudio({
         }
         const key = recoveryKey(target) + '.previous';
         if (recovered?.saved) {
-          // Persist before reset clears the active recovery key.
           sessionStorage.setItem(
             key + '.' + recovered.saved.version,
             JSON.stringify(recovered),
@@ -1492,7 +1481,7 @@ export function WorkflowStudio({
       requestedStart.current = { id, key };
       setStarting(true);
       try {
-        const response = await localRequest('/runs', 'POST', {
+        const started = await localJson(runViewSchema, '/runs', 'POST', {
           id,
           workflowId: version.id,
           workflowVersion: version.version,
@@ -1501,7 +1490,6 @@ export function WorkflowStudio({
           taskRequest,
           requestFiles,
         });
-        const started = runViewSchema.parse(await response.json());
         if (material) storeMaterialDraft(version, emptyMaterialDraft);
         setMaterialVersion(null);
         setGitPrep(null);
@@ -1542,17 +1530,16 @@ export function WorkflowStudio({
       const path = '/runs/' + runId;
       let updated: RunView;
       try {
-        updated = runViewSchema.parse(
-          await (
-            await localRequest(path + '/decision', 'POST', decision)
-          ).json(),
+        updated = await localJson(
+          runViewSchema,
+          path + '/decision',
+          'POST',
+          decision,
         );
       } catch (error) {
         if (!(error instanceof LocalRequestError) || error.status !== 409)
           throw error;
-        updated = runViewSchema.parse(
-          await (await localRequest(path + '/view')).json(),
-        );
+        updated = await localJson(runViewSchema, path + '/view');
         if (edit) {
           if (routeRun() === runId) setRun(updated);
           throw Error(
@@ -1761,7 +1748,6 @@ export function WorkflowStudio({
     },
     position: dragging?.id === item.id ? dragging.position : item.position,
     measured: nodeSizes[item.id],
-    // A reopened canvas can reuse node sizes before React Flow measures its ports.
     handles: nodeSizes[item.id]
       ? [
           {
@@ -2029,9 +2015,7 @@ export function WorkflowStudio({
     }
     const sourceHash = location.hash;
     perform(async () => {
-      const record = workflowVersionSchema.parse(
-        await (await localRequest('/workflows/' + id)).json(),
-      );
+      const record = await localJson(workflowVersionSchema, '/workflows/' + id);
       if (location.hash !== sourceHash) return;
       if (
         stepId &&
@@ -2073,11 +2057,7 @@ export function WorkflowStudio({
       () =>
         perform(async () => {
           setRun(
-            runViewSchema.parse(
-              await (
-                await localRequest('/runs/' + runId + '/stop', 'POST')
-              ).json(),
-            ),
+            await localJson(runViewSchema, '/runs/' + runId + '/stop', 'POST'),
           );
         }),
       busy || !connected,
@@ -2364,7 +2344,9 @@ export function WorkflowStudio({
               return;
             perform(async () => {
               const id = run.summary.id;
-              const response = await localRequest(
+
+              const updated = await localJson(
+                runViewSchema,
                 '/runs/' +
                   id +
                   '/results/' +
@@ -2373,7 +2355,6 @@ export function WorkflowStudio({
                 'PUT',
                 archiveAction,
               );
-              const updated = runViewSchema.parse(await response.json());
               if (routeRun() === id) {
                 setMissingRun('');
                 setRun(updated);
@@ -2392,15 +2373,12 @@ export function WorkflowStudio({
       'Reuse this version',
       () =>
         perform(async () => {
-          const version = workflowVersionSchema.parse(
-            await (
-              await localRequest(
-                '/workflows/' +
-                  run.summary.workflowId +
-                  '/versions/' +
-                  run.summary.workflowVersion,
-              )
-            ).json(),
+          const version = await localJson(
+            workflowVersionSchema,
+            '/workflows/' +
+              run.summary.workflowId +
+              '/versions/' +
+              run.summary.workflowVersion,
           );
           if (routeRun() === run.summary.id) prepareMaterial(version);
         }),
@@ -2549,7 +2527,8 @@ export function WorkflowStudio({
                       disabled={!connected || busy}
                       save={(childDefinition) =>
                         perform(async () => {
-                          const response = await localRequest(
+                          const updated = await localJson(
+                            workflowVersionSchema,
                             '/workflows/' +
                               saved.id +
                               '/steps/' +
@@ -2561,9 +2540,6 @@ export function WorkflowStudio({
                               definition: draft,
                               childDefinition,
                             },
-                          );
-                          const updated = workflowVersionSchema.parse(
-                            await response.json(),
                           );
                           setSaved(updated);
                           setDraft(updated.definition);
@@ -3118,18 +3094,12 @@ export function WorkflowStudio({
             reuse={
               proposalMode === 'guided'
                 ? async (match, signal, goal) => {
-                    const version = workflowVersionSchema.parse(
-                      await (
-                        await localRequest(
-                          '/workflows/' +
-                            match.id +
-                            '/versions/' +
-                            match.version,
-                          'GET',
-                          undefined,
-                          signal,
-                        )
-                      ).json(),
+                    const version = await localJson(
+                      workflowVersionSchema,
+                      '/workflows/' + match.id + '/versions/' + match.version,
+                      'GET',
+                      undefined,
+                      signal,
                     );
                     if (signal.aborted) return;
                     setError('');
@@ -3141,10 +3111,11 @@ export function WorkflowStudio({
             guidedSave={
               proposalMode === 'guided'
                 ? async (definition) => {
-                    const record = workflowVersionSchema.parse(
-                      await (
-                        await localRequest('/workflows', 'POST', definition)
-                      ).json(),
+                    const record = await localJson(
+                      workflowVersionSchema,
+                      '/workflows',
+                      'POST',
+                      definition,
                     );
                     reset(record.definition, record);
                     setProposalMode(null);
@@ -3437,9 +3408,7 @@ export function WorkflowStudio({
                                 'workplot.runList.pageSize',
                                 String(size),
                               );
-                            } catch {
-                              /* This selection still applies to the current view. */
-                            }
+                            } catch {}
                           }}
                         >
                           {runPageSizes.map((size) => (
@@ -5030,12 +4999,9 @@ export function WorkflowStudio({
                               disabled={busy || !handoffFlow}
                               onClick={() =>
                                 perform(async () => {
-                                  const version = workflowVersionSchema.parse(
-                                    await (
-                                      await localRequest(
-                                        '/workflows/' + handoffFlow,
-                                      )
-                                    ).json(),
+                                  const version = await localJson(
+                                    workflowVersionSchema,
+                                    '/workflows/' + handoffFlow,
                                   );
                                   prepareGit(
                                     version,
@@ -5292,13 +5258,12 @@ export function WorkflowStudio({
                       () =>
                         perform(async () => {
                           const id = run.summary.id;
-                          const response = await localRequest(
+
+                          const checked = await localJson(
+                            portCheckSchema,
                             '/runs/' + id + '/qa-port/retry',
                             'POST',
                             { token: run.portCheck!.token },
-                          );
-                          const checked = portCheckSchema.parse(
-                            await response.json(),
                           );
                           setRun((current) =>
                             current?.summary.id === id
@@ -5359,12 +5324,12 @@ export function WorkflowStudio({
                 rerun={(stepId, instructions) => {
                   if (!run) return;
                   perform(async () => {
-                    const response = await localRequest(
+                    const next = await localJson(
+                      runViewSchema,
                       '/runs/' + run.summary.id + '/rerun',
                       'POST',
                       { stepId, instructions },
                     );
-                    const next = runViewSchema.parse(await response.json());
                     openRun(next.summary.id);
                     await updateList();
                   });
@@ -5555,9 +5520,7 @@ function useRunDefinition(run: RunView | null) {
     let disposed = false;
     const path = '/workflows/' + id + '/versions/' + version;
     async function load() {
-      const record = workflowVersionSchema.parse(
-        await (await localRequest(path)).json(),
-      );
+      const record = await localJson(workflowVersionSchema, path);
       if (disposed) return;
       const linked = record.definition.steps.some(
         (s) => s.kind === 'task' && s.workflowRef,
@@ -5567,8 +5530,9 @@ function useRunDefinition(run: RunView | null) {
         executionSteps: linked ? [] : orderedSteps(record.definition),
       });
       if (linked) {
-        const expanded = workflowVersionSchema.parse(
-          await (await localRequest(path + '?expanded=1')).json(),
+        const expanded = await localJson(
+          workflowVersionSchema,
+          path + '?expanded=1',
         );
         if (!disposed)
           setLoaded({
@@ -5675,9 +5639,7 @@ function RunHistory({
     if (!id || (!expanded && status !== 'stopped' && status !== 'failed'))
       return;
     let disposed = false;
-    void localRequest('/runs/' + id + '/events')
-      .then((response) => response.json())
-      .then((data) => runEventsSchema.parse(data))
+    void localJson(runEventsSchema, '/runs/' + id + '/events')
       .then((data) => {
         if (!disposed) {
           setEvents(data);
@@ -5727,18 +5689,22 @@ function RunHistory({
     setSavingInstructions(true);
     setInstructionSaveError('');
     try {
-      const response = await localRequest('/workflows/' + record.id, 'PUT', {
-        baseVersion: record.version,
-        definition: {
-          ...record.definition,
-          steps: record.definition.steps.map((item) =>
-            item.id === targetTask.id
-              ? { ...item, instructions: editedInstructions }
-              : item,
-          ),
+      const updated = await localJson(
+        workflowVersionSchema,
+        '/workflows/' + record.id,
+        'PUT',
+        {
+          baseVersion: record.version,
+          definition: {
+            ...record.definition,
+            steps: record.definition.steps.map((item) =>
+              item.id === targetTask.id
+                ? { ...item, instructions: editedInstructions }
+                : item,
+            ),
+          },
         },
-      });
-      const updated = workflowVersionSchema.parse(await response.json());
+      );
       setInstructionSaveResult({
         title: targetTask.title,
         version: updated.version,

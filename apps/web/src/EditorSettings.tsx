@@ -13,9 +13,7 @@ export const editorPanelWidthKey = 'workplot.designPanelFraction';
 export function resetEditorPanelWidth() {
   try {
     localStorage.removeItem(editorPanelWidthKey);
-  } catch {
-    /* Storage may be disabled. */
-  }
+  } catch {}
 }
 
 export type EditorPreferences = {
@@ -43,9 +41,7 @@ function read<T>(key: string): T | null {
 function write(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* Preferences still apply in the current tab. */
-  }
+  } catch {}
 }
 
 export function loadEditorPreferences(): EditorPreferences {

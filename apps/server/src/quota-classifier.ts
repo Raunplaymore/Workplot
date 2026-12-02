@@ -1,4 +1,3 @@
-// Codex reports provider failures in its JSON event stream. Generated document text is never an error signal.
 export function quotaRetryTime(
   output: string,
   now = Date.now(),

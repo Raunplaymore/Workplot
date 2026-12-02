@@ -340,7 +340,6 @@ function StructureBrowser({
     setLine(undefined);
     setRaw(false);
     setPanel('source');
-    // Revisit an existing document in place so cycles never grow the breadcrumb.
     const index = history.findIndex(
       (item) => (item.file ?? 'SKILL.md') === file,
     );

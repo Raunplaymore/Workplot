@@ -99,7 +99,6 @@ export async function buildApp(
       });
     });
 
-    // One bounded detection per server instance, not one subprocess per request.
     let tools: ReturnType<typeof detectTools> | undefined;
     app.get('/api/tools', async (_request, reply) => {
       reply.header('Cache-Control', 'no-store');

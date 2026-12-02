@@ -4,7 +4,7 @@ import {
   type GitTarget,
   type WorkflowDefinition,
 } from '@studio/contracts';
-import { localRequest } from './local-request';
+import { localJson, localRequest } from './local-request';
 import styles from './WorkflowLibrary.module.css';
 type Binding = Pick<
   GitTarget,
@@ -237,13 +237,14 @@ export function GitRun({
               onClick={() =>
                 void action(async () => {
                   setPreview(undefined);
-                  const v = gitTargetSchema.parse(
-                    await (
-                      await localRequest('/git/targets', 'POST', {
-                        service: name.trim(),
-                        path: path.trim(),
-                      })
-                    ).json(),
+                  const v = await localJson(
+                    gitTargetSchema,
+                    '/git/targets',
+                    'POST',
+                    {
+                      service: name.trim(),
+                      path: path.trim(),
+                    },
                   );
                   setBindings(
                     await (await localRequest('/git/targets')).json(),

@@ -32,9 +32,7 @@ export function readMaterialDraft(v: WorkflowVersion): MaterialDraft {
       )
         return d;
     }
-  } catch {
-    /* The form remains usable without tab storage. */
-  }
+  } catch {}
   return emptyMaterialDraft;
 }
 export function storeMaterialDraft(v: WorkflowVersion, d: MaterialDraft) {
@@ -64,9 +62,7 @@ export function readMaterialSelection(v: WorkflowVersion): MaterialSelection {
       )
         return { materials, index: data.index };
     }
-  } catch {
-    /* Invalid or unavailable tab data is ignored. */
-  }
+  } catch {}
   return { materials: [], index: -1 };
 }
 

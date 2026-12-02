@@ -52,7 +52,6 @@ async function retryFromBothTabs(tabs: Page[], id: string, failureId: string) {
       await tab.route(
         '**' + path,
         async (route) => {
-          // Both real clicks must have produced a request before either reaches the server.
           if (++waiting === tabs.length) release();
           await bothReady;
           await route.continue();
@@ -172,7 +171,6 @@ for (const [code, title, step, target] of cases) {
           throw e;
         }
       }
-      // Include every file (also unexpected/partial artifacts) and the event journal.
       async function snapshot() {
         const files = await readdir(runDir);
         return Object.fromEntries(
@@ -235,7 +233,6 @@ for (const [code, title, step, target] of cases) {
       const oldPid = server.child.pid;
       let executable: string | undefined;
       if (writer) {
-        // Wait past the npm launcher so the crash hits the native Codex executable.
         await expect
           .poll(() => {
             executable = execFileSync(
@@ -533,7 +530,6 @@ for (const [code, title, step, target] of cases) {
         }
       }
       if (target === 'retry' || concurrentRetry || restoresDraft) {
-        // Reopen the failed run from durable storage before retrying the approved revision.
         if (target === 'retry' && step === 'revision') {
           await restartServer();
         }

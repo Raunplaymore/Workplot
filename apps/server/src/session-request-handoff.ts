@@ -45,9 +45,7 @@ export function applyRequestHandoff(
         row.id,
         reports.has(row.id) ? null : { done, evidence, remaining },
       );
-    } catch {
-      // A missing or unreadable verdict keeps the original request open.
-    }
+    } catch {}
   }
   return requests.flatMap((request) => {
     const report = reports.get(request.id);

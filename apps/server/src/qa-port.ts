@@ -9,8 +9,6 @@ async function bind(port: number) {
   return server;
 }
 
-// Each QA port has a companion reservation on loopback which stays open
-// across npm build, browser startup and teardown, even across server processes.
 export async function reserveQaPort() {
   for (let attempt = 0; attempt < 32; attempt++) {
     const port = randomInt(20000, 35000);

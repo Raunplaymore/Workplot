@@ -287,7 +287,6 @@ export async function runCodexJson(
     );
     let pid: number | undefined;
     let exitSignal: string | undefined;
-    // Keep only the CLI's structured model tag. Never persist raw diagnostics.
     let diagnosticTail = '',
       observed: { model: string; effort: string } | undefined;
     child.stderr?.setEncoding('utf8');
@@ -319,7 +318,7 @@ export async function runCodexJson(
         return process.kill(-pid, value);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
-        return true; // A failed probe does not prove termination.
+        return true;
       }
     };
     let timedOut: DeadlineReason | undefined;

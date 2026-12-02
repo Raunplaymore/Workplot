@@ -1,4 +1,3 @@
-// Live smoke test using the installed Codex CLI and its existing ChatGPT login.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import console from 'node:console';

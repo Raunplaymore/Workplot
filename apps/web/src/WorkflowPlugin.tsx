@@ -194,7 +194,6 @@ function PluginDialog({
   const [error, setError] = useState('');
   const steps = orderedSteps(flow.definition);
   const original = flow.definition.plugin;
-  // A linked flow or a next-session gate cannot be embedded in a plugin.
   const boundary = steps.findIndex((s) =>
     s.kind === 'task' ? !!s.workflowRef : !!s.startNextSession,
   );
