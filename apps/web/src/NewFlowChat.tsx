@@ -4,6 +4,7 @@ import {
   proposalResponseSchema,
   type WorkflowDefinition,
 } from '@studio/contracts';
+import { ActionButton } from './ActionButton';
 import { localRequest } from './local-request';
 import styles from './NewFlowChat.module.css';
 
@@ -49,6 +50,7 @@ const tipGuides = {
   },
 } as const;
 const key = 'workplot.newFlowChat.v1';
+const draftKey = key + '.draft';
 function restore(): Message[] {
   try {
     const items: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
@@ -78,7 +80,23 @@ export function NewFlowChat({
   apply: (draft: WorkflowDefinition) => void;
 }) {
   const [messages, setMessages] = useState(restore);
-  const [input, setInput] = useState('');
+  const canRetryReply = messages.at(-1)?.role === 'user';
+  const [input, setInput] = useState(() => {
+    try {
+      return sessionStorage.getItem(draftKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  function updateInput(value: string) {
+    setInput(value);
+    try {
+      if (value) sessionStorage.setItem(draftKey, value);
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      /* Keep the composer usable without tab storage. */
+    }
+  }
   const [busy, setBusy] = useState<'send' | 'create' | null>(null);
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
@@ -115,13 +133,21 @@ export function NewFlowChat({
     }
   }, [messages]);
 
-  async function submit(create: boolean) {
-    if (active.current || !available || (create && dirty)) return;
-    const text = input.trim();
+  async function submit(action: 'send' | 'create' | 'retry') {
+    const create = action === 'create';
+    const retry = action === 'retry';
+    if (
+      active.current ||
+      !available ||
+      (create && dirty) ||
+      (retry && !canRetryReply)
+    )
+      return;
+    const text = retry ? '' : input.trim();
     const history: Message[] = text
       ? [...messages, { role: 'user', text }]
       : messages;
-    if (!history.length || (!create && !text)) return;
+    if (!history.length || (action === 'send' && !text)) return;
     const previous = JSON.stringify(history.slice(0, -1));
     if (previous.length > 58000 && !create) {
       setError(
@@ -133,10 +159,10 @@ export function NewFlowChat({
     active.current = controller;
     setBusy(create ? 'create' : 'send');
     setError('');
+    follow.current = true;
     if (text) {
-      follow.current = true;
       setMessages(history);
-      setInput('');
+      updateInput('');
     }
     try {
       if (create) {
@@ -167,6 +193,7 @@ export function NewFlowChat({
         if (result.kind === 'proposal') {
           try {
             sessionStorage.removeItem(key);
+            sessionStorage.removeItem(draftKey);
           } catch {
             /* The draft can still open without browser storage. */
           }
@@ -196,7 +223,7 @@ export function NewFlowChat({
         setError(e instanceof Error ? e.message : '다시 시도해 주세요.');
         if (text) {
           setMessages(messages);
-          setInput(text);
+          updateInput(input);
         }
       }
     } finally {
@@ -229,6 +256,16 @@ export function NewFlowChat({
           <p key={i} data-speaker={m.role}>
             <strong>{m.role === 'user' ? '나' : 'Workplot'}</strong>
             {m.text}
+            {canRetryReply && !busy && i === messages.length - 1 && (
+              <span className={styles.retry}>
+                <ActionButton
+                  disabled={!available}
+                  onClick={() => void submit('retry')}
+                >
+                  Retry reply
+                </ActionButton>
+              </span>
+            )}
           </p>
         ))}
       </div>
@@ -236,7 +273,7 @@ export function NewFlowChat({
         ref={composer}
         onSubmit={(e) => {
           e.preventDefault();
-          void submit(false);
+          void submit('send');
         }}
       >
         <div className={styles.inputBox}>
@@ -247,7 +284,7 @@ export function NewFlowChat({
             value={input}
             maxLength={8000}
             readOnly={!!busy}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => updateInput(e.target.value)}
             onKeyDown={(e) => {
               if (
                 e.key === 'Enter' &&
@@ -255,7 +292,7 @@ export function NewFlowChat({
                 !e.nativeEvent.isComposing
               ) {
                 e.preventDefault();
-                void submit(false);
+                void submit('send');
               }
             }}
           />
@@ -301,7 +338,7 @@ export function NewFlowChat({
           <button
             type="button"
             disabled={!available || !!busy || dirty}
-            onClick={() => void submit(true)}
+            onClick={() => void submit('create')}
           >
             <Sparkles size={16} aria-hidden="true" /> Create Flow
           </button>
@@ -354,7 +391,7 @@ export function NewFlowChat({
               !!busy || input.length + text.length + (input ? 1 : 0) > 8000
             }
             onClick={() => {
-              setInput((current) => (current ? current + '\n' + text : text));
+              updateInput(input ? input + '\n' + text : text);
               tips.current?.close();
               field.current?.focus({ preventScroll: true });
             }}
