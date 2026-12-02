@@ -1,3 +1,8 @@
+import {
+  projectStructure,
+  structureDetail,
+  structureSearch,
+} from './project-structure.js';
 import { registerWorkflowPackages } from './workflow-packages.js';
 import type { createGitPromotions } from './git-promotion.js';
 import { git } from './git-worktree.js';
@@ -17,7 +22,13 @@ import { registerWorkflowLinks } from './workflow-link-routes.js';
 import { registerNodeShelf } from './node-shelf.js';
 import { ScheduleMaterialError, type createScheduler } from './scheduler.js';
 import { readFile } from 'node:fs/promises';
-import { listDesignSkills, readDesignSkill } from './design-skills.js';
+import {
+  listDesignSkills,
+  readDesignSkill,
+  skillFolder,
+  projectCatalog,
+  projectSkill,
+} from './design-skills.js';
 import type { createComparisons } from './comparisons.js';
 import { codexRunner, runCodexJson, RunnerError } from './codex-runner.js';
 import type { createRunService } from './run-service.js';
@@ -480,6 +491,59 @@ export function registerStudioRoutes(
         });
       } finally {
         reply.raw.off('close', abort);
+      }
+    });
+    const projectQuery = z.strictObject({
+      serviceId: z.uuid(),
+      checkoutId: z.string().regex(/^[a-f0-9]{64}$/),
+      folderKey: z.string().regex(/^[a-f0-9]{64}$/),
+      id: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+      file: z.string().max(256).optional(),
+    });
+    protectedRoutes.get('/project-structure', async (request, reply) => {
+      const query = projectQuery
+        .extend({ index: z.literal('1').optional() })
+        .safeParse(request.query);
+      if (
+        !query.success ||
+        (!query.data.id && query.data.file) ||
+        (query.data.index && query.data.id)
+      )
+        return reply.code(400).send({ error: 'invalid_node' });
+      const { id, file, folderKey } = query.data;
+      try {
+        const cwd = skillFolder(store.bindings(), query.data);
+        const { tree, sources } = await projectStructure(cwd);
+        if (query.data.index) return await structureSearch(tree, sources);
+        if (!id) return tree;
+        const source = sources.get(id);
+        if (!source) return reply.code(404).send({ error: 'project_skill' });
+        const versions =
+          source.entry.kind === 'skill'
+            ? librarySchema
+                .parse(store.listLibrary())
+                .filter((item) => item.location !== 'trash')
+                .map((item) => store.workflow(item.id, item.version))
+            : [];
+        return await structureDetail(source, file, versions, folderKey);
+      } catch {
+        return reply.code(409).send({ error: 'project_skill' });
+      }
+    });
+    protectedRoutes.get('/project-skills', async (request, reply) => {
+      const query = projectQuery.safeParse(request.query);
+      if (!query.success)
+        return reply.code(400).send({ error: 'invalid_node' });
+      try {
+        const cwd = skillFolder(store.bindings(), query.data);
+        return query.data.id
+          ? await projectSkill(cwd, query.data.id, query.data.file)
+          : await projectCatalog(cwd);
+      } catch {
+        return reply.code(409).send({ error: 'project_skill' });
       }
     });
     protectedRoutes.get('/design-skills', async (_request, reply) => {

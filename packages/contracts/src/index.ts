@@ -35,3 +35,4 @@ export * from './master-plan.js';
 export * from './workflow-link.js';
 export * from './workflow-package.js';
 export * from './workflow-plugin.js';
+export * from './project-structure.js';

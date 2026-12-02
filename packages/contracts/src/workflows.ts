@@ -13,6 +13,16 @@ export const codexSkillRefSchema = z.strictObject({
 });
 export const taskSkillSchema = codexSkillRefSchema.extend({
   title: z.string().min(1).max(256),
+  folderKey: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  reference: z
+    .strictObject({
+      file: z.string().min(1).max(256),
+      digest: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .optional(),
 });
 export type TaskSkill = z.infer<typeof taskSkillSchema>;
 const documentLabel = z.string().trim().min(1).max(100);

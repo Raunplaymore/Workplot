@@ -58,7 +58,11 @@ import { repeatsUnchangedChecks } from './repeated-checks.js';
 import { discoveryBrief, shots } from './visual-discovery.js';
 import { integrateUiSources } from './master-integration.js';
 import { readUiSources, runUiWork, selectUiTask } from './ui-work.js';
-import { readDesignSkill } from './design-skills.js';
+import {
+  boundProjectSkill,
+  readDesignSkill,
+  skillFolder,
+} from './design-skills.js';
 import {
   codexCallContext,
   RunnerError,
@@ -1090,9 +1094,23 @@ export function createRunService(
             checks: [],
           };
           const boundSkill = step.codexSkill;
+          if (
+            boundSkill?.folderKey &&
+            boundSkill.folderKey !== definition.projectFolder?.folderKey
+          )
+            throw new RunnerError('task_skill');
           const skill =
             boundSkill &&
-            (await readDesignSkill(boundSkill.id).catch(() => {
+            (await (
+              boundSkill.folderKey
+                ? Promise.resolve().then(() =>
+                    boundProjectSkill(
+                      skillFolder(store.bindings(), definition.projectFolder!),
+                      boundSkill,
+                    ),
+                  )
+                : readDesignSkill(boundSkill.id)
+            ).catch(() => {
               throw new RunnerError('task_skill');
             }));
           if (
