@@ -1,37 +1,45 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { useState, type ReactNode, type RefObject } from 'react';
+import { WorkspaceDialogSurface } from './WorkspaceDialogSurface';
 import styles from './WorkflowSettingsDialog.module.css';
 
 export function RunDetailDialog({
   title,
   close,
+  initialFocus,
   children,
 }: {
   title: string;
   close: () => void;
+  initialFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null),
-    id = useId();
-  useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
+  const [opener] = useState(() =>
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={id}
-      className={styles.dialog}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
       }}
     >
-      <header>
-        <h2 id={id}>{title}</h2>
-        <button onClick={close}>Close</button>
-      </header>
-      <div className={styles.reading}>{children}</div>
-    </dialog>
+      <WorkspaceDialogSurface
+        title={title}
+        onOpenAutoFocus={(event) => {
+          if (!initialFocus?.current) return;
+          event.preventDefault();
+          initialFocus.current.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener?.isConnected) opener.focus({ preventScroll: true });
+        }}
+      >
+        <div className={styles.reading}>{children}</div>
+      </WorkspaceDialogSurface>
+    </Dialog.Root>
   );
 }

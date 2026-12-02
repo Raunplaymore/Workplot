@@ -1,5 +1,5 @@
-import { createPortal } from 'react-dom';
-import dialogStyles from './WorkflowPackage.module.css';
+import { Close as DialogClose } from '@radix-ui/react-dialog';
+import { WorkflowSettingsModal } from './WorkflowSettingsModal';
 import { PluginActions } from './WorkflowPlugin';
 import { WorkflowUsage } from './WorkflowLinks';
 import {
@@ -16,20 +16,24 @@ import { RequestAttachments } from './RequestAttachments';
 import type { RequestFiles } from '@studio/contracts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AutoSession } from './AutoSession';
-import { WorkflowSchedule } from './WorkflowSchedule';
-import { SkillRegistration } from './SkillRegistration';
-import { ActionMenu, anchorMenu, type MenuPosition } from './ActionMenu';
+import { WorkflowSchedule, useWorkflowSchedule } from './WorkflowSchedule';
+import { SkillRegistration, useSkillRegistration } from './SkillRegistration';
+import {
+  ActionMenu,
+  ActionMenuButton,
+  anchorMenu,
+  type MenuPosition,
+} from './ActionMenu';
+import { ActionButton } from './ActionButton';
 import {
   ArrowLeft,
   ChevronDown,
   GitBranch,
-  MoreHorizontal,
   Pencil,
   Play,
   Search,
   Settings2,
   ArrowRight,
-  X,
   Star,
 } from 'lucide-react';
 import { IconButton } from './IconButton';
@@ -260,6 +264,9 @@ export function WorkflowLibrary({
       setFolder(readFolder());
       setQuery(new URLSearchParams(location.hash.split('?')[1]).get('q') ?? '');
       setMenu(null);
+      if (!id && window.matchMedia('(max-width: 800px)').matches) {
+        requestAnimationFrame(() => searchRef.current?.focus());
+      }
     };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
@@ -313,11 +320,6 @@ export function WorkflowLibrary({
     );
   const selected = choice ? requested : visible[0];
   const id = selected?.id;
-  useEffect(() => {
-    if (!choice && id && location.hash.split('?')[0] === '#/library') {
-      setChoice(id, false, query, folder, true);
-    }
-  }, [choice, id, query, folder]);
   const [requestDraft, setRequestDraft] = useState({ key: '', text: '' });
   const requestKey = id + '/' + selected?.version;
   const [filesDraft, setFilesDraft] = useState<{
@@ -415,6 +417,32 @@ export function WorkflowLibrary({
       ? version.definition.name + ' · Library · Workplot'
       : 'Library · Workplot';
   }, [version]);
+  const menuItem = menu?.item;
+  const [loadedMenuVersion, setLoadedMenuVersion] =
+    useState<WorkflowVersion | null>(null);
+  const menuVersion = [version, loadedMenuVersion].find(
+    (flow) =>
+      flow && flow.id === menuItem?.id && flow.version === menuItem?.version,
+  );
+  useEffect(() => {
+    if (!menuItem || menuVersion) return;
+    const c = new AbortController();
+    localRequest(
+      '/workflows/' + menuItem.id + '/versions/' + menuItem.version,
+      'GET',
+      undefined,
+      c.signal,
+    )
+      .then((r) => r.json())
+      .then((data) => {
+        if (!c.signal.aborted)
+          setLoadedMenuVersion(workflowVersionSchema.parse(data));
+      })
+      .catch(() => {
+        /* The saved-input action stays disabled if the version cannot load. */
+      });
+    return () => c.abort();
+  }, [menuItem, menuVersion]);
   const savedInput = version?.definition.input;
   useEffect(() => {
     if (!revealChoice) return;
@@ -438,6 +466,10 @@ export function WorkflowLibrary({
     setChoice(flow.id, true, '', 'active');
   }
   const plugin = version?.definition.plugin;
+  const hasAssignedTools =
+    version?.definition.steps.every(
+      (step) => step.kind !== 'task' || step.agent !== 'unassigned',
+    ) ?? false;
   const runWithInput =
     version &&
     (plugin ? (
@@ -450,15 +482,17 @@ export function WorkflowLibrary({
         onClick={() => prepare(version, request.trim() || undefined, attached)}
       />
     ) : (
-      <button
+      <ActionButton
         type="button"
-        className={styles.primary}
+        emphasis={
+          savedInput?.trim() && hasAssignedTools ? 'secondary' : 'primary'
+        }
         aria-haspopup="dialog"
         disabled={busy}
         onClick={() => prepare(version, request.trim() || undefined, attached)}
       >
         New input
-      </button>
+      </ActionButton>
     ));
   const pluginActions = version && currentFolder === 'active' && (
     <PluginActions
@@ -475,12 +509,37 @@ export function WorkflowLibrary({
     <section
       ref={libraryRef}
       className={styles.library}
+      data-detail={Boolean(choice)}
       aria-label="워크플로 보관함"
     >
       <div className={styles.list}>
-        <WorkflowImport imported={selectSaved} />
-        <label>
-          목록{' '}
+        <div className={styles.libraryToolbar}>
+          <label className={styles.search}>
+            <Search size={17} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label="Search by name, goal, project or tag"
+              placeholder="Search workflows"
+              value={query}
+              onChange={(e) => {
+                setFolder(currentFolder);
+                setQuery(e.target.value);
+                setChoice('', false, e.target.value, currentFolder, true);
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' &&
+                  !e.nativeEvent.isComposing &&
+                  query.trim() &&
+                  visible.length === 1
+                ) {
+                  e.preventDefault();
+                  setChoice(visible[0]!.id, true);
+                }
+              }}
+            />
+          </label>
           <select
             aria-label="워크플로 위치"
             value={currentFolder}
@@ -494,22 +553,13 @@ export function WorkflowLibrary({
             <option value="archived">보관함</option>
             <option value="trash">휴지통</option>
           </select>
-        </label>
-        <label className={styles.search}>
-          <Search size={17} aria-hidden="true" />
-          <input
-            ref={searchRef}
-            type="search"
-            aria-label="Search by name, goal, project or tag"
-            placeholder="Name, goal, project or tag"
-            value={query}
-            onChange={(e) => {
-              setFolder(currentFolder);
-              setQuery(e.target.value);
-              setChoice('', false, e.target.value, currentFolder, true);
-            }}
-          />
-        </label>
+          <WorkflowImport imported={selectSaved} />
+        </div>
+        {query.trim() && entries && (
+          <p className={styles.searchCount} role="status">
+            {visible.length}개 흐름
+          </p>
+        )}
         {entries === null ? (
           error ? (
             <p role="alert">
@@ -560,8 +610,17 @@ export function WorkflowLibrary({
                   data-selected={item.id === id}
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    setChoice(item.id);
-                    setMenu({ item, position: { x: e.clientX, y: e.clientY } });
+                    setMenu({
+                      item,
+                      position: {
+                        x: e.clientX,
+                        y: e.clientY,
+                        anchor:
+                          e.currentTarget.querySelector(
+                            'button[aria-haspopup="menu"]',
+                          ) ?? undefined,
+                      },
+                    });
                   }}
                   onKeyDown={(e) => {
                     if (
@@ -569,7 +628,6 @@ export function WorkflowLibrary({
                       e.key === 'ContextMenu'
                     ) {
                       e.preventDefault();
-                      setChoice(item.id);
                       setMenu({
                         item,
                         position: anchorMenu(e.target as Element),
@@ -611,18 +669,13 @@ export function WorkflowLibrary({
                             : ' 승인 대기')}
                     </small>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={item.name + ' · Menu'}
-                    data-tip="Workflow actions"
-                    aria-haspopup="menu"
-                    onClick={(e) => {
-                      setChoice(item.id);
-                      setMenu({ item, position: anchorMenu(e.currentTarget) });
-                    }}
-                  >
-                    <MoreHorizontal size={17} />
-                  </button>
+                  <ActionMenuButton
+                    label={item.name + ' · Menu'}
+                    expanded={menu?.item.id === item.id}
+                    change={(position) =>
+                      setMenu(position ? { item, position } : null)
+                    }
+                  />
                 </li>
               );
             })}
@@ -647,8 +700,8 @@ export function WorkflowLibrary({
                     label: 'Run saved input',
                     disabled:
                       busy ||
-                      !version?.definition.input?.trim() ||
-                      version.definition.steps.some(
+                      !menuVersion?.definition.input?.trim() ||
+                      menuVersion.definition.steps.some(
                         (s) => s.kind === 'task' && s.agent === 'unassigned',
                       ),
                     action: () =>
@@ -681,7 +734,7 @@ export function WorkflowLibrary({
                           await refresh();
                           setQuery('');
                           setFolder('active');
-                          setChoice(duplicate.id);
+                          setChoice(duplicate.id, true, '', 'active');
                         }),
                       ),
                   },
@@ -717,6 +770,21 @@ export function WorkflowLibrary({
         />
       )}
       <article className={styles.detail}>
+        {choice && (
+          <IconButton
+            icon={ArrowLeft}
+            label="Browse library"
+            className={styles.browseLibrary}
+            onClick={() => {
+              setFolder(currentFolder);
+              setChoice('', false, query, currentFolder);
+              requestAnimationFrame(() => searchRef.current?.focus());
+            }}
+          />
+        )}
+        {choice && !version && !error && (!entries || requested) && (
+          <p role="status">워크플로를 불러오는 중…</p>
+        )}
         {choice && entries && !requested && (
           <p role="alert">이 주소의 워크플로를 찾을 수 없습니다.</p>
         )}
@@ -724,27 +792,32 @@ export function WorkflowLibrary({
         {version && (
           <>
             <div ref={summaryRef} className={styles.summary}>
-              <IconButton
-                icon={ArrowLeft}
-                label="Browse library"
-                className={styles.browseLibrary}
-                onClick={() => {
-                  searchRef.current?.focus({ preventScroll: true });
-                  libraryRef.current?.scrollTo({ top: 0 });
-                }}
-              />
               <header>
                 <div className={styles.summaryInfo}>
                   <div className={styles.summaryHeading}>
                     <h2 tabIndex={-1}>{version.definition.name}</h2>
-                    {currentFolder !== 'trash' && (
-                      <LibrarySettings
-                        key={version.id + '/' + version.version}
-                        flow={version}
-                        canEdit={canEdit}
-                        editSettings={editSettings}
-                      />
-                    )}
+                    <div className={styles.detailTools}>
+                      {currentFolder !== 'trash' && (
+                        <LibrarySettings
+                          key={version.id + '/' + version.version}
+                          flow={version}
+                          canEdit={canEdit}
+                          editSettings={editSettings}
+                        />
+                      )}
+                      {requested && (
+                        <ActionMenuButton
+                          className={styles.detailMenu}
+                          label={requested.name + ' · Menu'}
+                          expanded={menu?.item.id === requested.id}
+                          change={(position) =>
+                            setMenu(
+                              position ? { item: requested, position } : null,
+                            )
+                          }
+                        />
+                      )}
+                    </div>
                   </div>
                   {waiting.length > 0 && (
                     <nav
@@ -848,16 +921,10 @@ export function WorkflowLibrary({
                             </>
                           )}
                         </div>
-                        <button
+                        <ActionButton
                           type="button"
-                          className={styles.primary}
-                          disabled={
-                            busy ||
-                            version.definition.steps.some(
-                              (s) =>
-                                s.kind === 'task' && s.agent === 'unassigned',
-                            )
-                          }
+                          emphasis="primary"
+                          disabled={busy || !hasAssignedTools}
                           onClick={() =>
                             startSaved(
                               version,
@@ -867,7 +934,7 @@ export function WorkflowLibrary({
                           }
                         >
                           {starting ? 'Starting…' : 'Run saved input'}
-                        </button>
+                        </ActionButton>
                       </>
                     )}
                     {(!plugin || currentFolder !== 'active') && runWithInput}
@@ -887,12 +954,7 @@ export function WorkflowLibrary({
                       icon={GitBranch}
                       label="Run development task"
                       touchLabel="Development task"
-                      disabled={
-                        developmentBusy ||
-                        version.definition.steps.some(
-                          (s) => s.kind === 'task' && s.agent === 'unassigned',
-                        )
-                      }
+                      disabled={developmentBusy || !hasAssignedTools}
                       onClick={() =>
                         develop(version, request.trim() || undefined, attached)
                       }
@@ -993,65 +1055,35 @@ function LibrarySettings({
   canEdit: boolean;
   editSettings: (id: string) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [visited, setVisited] = useState(false);
+  // Keep form state in the parent when Radix unmounts the closed dialog.
+  const schedule = useWorkflowSchedule(flow, visited);
+  const skills = useSkillRegistration(flow, visited);
   return (
-    <>
-      <IconButton
-        icon={Settings2}
-        label="Workflow settings"
-        alignTip="end"
-        aria-haspopup="dialog"
-        onClick={() => {
-          setVisited(true);
-          dialog.current?.showModal();
-        }}
-      />
-      {createPortal(
-        <dialog
-          ref={dialog}
-          className={dialogStyles.dialog}
-          aria-label="Workflow settings"
-        >
-          <header>
-            <div>
-              <h2>Workflow settings</h2>
-              <small>
-                {flow.definition.name} · v{flow.version}
-              </small>
-            </div>
-            <IconButton
-              icon={X}
-              label="Close settings"
-              alignTip="end"
-              onClick={() => dialog.current?.close()}
-            />
-          </header>
-          {visited && (
-            <div className={dialogStyles.content}>
-              <button
-                type="button"
-                disabled={!canEdit}
-                onClick={() => {
-                  dialog.current?.close();
-                  editSettings(flow.id);
-                }}
-              >
-                Loop settings ·{' '}
-                {flow.definition.steps.some(
-                  (s) => s.kind === 'review' && s.startNextSession,
-                )
-                  ? 'Next session after approval'
-                  : 'Run once'}
-              </button>
-              <WorkflowSchedule flow={flow} />
-              <SkillRegistration flow={flow} />
-            </div>
-          )}
-        </dialog>,
-        document.body,
-      )}
-    </>
+    <WorkflowSettingsModal
+      trigger={
+        <IconButton icon={Settings2} label="Workflow settings" alignTip="end" />
+      }
+      description={
+        <>
+          {flow.definition.name} · 저장 버전 v{flow.version}
+        </>
+      }
+      onOpenChange={(open) => {
+        if (open) setVisited(true);
+      }}
+    >
+      <DialogClose disabled={!canEdit} onClick={() => editSettings(flow.id)}>
+        Loop settings ·{' '}
+        {flow.definition.steps.some(
+          (s) => s.kind === 'review' && s.startNextSession,
+        )
+          ? 'Next session after approval'
+          : 'Run once'}
+      </DialogClose>
+      <WorkflowSchedule state={schedule} />
+      <SkillRegistration state={skills} />
+    </WorkflowSettingsModal>
   );
 }
 

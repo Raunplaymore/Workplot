@@ -21,7 +21,7 @@ const when = (n: number) =>
     hour12: false,
   }).format(n);
 
-export function WorkflowSchedule({ flow }: { flow: WorkflowVersion }) {
+export function useWorkflowSchedule(flow: WorkflowVersion, enabled: boolean) {
   const path = '/workflows/' + flow.id + '/schedule';
   const [data, setData] = useState<SchedulePanel | null>(null),
     [editing, edit] = useState(false),
@@ -37,6 +37,7 @@ export function WorkflowSchedule({ flow }: { flow: WorkflowVersion }) {
   const [form, setForm] = useState<ScheduleConfig>(defaults);
   const [base, setBase] = useState<string | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     const c = new AbortController();
     async function read() {
       try {
@@ -57,7 +58,7 @@ export function WorkflowSchedule({ flow }: { flow: WorkflowVersion }) {
       c.abort();
       clearInterval(timer);
     };
-  }, [path, editing, busy]);
+  }, [enabled, path, editing, busy]);
   const saved = data?.schedule;
   async function change(
     config: ScheduleConfig | null,
@@ -87,6 +88,45 @@ export function WorkflowSchedule({ flow }: { flow: WorkflowVersion }) {
     edit(true);
     say('');
   }
+  return {
+    version: flow.version,
+    data,
+    saved,
+    editing,
+    busy,
+    message,
+    form,
+    setForm,
+    materials,
+    setMaterials,
+    base,
+    begin,
+    change,
+    cancel: () => edit(false),
+  };
+}
+
+export function WorkflowSchedule({
+  state,
+}: {
+  state: ReturnType<typeof useWorkflowSchedule>;
+}) {
+  const {
+    version,
+    data,
+    saved,
+    editing,
+    busy,
+    message,
+    form,
+    setForm,
+    materials,
+    setMaterials,
+    base,
+    begin,
+    change,
+    cancel,
+  } = state;
   return (
     <section className={styles.schedule} aria-label="예약 실행">
       <h3>
@@ -173,16 +213,13 @@ export function WorkflowSchedule({ flow }: { flow: WorkflowVersion }) {
                 setForm({ ...form, version: Number(e.target.value) })
               }
             >
-              {[
-                ...new Set([
-                  saved?.config.version ?? flow.version,
-                  flow.version,
-                ]),
-              ].map((v) => (
-                <option key={v} value={v}>
-                  v{v}
-                </option>
-              ))}
+              {[...new Set([saved?.config.version ?? version, version])].map(
+                (v) => (
+                  <option key={v} value={v}>
+                    v{v}
+                  </option>
+                ),
+              )}
             </select>
           </label>
           <label>
@@ -246,7 +283,7 @@ export function WorkflowSchedule({ flow }: { flow: WorkflowVersion }) {
             <button disabled={busy} type="submit">
               Save schedule
             </button>{' '}
-            <button type="button" disabled={busy} onClick={() => edit(false)}>
+            <button type="button" disabled={busy} onClick={cancel}>
               Cancel
             </button>{' '}
             {saved && (

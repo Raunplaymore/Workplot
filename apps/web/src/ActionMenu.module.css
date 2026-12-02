@@ -19,10 +19,12 @@
   text-align: left;
   border: 0;
   border-radius: 4px;
-  padding: 8px 11px;
+  min-height: 44px;
+  padding: 7px 10px;
   font: inherit;
+  overflow-wrap: anywhere;
 }
-.menu button:hover,
+.menu button:enabled:hover,
 .menu button:focus-visible {
   background: var(--wash);
   outline: 1px solid var(--focus);

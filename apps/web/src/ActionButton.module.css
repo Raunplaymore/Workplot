@@ -1,0 +1,50 @@
+button.button[data-action-emphasis] {
+  --action-fill: light-dark(white, #302d35);
+  --action-edge: var(--border);
+  --action-ink: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--action-edge);
+  border-radius: 7px;
+  background: var(--action-fill);
+  color: var(--action-ink);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button.button[data-action-emphasis='primary'] {
+  --action-fill: light-dark(#28533d, var(--focus));
+  --action-edge: var(--action-fill);
+  --action-ink: var(--on-accent);
+}
+
+.button svg {
+  flex: none;
+}
+
+@media (hover: hover) {
+  button.button[data-action-emphasis]:enabled:not(
+      [aria-disabled='true']
+    ):hover {
+    background: color-mix(in srgb, var(--action-fill) 89%, var(--action-ink));
+  }
+}
+
+button.button[data-action-emphasis]:enabled:not([aria-disabled='true']):active {
+  background: color-mix(in srgb, var(--action-fill) 84%, var(--action-ink));
+}
+
+button.button[data-action-emphasis]:is(:disabled, [aria-disabled='true']) {
+  background: var(--wash);
+  border-color: var(--border);
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 1;
+}

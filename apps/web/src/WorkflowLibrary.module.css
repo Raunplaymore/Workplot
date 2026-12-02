@@ -15,10 +15,34 @@
   background: var(--page);
   border-right: 1px solid var(--border);
 }
-.library .search {
-  display: flex;
+.libraryToolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 0.5rem;
+}
+.library .search {
+  position: relative;
+  grid-column: 1 / -1;
+}
+.search svg {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  align-self: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.library .search input {
+  min-height: 44px;
+  padding-inline-start: 2.35rem;
+}
+.libraryToolbar select {
+  min-height: 44px;
+}
+.library .searchCount {
+  margin-top: 0.65rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .list ul {
   list-style: none;
@@ -39,6 +63,10 @@
   border: 0;
   min-height: 42px;
   color: inherit;
+}
+.list li button[aria-haspopup='menu'] {
+  min-width: 44px;
+  min-height: 44px;
 }
 .list button[data-tip] {
   position: relative;
@@ -173,22 +201,21 @@
 }
 @media (max-width: 800px) {
   .library {
-    display: flex;
-    flex-direction: column;
-    overflow: auto;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .list,
-  .detail {
-    flex: none;
-    overflow: visible;
+  .library[data-detail='true'] > .list,
+  .library[data-detail='false'] > .detail {
+    display: none;
   }
   .list {
     border-right: 0;
-    border-bottom: 1px solid var(--border);
   }
-  .list ul {
-    max-height: 28vh;
-    overflow: auto;
+  .list li[data-selected='true'] {
+    background: transparent;
+  }
+  .list li > button {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -397,17 +424,26 @@
   font: inherit;
 }
 
-.detail .browseLibrary {
+.detailTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.detail .browseLibrary,
+.detail .detailMenu {
   display: none;
 }
 @media (max-width: 800px) {
   .summary {
-    scroll-margin-block-start: 12px;
+    scroll-margin-block-start: 56px;
+  }
+  .detail .detailMenu {
+    display: inline-flex;
   }
   .detail .browseLibrary {
     display: inline-flex;
     align-items: center;
-    min-height: 40px;
+    min-height: 44px;
     margin-bottom: 8px;
     border: 0;
     padding: 0 4px;

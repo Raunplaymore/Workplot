@@ -5,7 +5,7 @@ import {
 } from '@studio/contracts';
 import { localRequest } from './local-request';
 
-export function SkillRegistration({ flow }: { flow: WorkflowVersion }) {
+export function useSkillRegistration(flow: WorkflowVersion, enabled: boolean) {
   const [items, setItems] = useState<
     ReturnType<typeof skillRegistrationListSchema.parse>
   >([]);
@@ -15,6 +15,7 @@ export function SkillRegistration({ flow }: { flow: WorkflowVersion }) {
     [notice, setNotice] = useState('');
   const path = '/workflows/' + flow.id + '/codex-skills';
   useEffect(() => {
+    if (!enabled) return;
     const c = new AbortController();
     void localRequest(path, 'GET', undefined, c.signal)
       .then((r) => r.json())
@@ -29,7 +30,7 @@ export function SkillRegistration({ flow }: { flow: WorkflowVersion }) {
         if (!c.signal.aborted) setNotice(e.message);
       });
     return () => c.abort();
-  }, [path]);
+  }, [enabled, path]);
   const current = items.find((i) => i.name === name);
   async function register() {
     setBusy(true);
@@ -50,6 +51,37 @@ export function SkillRegistration({ flow }: { flow: WorkflowVersion }) {
       setBusy(false);
     }
   }
+  return {
+    version: flow.version,
+    items,
+    name,
+    setName,
+    open,
+    setOpen,
+    busy,
+    notice,
+    current,
+    register,
+  };
+}
+
+export function SkillRegistration({
+  state,
+}: {
+  state: ReturnType<typeof useSkillRegistration>;
+}) {
+  const {
+    version,
+    items,
+    name,
+    setName,
+    open,
+    setOpen,
+    busy,
+    notice,
+    current,
+    register,
+  } = state;
   return (
     <section aria-label="개인 Codex 스킬">
       {items.map((i) => (
@@ -81,13 +113,13 @@ export function SkillRegistration({ flow }: { flow: WorkflowVersion }) {
           </label>
           <p>
             개인 스킬 폴더에 등록합니다. 다른 프로젝트에서도 이 흐름의 v
-            {flow.version}을 사용합니다.
+            {version}을 사용합니다.
           </p>
           <button
             type="submit"
-            disabled={busy || !name || current?.version === flow.version}
+            disabled={busy || !name || current?.version === version}
           >
-            {current ? 'Update to v' + flow.version : 'Register'}
+            {current ? 'Update to v' + version : 'Register'}
           </button>{' '}
           <button type="button" disabled={busy} onClick={() => setOpen(false)}>
             Close

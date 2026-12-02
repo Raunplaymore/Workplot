@@ -1,57 +1,20 @@
-.dialog {
-  box-sizing: border-box;
-  width: min(860px, 94vw);
-  padding: 0;
-  max-height: 88dvh;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--page);
-  color: var(--text);
-  overflow: hidden;
-}
-.dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-.dialog::backdrop {
-  background: rgb(12 14 19 / 68%);
-}
-.dialog header,
 .switcher {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  padding: 14px 20px;
-  background: var(--surface);
-}
-.dialog header {
-  justify-content: space-between;
-}
-.dialog header h2,
-.dialog header p,
-.dialog section h3,
-.dialog dd {
-  margin: 0;
-}
-.dialog header p,
-.dialog dt {
-  color: var(--muted);
-}
-.switcher {
-  padding-block: 0 12px;
+  padding: 8px 20px;
   border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 .switcher button[aria-pressed='true'] {
   box-shadow: inset 0 -3px var(--document-wire);
   font-weight: 700;
 }
 .body {
-  overflow: auto;
-  overscroll-behavior: contain;
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 12px;
-  padding: 18px;
   align-items: start;
 }
 .body section {
@@ -76,26 +39,19 @@
 .body dt {
   font-size: var(--type-caption);
 }
+.body :is(h3, dd) {
+  margin: 0;
+}
+.body dt {
+  color: var(--muted);
+}
 @media (max-width: 640px) {
   .body {
     grid-template-columns: minmax(0, 1fr);
-    padding: 10px;
   }
-  .dialog {
-    max-height: 93dvh;
-    width: 96vw;
-    max-width: 96vw;
-  }
-  .dialog header,
   .switcher {
     padding-inline: 12px;
   }
-}
-.reading {
-  padding: 16px 20px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  overscroll-behavior: contain;
 }
 .reading dt {
   margin-top: 12px;

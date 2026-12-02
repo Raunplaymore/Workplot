@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal, Workflow, X } from 'lucide-react';
+import { Workflow, X } from 'lucide-react';
 import { IconButton } from './IconButton';
-import { ActionMenu, anchorMenu, type MenuPosition } from './ActionMenu';
+import { ActionMenu, ActionMenuButton, type MenuPosition } from './ActionMenu';
 import {
   insertPlugin,
   orderedSteps,
@@ -49,12 +49,10 @@ export function PluginActions({
             aria-haspopup="dialog"
             onClick={() => setMode('link')}
           />
-          <IconButton
-            icon={MoreHorizontal}
+          <ActionMenuButton
             label="Plugin actions"
-            aria-haspopup="menu"
-            aria-expanded={!!menu}
-            onClick={(e) => setMenu(anchorMenu(e.currentTarget))}
+            expanded={!!menu}
+            change={setMenu}
           />
           {menu && (
             <ActionMenu
