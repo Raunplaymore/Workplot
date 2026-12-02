@@ -4,7 +4,14 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { constants } from 'node:fs';
-import { copyFile, mkdir, realpath, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { git } from './git-worktree.js';
 
 async function runNpm(
@@ -323,5 +330,27 @@ export async function checkCandidate(
       [...logs, err instanceof Error ? err.message : String(err)].join('\n'),
       { cause: err },
     );
+  }
+}
+
+export async function verifyCandidateCheckout(
+  common: string,
+  base: string,
+  candidate: string,
+  scratchPrefix: string,
+  signal: AbortSignal,
+) {
+  const scratch = await mkdtemp(scratchPrefix);
+  const checkout = join(scratch, 'checkout');
+  try {
+    await git(common, 'worktree', 'add', '--detach', checkout, candidate);
+    const args = [common, base, candidate, checkout, scratch, signal] as const;
+    const team = await checkTeamPolicy(...args);
+    return { team, checks: await checkCandidate(...args) };
+  } finally {
+    await git(common, 'worktree', 'remove', '--force', checkout).catch(
+      () => {},
+    );
+    await rm(scratch, { recursive: true, force: true }).catch(() => {});
   }
 }

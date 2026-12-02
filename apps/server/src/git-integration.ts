@@ -1,9 +1,9 @@
 import { tmpdir } from 'node:os';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { git } from './git-worktree.js';
 import { verifyGit } from './git-target.js';
-import { checkCandidate, checkTeamPolicy } from './git-candidate-check.js';
+import { verifyCandidateCheckout } from './git-candidate-check.js';
 import {
   StoreConflict,
   StoreNotFound,
@@ -25,17 +25,14 @@ export function createGitIntegration(store: StudioStore) {
   ) {
     const summary = store.run(job.run).summary;
     const target = summary.requestFiles!.gitTarget!;
-    let stage: string | undefined,
-      scratch: string | undefined,
-      candidate: string | null = null,
-      common: string | undefined;
+    let candidate: string | null = null;
     const files: string[] = [];
     try {
       signal.throwIfAborted();
       await verifyGit(target, target.path, false);
       const worktree = store.worktree(summary.developmentTaskId!)!;
       const pool = dirname(dirname(worktree.directory));
-      common = join(pool, 'repo.git');
+      const common = join(pool, 'repo.git');
       if (
         (await realpath(common)) !== common ||
         (await git(common, 'rev-parse', '--is-bare-repository')).trim() !==
@@ -133,25 +130,11 @@ export function createGitIntegration(store: StudioStore) {
             (/^[RC]/.test(status) ? ' → ' + records[i++] : ''),
         );
       }
-      scratch = await mkdtemp(
+      const { team, checks } = await verifyCandidateCheckout(
+        common,
+        job.base,
+        candidate,
         join(await realpath(tmpdir()), 'workplot-integration-check-'),
-      );
-      stage = join(scratch, 'checkout');
-      await git(common, 'worktree', 'add', '--detach', stage, candidate);
-      const team = await checkTeamPolicy(
-        common,
-        job.base,
-        candidate,
-        stage,
-        scratch,
-        signal,
-      );
-      const log = await checkCandidate(
-        common,
-        job.base,
-        candidate,
-        stage,
-        scratch,
         signal,
       );
       signal.throwIfAborted();
@@ -168,7 +151,7 @@ export function createGitIntegration(store: StudioStore) {
         'verified',
         candidate,
         files,
-        log.slice(-16000),
+        checks.slice(-16000),
       );
     } catch (e) {
       queue.finish(
@@ -178,13 +161,6 @@ export function createGitIntegration(store: StudioStore) {
         files,
         (e instanceof Error ? e.message : String(e)).slice(-16000),
       );
-    } finally {
-      if (stage && common)
-        await git(common, 'worktree', 'remove', '--force', stage).catch(
-          () => {},
-        );
-      if (scratch)
-        await rm(scratch, { recursive: true, force: true }).catch(() => {});
     }
   }
   function wake(lane: string) {

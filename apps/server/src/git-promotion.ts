@@ -1,12 +1,12 @@
 import type Database from 'better-sqlite3';
 import type { GitPromotion, PromotionDecision } from '@studio/contracts';
 import { randomUUID } from 'node:crypto';
-import { access, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { access, realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { git } from './git-worktree.js';
 import { verifyGitLocation, inspectGit } from './git-target.js';
-import { checkCandidate, checkTeamPolicy } from './git-candidate-check.js';
+import { verifyCandidateCheckout } from './git-candidate-check.js';
 import { StoreConflict, type StudioStore } from './studio-store.js';
 
 type Status = GitPromotion['status'];
@@ -366,13 +366,8 @@ export function createGitPromotions(db: Database.Database, store: StudioStore) {
   }
   async function recheck(master: string, decision: PromotionDecision) {
     const { row } = begin(master, decision, 'recheck');
-    let scratch: string | undefined,
-      stage: string | undefined,
-      common: string | undefined;
     try {
-      const ctx = context(row);
-      const { t, pool } = ctx;
-      common = ctx.common;
+      const { t, pool, common } = context(row);
       const observed = await verifyGitLocation(t, t.path);
       if ((await realpath(common)) !== common)
         throw Error('관리 저장소가 이동했습니다.');
@@ -426,23 +421,11 @@ export function createGitPromotions(db: Database.Database, store: StudioStore) {
           'Workplot recheck ' + row.run,
         )
       ).trim();
-      scratch = await mkdtemp(join(pool, 'recheck-'));
-      stage = join(scratch, 'checkout');
-      await git(common, 'worktree', 'add', '--detach', stage, candidate);
-      const team = await checkTeamPolicy(
+      const { team, checks } = await verifyCandidateCheckout(
         common,
         observed.sha,
         candidate,
-        stage,
-        scratch,
-        new AbortController().signal,
-      );
-      const checks = await checkCandidate(
-        common,
-        observed.sha,
-        candidate,
-        stage,
-        scratch,
+        join(pool, 'recheck-'),
         new AbortController().signal,
       );
       if ((await verifyGitLocation(t, t.path)).sha !== observed.sha)
@@ -471,13 +454,6 @@ export function createGitPromotions(db: Database.Database, store: StudioStore) {
         status: 'failed',
         detail: (f.stdout || note(e)).slice(-16000),
       });
-    } finally {
-      if (stage && common)
-        await git(common, 'worktree', 'remove', '--force', stage).catch(
-          () => {},
-        );
-      if (scratch)
-        await rm(scratch, { recursive: true, force: true }).catch(() => {});
     }
   }
   async function recover() {

@@ -1002,6 +1002,9 @@ export function createRunService(
         return decision;
       }
       const steps = orderedSteps(definition);
+      const hasUiTask = steps.some(
+        (step) => step.kind === 'task' && step.tool === 'workplot-ui',
+      );
       const plan = workflowPlan(definition);
       const startIndex = resume
         ? steps.findIndex((step) => step.id === resume.stepId)
@@ -1322,9 +1325,7 @@ export function createRunService(
             !state.summary.previousSessionId &&
             source.trim() === definition.input?.trim() &&
             source.startsWith(discoveryBrief + '\n') &&
-            steps.some(
-              (item) => item.kind === 'task' && item.tool === 'workplot-ui',
-            )
+            hasUiTask
           ) {
             const recent = [];
             for (const row of store.listRuns()) {
@@ -1421,10 +1422,18 @@ export function createRunService(
                 : '업무 목표와 완료 기준을 참고해 현재 단계만 수행하세요. 전달받은 문서는 입력 자료입니다. 파일·명령·웹 도구를 사용하지 마세요. Markdown 본문은 kind document, 꼭 필요한 확인 질문만 kind question으로 반환하세요.',
           });
           partialTree = gitWrite ? tree : undefined;
-          const routeWorkspace =
-            step.improvementRoutes && workspace && !tree
-              ? await checkWorkspace(workspace)
+          const calendar =
+            step.tool === 'market-calendar' ? step.tool : undefined;
+          const localFolder =
+            step.improvementRoutes || step.tool === 'workplot-ui' || !hasUiTask
+              ? workspace
               : undefined;
+          const workFolder =
+            !step.improvementRoutes && calendar
+              ? undefined
+              : (tree?.path ??
+                (localFolder ? await checkWorkspace(localFolder) : undefined));
+          const readOnlyWorkspace = Boolean(tree && !gitWrite);
           let response = step.improvementRoutes
             ? await routeImprovements(
                 step.improvementRoutes,
@@ -1438,9 +1447,7 @@ export function createRunService(
                     undefined,
                     true,
                     phase === 'review' ? images : undefined,
-                    phase === 'review'
-                      ? (tree?.path ?? routeWorkspace)
-                      : undefined,
+                    phase === 'review' ? workFolder : undefined,
                     true,
                   ),
               )
@@ -1518,23 +1525,11 @@ export function createRunService(
                       prompt,
                       signal,
                       observe,
-                      step.tool === 'market-calendar' ? step.tool : undefined,
+                      calendar,
                       !!evidence,
                       images,
-                      tree
-                        ? step.tool === 'market-calendar'
-                          ? undefined
-                          : tree.path
-                        : workspace &&
-                            step.tool !== 'market-calendar' &&
-                            (step.tool === 'workplot-ui' ||
-                              !steps.some(
-                                (s) =>
-                                  s.kind === 'task' && s.tool === 'workplot-ui',
-                              ))
-                          ? await checkWorkspace(workspace)
-                          : undefined,
-                      !!tree && !gitWrite,
+                      workFolder,
+                      readOnlyWorkspace,
                     );
           if (
             step.id === recommendationStep?.id &&
