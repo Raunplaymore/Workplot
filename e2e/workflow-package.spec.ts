@@ -267,6 +267,9 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     await expect(
       p.getByText('Imported from v1 · Locally modified'),
     ).toBeVisible();
+    await expect(
+      composer.getByRole('button', { name: /^Select input ·/ }),
+    ).toHaveCount(0);
     await uploadUpdate();
     const changes = dialog.getByRole('region', { name: 'Changes' });
     await expect(changes).toContainText('Local review criteria');
@@ -548,6 +551,10 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
         req.method() === 'POST' && new URL(req.url()).pathname === '/api/runs',
     );
     await page.getByRole('button', { name: 'Add input', exact: true }).click();
+    await page.reload();
+    await expect(
+      page.getByRole('button', { name: 'Select input · Case: New team case' }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'New input', exact: true }).click();
     await page
       .getByRole('dialog')

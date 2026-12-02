@@ -322,7 +322,7 @@ export const skillRegistrationRequestSchema = skillRegistration.extend({
   expectedVersion: versionSchema.nullable(),
 });
 export const favoriteSchema = z.strictObject({ favorite: z.boolean() });
-const runMaterialSchema = z.strictObject({
+export const runMaterialSchema = z.strictObject({
   name: z.string().trim().max(100),
   source: z.string().trim().min(1).max(8000),
 });

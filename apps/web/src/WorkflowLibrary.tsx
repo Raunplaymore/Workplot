@@ -6,6 +6,8 @@ import { WorkflowUsage } from './WorkflowLinks';
 import { WorkflowImport, WorkflowOrigin } from './WorkflowPackage';
 import {
   readMaterialDraft,
+  readMaterialSelection,
+  storeMaterialSelection,
   storeMaterialDraft,
   emptyMaterialDraft,
 } from './material-draft';
@@ -1327,8 +1329,17 @@ function LibraryInputs({
   children: React.ReactNode;
   customOptions: boolean;
 }) {
-  const [materials, setMaterials] = useState<RunMaterial[]>([]);
-  const [index, setIndex] = useState(-1);
+  const [selection, setSelection] = useState(() =>
+    readMaterialSelection(version),
+  );
+  const { materials, index } = selection;
+  const [selectionStored, setSelectionStored] = useState(true);
+  function selectMaterial(next: typeof selection) {
+    const stored = storeMaterialSelection(version, next);
+    setSelectionStored(stored);
+    setSelection(next);
+    return stored;
+  }
   const [adding, setAdding] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const optionsId = useId();
@@ -1385,7 +1396,12 @@ function LibraryInputs({
                       Math.max(2, materials.length + Number(!!saved)),
                     )}
                     value={index}
-                    onChange={(e) => setIndex(Number(e.target.value))}
+                    onChange={(e) =>
+                      selectMaterial({
+                        materials,
+                        index: Number(e.target.value),
+                      })
+                    }
                   >
                     {saved && (
                       <option value={-1}>
@@ -1425,6 +1441,12 @@ function LibraryInputs({
             )}
           </div>
         </div>
+      )}
+      {!selectionStored && (
+        <p role="alert">
+          선택한 자료를 이 탭에 저장할 수 없습니다. 화면을 떠나기 전에 자료를
+          복사하세요.
+        </p>
       )}
       <div id={optionsId} hidden={!optionsOpen} className={styles.runOptions}>
         {children}
@@ -1470,9 +1492,13 @@ function LibraryInputs({
           error=""
           close={() => setAdding(false)}
           start={(_, m) => {
-            setMaterials([...materials, m]);
-            setIndex(materials.length);
-            storeMaterialDraft(version, emptyMaterialDraft);
+            if (
+              selectMaterial({
+                materials: [...materials, m],
+                index: materials.length,
+              })
+            )
+              storeMaterialDraft(version, emptyMaterialDraft);
             setAdding(false);
           }}
         />
