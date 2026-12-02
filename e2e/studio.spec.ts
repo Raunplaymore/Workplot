@@ -119,24 +119,36 @@ test('the built workspace connects to the local server without pretending to run
   expect(errors).toEqual([]);
 });
 
-test('a failed server connection is visible on a narrow screen', async ({
+test('the status bar reconnects without discarding the editor draft or reloading', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 320, height: 844 });
+  let available = false;
   await page.route('**/api/health', (route) =>
-    route.fulfill({ status: 503, body: '{}' }),
+    available ? route.continue() : route.fulfill({ status: 503, body: '{}' }),
   );
   await page.goto('/');
-  await expect(page.getByRole('status')).toHaveText(
+  const footer = page.getByRole('contentinfo');
+  await expect(footer.getByRole('status')).toHaveText(
     '로컬 서버에 연결할 수 없음',
   );
   await page.getByRole('link', { name: 'Editor', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Run task · connecting' }),
   ).toBeDisabled();
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  await prompt.fill('연결을 복구해도 보존할 지침');
+  let reloads = 0;
+  page.on('load', () => reloads++);
+  available = true;
+  await footer.getByRole('button', { name: 'Reconnect' }).press('Enter');
+  await expect(footer.getByRole('status')).toHaveText('로컬 서버 연결됨');
+  await expect(footer.getByRole('button', { name: 'Reconnect' })).toBeHidden();
+  await expect(prompt).toHaveValue('연결을 복구해도 보존할 지침');
+  expect(reloads).toBe(0);
   expect(
     await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
+      () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
 });
@@ -695,4 +707,125 @@ test('switches workflows and reopens the last run and document', async ({
   await expect(
     page.getByText('이전에 읽던 내용', { exact: true }),
   ).toBeVisible();
+});
+
+test('status bar opens a single review and lets users choose between multiple approvals', async ({
+  page,
+}) => {
+  const firstId = '00000000-0000-4000-8000-000000000071';
+  const secondId = '00000000-0000-4000-8000-000000000072';
+  const workflowId = '00000000-0000-4000-8000-000000000070';
+  const first = {
+    id: firstId,
+    name: '검토할 실행 A',
+    workflowId,
+    workflowVersion: 1,
+    recordedAt: '2026-12-01T00:00:00.000Z',
+    status: 'waiting',
+    gateKind: 'review',
+  };
+  const second = { ...first, id: secondId, name: '검토할 실행 B' };
+  let approvals = [first];
+  await page.route('**/api/runs', (route) =>
+    route.fulfill({
+      json: [
+        ...approvals,
+        {
+          ...first,
+          id: '00000000-0000-4000-8000-000000000073',
+          gateKind: 'question',
+        },
+        {
+          ...first,
+          id: '00000000-0000-4000-8000-000000000074',
+          quotaRetryAt: Date.now() + 900000,
+        },
+        {
+          ...first,
+          id: '00000000-0000-4000-8000-000000000075',
+          status: 'completed',
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/runs/*/view', (route) => {
+    const id = route.request().url().split('/').at(-2);
+    return route.fulfill({
+      json: {
+        summary: {
+          id,
+          workflowId,
+          workflowVersion: 1,
+          recordedAt: first.recordedAt,
+          status: 'waiting',
+          provider: 'codex',
+          cliVersion: '1.0.0',
+        },
+        stepId: 'review',
+        note: null,
+        results: ['brief.md'],
+        gate: { id, kind: 'review', text: '저장된 문서를 검토합니다.' },
+      },
+    });
+  });
+  await page.route('**/api/workflows/*/versions/1', (route) =>
+    route.fulfill({
+      json: {
+        id: workflowId,
+        version: 1,
+        savedAt: first.recordedAt,
+        definition: {
+          name: '승인 대기 워크플로',
+          steps: [
+            {
+              id: 'brief',
+              title: '문서 작성',
+              kind: 'task',
+              instructions: '검토할 문서를 작성합니다.',
+              position: { x: 0, y: 0 },
+            },
+            {
+              id: 'review',
+              title: '문서 검토',
+              kind: 'review',
+              position: { x: 200, y: 0 },
+            },
+          ],
+          links: [{ from: 'brief', to: 'review' }],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/runs/*/results/brief.md', (route) =>
+    route.fulfill({ body: '승인할 실제 결과 문서' }),
+  );
+
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto('/#/design');
+  const footer = page.getByRole('contentinfo');
+  await expect(footer.getByText('승인 대기 1건')).toBeVisible();
+  await footer
+    .getByRole('link', { name: 'Review · 검토할 실행 A' })
+    .press('Enter');
+  await expect(page).toHaveURL(new RegExp(firstId + '/review$'));
+  await expect(
+    page.getByText('승인할 실제 결과 문서', { exact: true }),
+  ).toBeVisible();
+
+  approvals = [first, second];
+  await expect(footer.getByText('승인 대기 2건')).toBeVisible();
+  await footer.getByRole('button', { name: 'Review', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Pending approvals' });
+  await expect(dialog.getByRole('link')).toHaveCount(2);
+  await dialog.getByRole('link', { name: /검토할 실행 B/ }).click();
+  await expect(page).toHaveURL(new RegExp(secondId + '/review$'));
+  await expect(dialog).toBeHidden();
+
+  approvals = [];
+  await expect(footer.getByText(/승인 대기 \d건/)).toBeHidden();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });

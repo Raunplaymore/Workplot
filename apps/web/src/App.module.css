@@ -3,7 +3,7 @@
   height: 100dvh;
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 34px;
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
 }
 .footer {
@@ -12,12 +12,17 @@
   align-items: center;
   justify-content: space-between;
   border-top: 1px solid var(--border);
+  min-height: 34px;
+  gap: 0.45rem;
   padding: 0 20px;
   background: light-dark(#f9fbf7, var(--surface));
   font-size: var(--type-caption);
   color: var(--muted);
   position: relative;
   z-index: 6;
+}
+.tools {
+  flex: none;
 }
 .tools > summary {
   cursor: pointer;
@@ -59,9 +64,150 @@
 @media (max-width: 800px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 48px minmax(0, 1fr) 34px;
+    grid-template-rows: 48px minmax(0, 1fr) auto;
   }
   .footer {
     grid-column: 1;
+    padding-inline: 10px;
+  }
+}
+
+.statusBar,
+.connection,
+.approval {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.statusBar {
+  flex-wrap: wrap;
+  column-gap: 0.8rem;
+}
+
+.connection svg,
+.statusAction svg,
+.approvalList svg {
+  flex: none;
+}
+
+.connection[data-state='offline'] {
+  color: var(--danger);
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.connection[data-state='connected'] .dot {
+  background: var(--success);
+}
+
+.approval {
+  color: var(--attention);
+}
+
+.approval > span {
+  white-space: nowrap;
+}
+
+.statusAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.statusAction:hover,
+.statusAction:focus-visible {
+  background: var(--wash);
+  border-color: var(--border);
+}
+
+.statusAction:disabled {
+  color: var(--muted);
+  cursor: progress;
+}
+
+.approvalList {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.approvalList a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.approvalList a:hover {
+  background: var(--wash);
+}
+
+.approvalList small {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+}
+
+.toolsIcon {
+  display: none;
+}
+
+@media (max-width: 360px) {
+  .footer[data-action='true'] {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+
+  .footer[data-action='true'] .statusBar {
+    column-gap: 0.3rem;
+  }
+
+  .footer[data-action='true'] .statusAction {
+    padding-inline: 0.35rem;
+  }
+
+  .footer[data-action='true'] .tools > summary {
+    display: grid;
+    width: 44px;
+    min-height: 44px;
+    place-items: center;
+    border-radius: 6px;
+  }
+
+  .footer[data-action='true'] .toolsIcon {
+    display: block;
+  }
+
+  .footer[data-action='true'] .toolsLabel {
+    display: none;
   }
 }

@@ -83,6 +83,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
+  type SetStateAction,
 } from 'react';
 import {
   Background,
@@ -264,14 +266,20 @@ function screen() {
     : 'monitor';
 }
 
+export type RunListSnapshot = { rows: RunList | null; error: string };
+
 export function WorkflowStudio({
   codexAvailable,
   connected,
   onShowTools,
+  runList: { rows, error: dashboardError },
+  setRunList,
 }: {
   codexAvailable: boolean;
   connected: boolean;
   onShowTools: () => void;
+  runList: RunListSnapshot;
+  setRunList: Dispatch<SetStateAction<RunListSnapshot>>;
 }) {
   const [initial] = useState(() =>
     designTarget() ? null : readEditorRecovery(),
@@ -592,7 +600,6 @@ export function WorkflowStudio({
       setSavingSlots(false);
     }
   }
-  const [rows, setRows] = useState<RunList | null>(null);
   const [pageSize, setPageSize] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('workplot.runList.pageSize'));
@@ -611,7 +618,6 @@ export function WorkflowStudio({
     } as const;
   }
   const [requestedPage, setPage] = useState(() => listLocation().page);
-  const [dashboardError, setDashboardError] = useState('');
   const [filter, setFilter] = useState<'all' | 'waiting' | 'running'>(
     () => listLocation().filter,
   );
@@ -715,12 +721,12 @@ export function WorkflowStudio({
             .catch(() => null),
         ]);
         if (!disposed) {
-          setRows(result);
+          setRunList({ rows: result, error: '' });
           setSlotSettings(settings);
-          setDashboardError('');
         }
       } catch (error) {
-        if (!disposed) setDashboardError(message(error));
+        if (!disposed)
+          setRunList((previous) => ({ ...previous, error: message(error) }));
       } finally {
         if (!disposed) timer = setTimeout(refresh, 2000);
       }
@@ -730,7 +736,7 @@ export function WorkflowStudio({
       disposed = true;
       clearTimeout(timer);
     };
-  }, [connected, run?.summary.status, run?.summary.id]);
+  }, [connected, run?.summary.status, run?.summary.id, setRunList]);
   const step = steps.find((item) => item.id === selected) ?? steps[0];
   const link = step?.kind === 'task' ? step.workflowRef : undefined;
   const [documentRequest, setDocumentRequest] = useState(readDocumentRoute);
