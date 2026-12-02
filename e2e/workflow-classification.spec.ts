@@ -24,7 +24,13 @@ test('saves searchable project and tags with the workflow version', async ({
   await expect(page.getByText('Saved · v1', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Library', exact: true }).click();
   const search = page.getByRole('searchbox');
-  for (const term of ['WINTER PLANNING', '#regression', 'regression']) {
+  for (const term of [
+    'WINTER PLANNING',
+    '#regression',
+    'QA   classification',
+    '#TRIAGE review WINTER',
+    'regression',
+  ]) {
     await search.fill(term);
     await expect(
       page.getByRole('button', {

@@ -90,6 +90,10 @@ function versionStatus(saved: number, runs: RunList | null, detail = false) {
   return prefix + status + ' · ' + completed;
 }
 
+function searchText(value: string) {
+  return value.trim().normalize().toLocaleLowerCase().replace(/\s+/gu, ' ');
+}
+
 function libraryChoice() {
   return location.hash.startsWith('#/library/')
     ? location.hash.slice('#/library/'.length).split('?')[0]!
@@ -325,16 +329,26 @@ export function WorkflowLibrary({
   const folderEntries = (entries ?? []).filter(
     (entry) => entry.location === currentFolder,
   );
+  const search = searchText(query);
+  const terms = search.split(' ');
   const visible = folderEntries
-    .filter((e) =>
-      [e.name, e.goal, e.project, ...(e.tags ?? []).map((tag) => '#' + tag)]
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(query.trim().toLocaleLowerCase()),
-    )
+    .filter((entry) => {
+      const text = searchText(
+        [
+          entry.name,
+          entry.goal,
+          entry.project,
+          ...(entry.tags ?? []).map((tag) => '#' + tag),
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
+      return terms.every((term) => text.includes(term));
+    })
     .sort(
       (a, b) =>
+        Number(searchText(b.name) === search) -
+          Number(searchText(a.name) === search) ||
         Number(b.favorite) - Number(a.favorite) ||
         (activity.get(b.id) ?? '').localeCompare(activity.get(a.id) ?? '') ||
         b.savedAt.localeCompare(a.savedAt),
