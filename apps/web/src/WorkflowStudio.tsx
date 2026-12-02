@@ -289,6 +289,13 @@ function screen() {
     : 'monitor';
 }
 
+type DocumentSelection = {
+  name: string;
+  focusOnMobile?: boolean;
+  evidenceQuote?: string;
+  searchMatch?: { query: string };
+};
+
 export type RunListSnapshot = { rows: RunList | null; error: string };
 
 export function WorkflowStudio({
@@ -464,7 +471,10 @@ export function WorkflowStudio({
   const [runId, setRunId] = useState(
     () => routeRun() ?? sessionStorage.getItem('studio-run'),
   );
-  const [busy, setBusy] = useState(false);
+  const [documentSelection, setDocumentSelection] =
+    useState<DocumentSelection>();
+  const [performing, setPerforming] = useState(false);
+  const busy = performing || !!documentSelection;
   const [lastSaved, setLastSaved] = useState<{
     id: string;
     version: number;
@@ -531,13 +541,9 @@ export function WorkflowStudio({
     </details>
   );
   const [starting, setStarting] = useState(false);
-  const [preview, setPreview] = useState<{
-    name: string;
-    text: string;
-    focusOnMobile?: boolean;
-    evidenceQuote?: string;
-    searchMatch?: { query: string };
-  } | null>(null);
+  const [preview, setPreview] = useState<
+    (DocumentSelection & { text: string }) | null
+  >(null);
   const documentBrowser = useRef<HTMLDivElement>(null);
   const documentHeading = useRef<HTMLHeadingElement>(null);
   const runListHeading = useRef<HTMLHeadingElement>(null);
@@ -675,6 +681,7 @@ export function WorkflowStudio({
         setPage(next.page);
       }
       const id = routeRun();
+      setDocumentSelection(undefined);
       setLookup(undefined);
       setRunFile(id ? readRunFile() : null);
       if (id && inboxRoute()) setHiddenDocumentsRun(id);
@@ -972,7 +979,7 @@ export function WorkflowStudio({
     (promptSource === 'direct' || run?.summary.status === 'completed')
       ? executedPreviewStep
       : null;
-  const gateId = run?.gate?.id;
+  const gateId = run?.gate?.kind === 'review' ? run.gate.id : undefined;
   const chosenFile = routeRun() === run?.summary.id ? runFile : null;
   const rememberedRun = run?.summary.id;
   const rememberedWorkflow = run?.summary.workflowId;
@@ -1001,6 +1008,7 @@ export function WorkflowStudio({
   const availableFile = (name?: string | null) =>
     name && run?.results.includes(name) ? name : undefined;
   const fileToOpen =
+    documentSelection?.name ??
     availableFile(chosenFile) ??
     (autoOpenReview && gateId ? reviewFile : undefined) ??
     (readingResult && run
@@ -1010,37 +1018,66 @@ export function WorkflowStudio({
       : undefined);
   useEffect(() => {
     const file = fileToOpen;
+    if (surface !== 'detail' || !file || !runId || routeRun() !== runId) return;
+    const selection = documentSelection;
     if (
-      surface !== 'detail' ||
-      !file ||
-      !runId ||
-      routeRun() !== runId ||
-      (preview?.name === file &&
-        (!gateId || file !== reviewFile || previewedGate === gateId))
+      !selection &&
+      preview?.name === file &&
+      (!gateId || file !== reviewFile || previewedGate === gateId)
     )
       return;
-    const c = new AbortController();
+    const controller = new AbortController();
+    let requestHash = location.hash;
+    const current = () =>
+      !controller.signal.aborted && location.hash === requestHash;
     void localRequest(
       '/runs/' + runId + '/results/' + encodeURIComponent(file),
       'GET',
       undefined,
-      c.signal,
+      controller.signal,
     )
-      .then((r) => r.text())
+      .then((response) => response.text())
       .then((text) => {
-        if (!c.signal.aborted) {
-          if (window.matchMedia('(max-width: 800px)').matches) {
-            setHiddenDocumentsRun(runId);
-          }
-          setPreview({ name: file, text });
-          if (file === reviewFile && gateId) setPreviewedGate(gateId);
+        if (!current()) return;
+        if (selection) {
+          const url = '#/runs/' + runId + '?file=' + encodeURIComponent(file);
+          window.history.replaceState(window.history.state, '', url);
+          requestHash = location.hash;
+          setRunFile(file);
+          if (taskFocus) setDetailsRun('');
         }
+        if (
+          (selection?.focusOnMobile ?? true) &&
+          window.matchMedia('(max-width: 800px)').matches
+        )
+          setHiddenDocumentsRun(runId);
+        setPreview({
+          ...selection,
+          name: file,
+          text,
+          evidenceQuote:
+            selection?.evidenceQuote && text.includes(selection.evidenceQuote)
+              ? selection.evidenceQuote
+              : undefined,
+        });
+        if (file === reviewFile && gateId) setPreviewedGate(gateId);
       })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(message(e));
+      .catch((error) => {
+        if (current()) setError(message(error));
+      })
+      .finally(() => {
+        if (selection && current()) setDocumentSelection(undefined);
       });
-    return () => c.abort();
-  }, [surface, fileToOpen, reviewFile, gateId, runId]);
+    return () => controller.abort();
+  }, [
+    surface,
+    fileToOpen,
+    reviewFile,
+    gateId,
+    runId,
+    documentSelection,
+    taskFocus,
+  ]);
   const failedCommit =
     run?.summary.status === 'failed' &&
     executionSteps.some(
@@ -1356,15 +1393,15 @@ export function WorkflowStudio({
     setHistory(history.slice(0, -1));
   }
   function perform(work: () => Promise<unknown>) {
-    if (busyRef.current) return;
+    if (busyRef.current || documentSelection) return;
     busyRef.current = true;
-    setBusy(true);
+    setPerforming(true);
     setError('');
     void work()
       .catch((error: unknown) => setError(message(error)))
       .finally(() => {
         busyRef.current = false;
-        setBusy(false);
+        setPerforming(false);
       });
   }
   function save() {
@@ -1580,36 +1617,9 @@ export function WorkflowStudio({
     evidenceQuote?: string,
     searchMatch?: { query: string },
   ) {
-    perform(async () => {
-      const text = await (
-        await localRequest(
-          '/runs/' + runId + '/results/' + encodeURIComponent(name),
-        )
-      ).text();
-      if (!runId || routeRun() !== runId) return;
-      window.history.replaceState(
-        window.history.state,
-        '',
-        '#/runs/' + runId + '?file=' + encodeURIComponent(name),
-      );
-      setRunFile(name);
-      if (taskFocus) setDetailsRun('');
-      if (focusOnMobile && window.matchMedia('(max-width: 800px)').matches) {
-        setHiddenDocumentsRun(runId);
-      }
-      setPreview({
-        name,
-        text,
-        focusOnMobile,
-        searchMatch,
-        evidenceQuote:
-          evidenceQuote && text.includes(evidenceQuote)
-            ? evidenceQuote
-            : undefined,
-      });
-      if (run?.gate?.kind === 'review' && name === run.results.at(-1))
-        setPreviewedGate(run.gate.id);
-    });
+    if (busyRef.current || !runId || routeRun() !== runId) return;
+    setError('');
+    setDocumentSelection({ name, focusOnMobile, evidenceQuote, searchMatch });
   }
 
   const [documentSources, setDocumentSources] = useState<{

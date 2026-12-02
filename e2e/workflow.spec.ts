@@ -324,7 +324,11 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByRole('button', { name: 'Approve document and continue' }),
     ).toHaveCount(0);
     await expect(page.locator('[data-markdown-body]')).toHaveText(reviewText);
-    await page.getByRole('button', { name: 'Run details', exact: true }).tap();
+    const runDetails = page.getByRole('button', {
+      name: 'Run details',
+      exact: true,
+    });
+    await runDetails.tap();
     const documents = page.getByRole('region', { name: '결과 문서 탐색' });
     const draftFolder = documents.getByRole('button', {
       name: '초안 작성',
@@ -338,6 +342,48 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(draftFile).toBeHidden();
     await draftFolder.press('Enter');
     await expect(draftFolder).toHaveAttribute('aria-expanded', 'true');
+    const reviewFilename = await documents
+      .getByRole('button', { name: /\.md$/, pressed: true })
+      .innerText();
+    await page.evaluate((filename) => {
+      const fetchDocument = window.fetch;
+      window.fetch = async (input, init) => {
+        const response = await fetchDocument(input, init);
+        const match = String(input).match(
+          /\/runs\/([^/]+)\/results\/draft\.md$/,
+        );
+        if (!match) return response;
+        window.fetch = fetchDocument;
+        const text = await response.text();
+        response.text = () =>
+          new Promise<string>((resolve) => {
+            document.addEventListener('open-review-link', () => resolve(text), {
+              once: true,
+            });
+            document.documentElement.dataset.reviewUrl =
+              '#/runs/' + match[1] + '?file=' + encodeURIComponent(filename);
+          });
+        return response;
+      };
+    }, reviewFilename);
+    await draftFile.tap();
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-review-url',
+      /\?file=.+\.md$/,
+    );
+    const destination = await page.evaluate(() => {
+      const hash = document.documentElement.dataset.reviewUrl!;
+      location.hash = hash;
+      document.dispatchEvent(new Event('open-review-link'));
+      return hash;
+    });
+    await expect(page).toHaveURL(new URL(destination, page.url()).href);
+    await runDetails.tap();
+    await expect(page.locator('[data-markdown-body]')).toHaveText(reviewText);
+    await expect(
+      reviewDocument.getByRole('button', { name: 'Approve and continue' }),
+    ).toBeEnabled();
+    await runDetails.tap();
     await draftFile.tap();
     await expect(page.locator('[data-markdown-body]')).toHaveText(
       '가상 초안 결과',
@@ -404,6 +450,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
         ),
       )
       .toBe(1);
+    await expect(documentToggle).toHaveAttribute('aria-expanded', 'false');
     await documentToggle.press('Enter');
     await searchDocuments.press('Enter');
     await searchPanel.getByRole('button', { name: 'File name' }).click();
