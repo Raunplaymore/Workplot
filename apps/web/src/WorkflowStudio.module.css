@@ -2015,21 +2015,15 @@ button.runListJump[data-action-emphasis] {
 .slotDialog::backdrop {
   background: rgb(12 14 19 / 66%);
 }
-.slotHeading,
-.slotDialog form {
+.slotHeading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-.slotHeading {
   justify-content: space-between;
 }
 .slotHeading h2 {
   margin: 0;
-}
-.slotDialog input {
-  width: 4rem;
 }
 .slotDialog .slotInfo a {
   display: block;

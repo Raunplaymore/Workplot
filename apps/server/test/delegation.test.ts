@@ -411,7 +411,7 @@ test('delegated timeouts retry the same step once, keeping the session count', a
   await d.tick();
   expect(runs.hasRetrySlot).toHaveBeenCalledWith(v.summary);
   expect(runs.retry).not.toHaveBeenCalled();
-  expect((await d.statusWithEvidence(id)).note).toContain('병렬 슬롯 대기');
+  expect((await d.statusWithEvidence(id)).note).toContain('재시도 대기');
   runs.hasRetrySlot.mockReturnValue(true);
   await Promise.all([d.tick(), d.tick()]);
   expect(runs.retry).toHaveBeenCalledTimes(1);

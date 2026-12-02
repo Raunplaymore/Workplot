@@ -426,10 +426,8 @@ export const runSummarySchema = z.strictObject({
     .max(64),
 });
 
-export const MAX_DEVELOPMENT_SLOTS = 32;
 export const slotSettingsSchema = z.object({
-  limit: z.number().int().min(1).max(MAX_DEVELOPMENT_SLOTS),
-  recommended: z.number().int().positive(),
+  limit: z.null(),
   cores: z.number().int().positive(),
   availableGiB: z.number().nonnegative(),
 });

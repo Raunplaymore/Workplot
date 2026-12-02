@@ -38,7 +38,6 @@ import {
 } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import {
-  MAX_DEVELOPMENT_SLOTS,
   requiredInputFields,
   writableStep,
   workspaceBlockedNote,
@@ -212,38 +211,15 @@ export function createRunService(
   }
   const gitIntegration = createGitIntegration(store);
   const worktrees = manageWorktrees(store, root);
-  function capacity() {
-    const cores = availableParallelism();
-    const bytes = process.availableMemory();
-    const availableGiB = bytes / 2 ** 30;
-    const recommended = Math.max(
-      1,
-      Math.min(
-        MAX_DEVELOPMENT_SLOTS,
-        Math.floor(cores / 2),
-        Math.floor((availableGiB - 2) / 2),
-      ),
-    );
-    return {
-      cores,
-      availableGiB: Math.round(availableGiB * 10) / 10,
-      recommended,
-    };
-  }
-  const initialLimit = capacity().recommended;
-  const slotLimit = () => store.slotLimit() || initialLimit;
   const blocked = (isolatedTask?: string) => {
     const active = [...executions.values()].filter(occupied);
     if (closing || !isolatedTask) return closing || active.length > 0;
-    return (
-      active.length >= slotLimit() ||
-      active.some(
-        ({ view: { summary: s } }) =>
-          !s.isolatedGit ||
-          s.master ||
-          s.status === 'unknown' ||
-          s.developmentTaskId === isolatedTask,
-      )
+    return active.some(
+      ({ view: { summary: s } }) =>
+        !s.isolatedGit ||
+        s.master ||
+        s.status === 'unknown' ||
+        s.developmentTaskId === isolatedTask,
     );
   };
   function hasRetrySlot(summary: RunView['summary']) {
@@ -2018,7 +1994,11 @@ export function createRunService(
       );
       return launch(summary, version.definition);
     },
-    slotSettings: () => ({ ...capacity(), limit: slotLimit() }),
+    slotSettings: () => ({
+      limit: null,
+      cores: availableParallelism(),
+      availableGiB: Math.round((process.availableMemory() / 2 ** 30) * 10) / 10,
+    }),
     hasRetrySlot,
     list: () =>
       store.listRuns().map((row) => {

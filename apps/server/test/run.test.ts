@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import Database from 'better-sqlite3';
 import { mkdir } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, unlink, writeFile, symlink } from 'node:fs/promises';
@@ -1311,25 +1312,28 @@ test('checks the confirmed Git binding before starting and keeps node calls acro
     },
   );
 });
-test('enforces the saved parallel limit and preserves running tasks when lowered', async () => {
+test('admits independent Git runs beyond a legacy slot limit and preserves workspace exclusion', async () => {
   await withStudio(
     {
       ready: async () => '0.166.0',
       write: async () => ({ kind: 'document', text: '결과' }),
     },
     async ({ inject, path, restart }) => {
-      const settings = await inject('PUT', '/development-slots', { limit: 3 });
-      expect(settings.json()).toMatchObject({
-        limit: 3,
-        recommended: expect.any(Number),
-      });
-      expect(
-        (await inject('PUT', '/development-slots', { limit: 0 })).statusCode,
-      ).toBe(400);
+      const db = new Database(join(path, 'runs.sqlite'));
+      try {
+        db.prepare(
+          'INSERT INTO app_metadata(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+        ).run('development_slots', '1');
+      } finally {
+        db.close();
+      }
       await restart();
       expect((await inject('GET', '/development-slots')).json()).toMatchObject({
-        limit: 3,
+        limit: null,
       });
+      expect(
+        (await inject('PUT', '/development-slots', { limit: 1 })).statusCode,
+      ).toBe(410);
       const workspace = join(path, 'parallel');
       await mkdir(workspace);
       const git = (...args: string[]) =>
@@ -1359,20 +1363,29 @@ test('enforces the saved parallel limit and preserves running tasks when lowered
         workflowVersion: wf.version,
         requestFiles: { workspace, gitTarget: target, references: [] },
       });
-      const runs = [create(), create(), create(), create()];
+      const runs = Array.from({ length: 10 }, create);
       const res = await Promise.all(
         runs.map((body) => inject('POST', '/runs', body)),
       );
-      expect(res.map((r) => r.statusCode).sort()).toEqual([200, 200, 200, 409]);
-      const admitted = runs.filter((_, i) => res[i]!.statusCode === 200);
+      expect(res.map((r) => r.statusCode)).toEqual(runs.map(() => 200));
+      await expect
+        .poll(async () => (await inject('GET', '/runs')).json(), {
+          timeout: 10000,
+        })
+        .toEqual(
+          runs.map(() => expect.objectContaining({ status: 'waiting' })),
+        );
       const views = await Promise.all(
-        admitted.map((r) => until(inject, r.id, 'waiting')),
+        runs.map(async ({ id }) =>
+          runViewSchema.parse(
+            (await inject('GET', '/runs/' + id + '/view')).json(),
+          ),
+        ),
       );
-      expect(views[0]?.worktree?.directory).toBeTruthy();
-      expect(views[0]?.worktree?.directory).not.toBe(
-        views[1]?.worktree?.directory,
-      );
-      expect((await inject('POST', '/runs', admitted[0])).statusCode).toBe(200);
+      const worktrees = views.map((v) => v.worktree?.directory);
+      expect(worktrees.every(Boolean)).toBe(true);
+      expect(new Set(worktrees).size).toBe(runs.length);
+      expect((await inject('POST', '/runs', runs[0])).statusCode).toBe(200);
       expect(
         (
           await inject('POST', '/runs', {
@@ -1382,20 +1395,14 @@ test('enforces the saved parallel limit and preserves running tasks when lowered
           })
         ).statusCode,
       ).toBe(409);
-      await inject('PUT', '/development-slots', { limit: 2 });
-      expect((await inject('POST', '/runs', create())).statusCode).toBe(409);
-      await inject('POST', '/runs/' + admitted[2]!.id + '/stop');
-      await until(inject, admitted[2]!.id, 'stopped');
-      expect((await inject('POST', '/runs', create())).statusCode).toBe(409);
-      await inject('POST', '/runs/' + admitted[0]!.id + '/stop');
-      await until(inject, admitted[0]!.id, 'stopped');
-      expect((await inject('POST', '/runs', create())).statusCode).toBe(200);
-      expect((await until(inject, admitted[1]!.id, 'waiting')).gate?.id).toBe(
+      await inject('POST', '/runs/' + runs[0]!.id + '/stop');
+      await until(inject, runs[0]!.id, 'stopped');
+      expect((await until(inject, runs[1]!.id, 'waiting')).gate?.id).toBe(
         views[1]?.gate?.id,
       );
     },
   );
-});
+}, 20000);
 
 test('a successor replaces a repeated recommendation before the manual gate', async () => {
   const first = '추천 과제 · 승인 경로 확인';

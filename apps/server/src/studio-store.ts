@@ -427,21 +427,6 @@ export function openStudioStore(db: Database.Database) {
         )
         .all(id, file) as { expected: string; text: string; at: string }[];
     },
-    slotLimit() {
-      return Number(
-        db
-          .prepare(
-            "SELECT value FROM app_metadata WHERE key='development_slots'",
-          )
-          .pluck()
-          .get(),
-      );
-    },
-    setSlotLimit(limit: number) {
-      db.prepare(
-        "INSERT INTO app_metadata(key,value) VALUES('development_slots',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-      ).run(String(limit));
-    },
     gitQueue,
     worktree,
     handoffTree,

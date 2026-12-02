@@ -1,5 +1,5 @@
 import { ActionButton } from './ActionButton';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   MAX_ADDITIONAL_SESSIONS,
   completionGoalSchema,
@@ -32,6 +32,7 @@ export function AutoSession({
   openEvidence?: (file: string, quote: string) => void;
 }) {
   const path = '/runs/' + id + '/delegation';
+  const capacityHintId = useId();
   const [state, setState] = useState<DelegationStatus | null>(null),
     [editing, edit] = useState(false),
     [draft, setDraft] = useState<CompletionGoal | null>(null),
@@ -165,11 +166,11 @@ export function AutoSession({
           checked={unlimited}
           onChange={(e) => setUnlimited(e.target.checked)}
         />
-        횟수 제한 없음
+        이 실행의 추가 회차 제한 없음
       </label>
       {!unlimited && (
         <label>
-          최대 추가 회차 (1~{MAX_ADDITIONAL_SESSIONS}개)
+          이 실행의 최대 추가 회차 (1~{MAX_ADDITIONAL_SESSIONS}회)
           <input
             type="number"
             min={1}
@@ -286,11 +287,17 @@ export function AutoSession({
         !editing && (
           <ActionButton
             emphasis={canRestart ? 'primary' : 'secondary'}
+            aria-describedby={capacityHintId}
             onClick={() => (handoffOnly ? edit(true) : void propose())}
           >
             {canRestart ? 'Start from last handoff' : 'Set up auto-approval'}
           </ActionButton>
         )
+      )}
+      {(canConfigure || canRestart) && !state?.enabled && (
+        <p id={capacityHintId}>
+          자동승인을 켤 수 있는 실행 수에는 별도 상한이 없습니다.
+        </p>
       )}
       {editing && handoffOnly && (
         <fieldset>

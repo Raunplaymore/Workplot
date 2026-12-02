@@ -62,7 +62,6 @@ import {
   runRetrySchema,
   rerunSchema,
   selectChangesSchema,
-  slotSettingsSchema,
   workflowDefinitionSchema,
   workflowIdSchema,
   workflowUpdateSchema,
@@ -158,15 +157,9 @@ export function registerStudioRoutes(
     });
 
     protectedRoutes.get('/development-slots', async () => runs.slotSettings());
-    protectedRoutes.put('/development-slots', async (req, reply) => {
-      const value = slotSettingsSchema
-        .pick({ limit: true })
-        .safeParse(req.body);
-      if (!value.success)
-        return reply.code(400).send({ error: 'invalid_slot_limit' });
-      store.setSlotLimit(value.data.limit);
-      return runs.slotSettings();
-    });
+    protectedRoutes.put('/development-slots', async (_req, reply) =>
+      reply.code(410).send({ error: 'slot_limit_removed' }),
+    );
     protectedRoutes.get('/git/targets', async () => store.bindings());
     protectedRoutes.post('/git/inspect', async (request, reply) => {
       const data = z

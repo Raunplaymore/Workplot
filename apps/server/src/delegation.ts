@@ -147,7 +147,7 @@ export function createDelegation(
         !runs.hasRetrySlot(v.summary)
       )
         state.note =
-          '병렬 슬롯 대기 · 실행 가능한 슬롯이 생기면 실패한 단계부터 재개합니다.';
+          '재시도 대기 · 함께 실행할 수 없는 작업이 끝나면 실패한 단계부터 재개합니다.';
     }
     // These historical end reasons were recorded only after evaluating this run.
     const legacyFinal =

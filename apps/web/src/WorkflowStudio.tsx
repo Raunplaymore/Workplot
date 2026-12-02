@@ -124,7 +124,6 @@ import {
   runListSchema,
   slotSettingsSchema,
   portCheckSchema,
-  MAX_DEVELOPMENT_SLOTS,
   type RunList,
   type RunMaterial,
   type RequestFiles,
@@ -650,24 +649,6 @@ export function WorkflowStudio({
     typeof slotSettingsSchema.parse
   > | null>(null);
   const slotDialog = useRef<HTMLDialogElement>(null);
-  const [slotInput, setSlotInput] = useState<string | null>(null);
-  const [slotIssue, setSlotIssue] = useState('');
-  const [savingSlots, setSavingSlots] = useState(false);
-  async function saveSlotLimit(limit: number) {
-    setSavingSlots(true);
-    try {
-      const response = await localRequest('/development-slots', 'PUT', {
-        limit,
-      });
-      setSlotSettings(slotSettingsSchema.parse(await response.json()));
-      setSlotInput(null);
-      setSlotIssue('');
-    } catch (e) {
-      setSlotIssue(message(e));
-    } finally {
-      setSavingSlots(false);
-    }
-  }
   const [pageSize, setPageSize] = useState<number>(() => {
     try {
       const saved = Number(localStorage.getItem('workplot.runList.pageSize'));
@@ -1871,49 +1852,41 @@ export function WorkflowStudio({
       : [];
   const hasCurrentRuns = activeGroups.some(({ items }) => items.length > 0);
   const occupyingRun = activeRows[0] ?? (active ? run?.summary : undefined);
-  const slotLimit = slotSettings?.limit ?? 0;
-  const slotDataReady =
-    !!slotSettings && connected && rows !== null && !dashboardError;
-  const freeSlots = activeRows.every(
-    (row) => row.isolatedTask && !row.masterRunId && row.status !== 'unknown',
-  )
-    ? Math.max(0, slotLimit - activeRows.length)
-    : 0;
-  const gitSlotAvailable = slotDataReady && freeSlots > 0;
+  const runListReady = connected && rows !== null && !dashboardError;
+  const gitRunAvailable =
+    runListReady &&
+    activeRows.every(
+      (row) => row.isolatedTask && !row.masterRunId && row.status !== 'unknown',
+    );
   const slotInfo = (
     <>
       <IconButton
         icon={MemoryStick}
         alignTip="end"
         aria-haspopup="dialog"
-        disabled={!slotSettings}
+        disabled={!runListReady}
         onClick={() => slotDialog.current?.showModal()}
         label={
-          slotDataReady
-            ? `Slots ${activeRows.length}/${slotLimit} · ${freeSlots} available`
-            : 'Checking slots…'
+          runListReady
+            ? `Active runs · ${activeRows.length}`
+            : 'Checking active runs…'
         }
-        indicator={slotDataReady ? `${activeRows.length}/${slotLimit}` : '—/—'}
+        indicator={runListReady ? String(activeRows.length) : '—'}
       />
       <dialog
         ref={slotDialog}
         className={styles.slotDialog}
-        aria-label="Development slots"
-        onClose={() => setSlotInput(null)}
+        aria-label="Active runs"
       >
         <div className={styles.slotHeading}>
-          <h2>Development slots</h2>
+          <h2>Active runs</h2>
           <button type="button" onClick={() => slotDialog.current?.close()}>
             Close
           </button>
         </div>
         <div className={styles.slotInfo}>
-          {slotDataReady && (
-            <p>
-              {activeRows.length} / {slotLimit} 사용 · 추가 {freeSlots}개 가능
-            </p>
-          )}
-          {slotDataReady &&
+          {runListReady && <p>실행 {activeRows.length}개 · 슬롯 한도 없음</p>}
+          {runListReady &&
             activeRows.map((row) => (
               <a
                 key={row.id}
@@ -1936,40 +1909,10 @@ export function WorkflowStudio({
             ))}
         </div>
         {slotSettings && (
-          <>
-            <p>
-              사용 가능 CPU {slotSettings.cores}코어 · 여유 메모리{' '}
-              {slotSettings.availableGiB} GiB · 추천 {slotSettings.recommended}
-              개
-            </p>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void saveSlotLimit(Number(slotInput ?? slotLimit));
-              }}
-            >
-              <label>
-                동시 실행 한도{' '}
-                <input
-                  type="number"
-                  min="1"
-                  max={MAX_DEVELOPMENT_SLOTS}
-                  required
-                  value={slotInput ?? String(slotLimit)}
-                  onChange={(e) => setSlotInput(e.target.value)}
-                />
-              </label>
-              <button disabled={savingSlots}>Save</button>
-              <button
-                type="button"
-                disabled={savingSlots}
-                onClick={() => setSlotInput(String(slotSettings.recommended))}
-              >
-                Use recommendation
-              </button>
-            </form>
-            {slotIssue && <p role="alert">{slotIssue}</p>}
-          </>
+          <p>
+            사용 가능 CPU {slotSettings.cores}코어 · 여유 메모리{' '}
+            {slotSettings.availableGiB} GiB
+          </p>
         )}
       </dialog>
     </>
@@ -1977,8 +1920,8 @@ export function WorkflowStudio({
   function startDisabledReason(development = false): string {
     if (starting) return 'Starting the run.';
     if (!connected) return 'Check the local server connection.';
-    if (development && !slotDataReady) return 'Checking available slots.';
-    if (occupyingRun && !(development && gitSlotAvailable)) {
+    if (development && !runListReady) return 'Checking active runs.';
+    if (occupyingRun && !(development && gitRunAvailable)) {
       const label =
         (occupyingRun.workflowId === saved?.id ? 'This flow' : 'Another flow') +
         ' v' +
@@ -3335,7 +3278,7 @@ export function WorkflowStudio({
             develop={prepareGit}
             slotInfo={slotInfo}
             developmentBusy={
-              busy || !connected || !codexAvailable || !gitSlotAvailable
+              busy || !connected || !codexAvailable || !gitRunAvailable
             }
             startSaved={(v, request, files, material) =>
               start(v, material, request, files)

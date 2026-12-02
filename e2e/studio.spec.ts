@@ -730,6 +730,20 @@ test('Library links Run blockers to the right action and ignores non-occupying r
   await page.reload();
   await expect(run).toBeDisabled();
   await expect(follow).toHaveAttribute('href', '#/runs/' + unknownId);
+  active = Array.from({ length: 10 }, () => {
+    const task = crypto.randomUUID();
+    return { ...review, id: task, isolatedTask: task };
+  });
+  await page.reload();
+  const development = page.getByRole('button', {
+    name: 'Run development task',
+  });
+  await expect(development).toBeEnabled();
+  await page.getByRole('button', { name: 'Active runs · 10' }).click();
+  const running = page.getByRole('dialog', { name: 'Active runs' });
+  await expect(running.getByRole('link')).toHaveCount(10);
+  await expect(running.getByRole('spinbutton')).toHaveCount(0);
+  await running.getByRole('button', { name: 'Close' }).click();
   active = [inactive];
   await page.reload();
   await expect(reason).toHaveCount(0);
