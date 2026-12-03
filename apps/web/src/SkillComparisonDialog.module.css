@@ -1,0 +1,167 @@
+.dialog,
+.form,
+.caseInput {
+  display: grid;
+  gap: 0.8rem;
+}
+.dialog p,
+.dialog h3,
+.dialog h4 {
+  margin: 0;
+}
+.dialog :is(p, code, pre, summary) {
+  overflow-wrap: anywhere;
+}
+.dialog label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.dialog :is(input, textarea, select) {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+}
+.dialog textarea {
+  resize: vertical;
+}
+.caseInput,
+.leg {
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.7rem;
+}
+.caseResult,
+.leg {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+}
+.settings,
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.actions button {
+  margin-inline-start: auto;
+}
+.history select {
+  max-width: 28rem;
+}
+.report {
+  max-height: 16rem;
+  min-width: 0;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+}
+.dialog small {
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .settings,
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+.permission,
+.permission dl {
+  display: grid;
+  gap: 0.8rem;
+}
+.permission dl {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.permission dl > div {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: 0.65rem;
+}
+.permission dl :is(dt, dd) {
+  margin: 0;
+}
+
+.fileScope {
+  max-height: 9rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+}
+
+.fileScope ul {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+}
+
+.fileComparison {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.checkedFile {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.checkedFile pre {
+  max-height: 7rem;
+}
+
+.proseReport {
+  white-space: pre-wrap;
+}
+
+.restoreDiff {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.restoreDiff span {
+  display: block;
+  padding: 0.15rem 0.65rem;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+
+.restoreDiff [data-added='true'] {
+  background: var(--wash);
+  color: var(--text);
+}
+
+.secondaryAction {
+  justify-self: start;
+}
+
+.checkedHeading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.55rem;
+}

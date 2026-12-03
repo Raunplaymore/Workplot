@@ -20,6 +20,22 @@ const errorText: Record<string, string> = {
     '로컬 Codex에서 스킬을 읽지 못했습니다. Codex 설치와 실행 환경을 확인하세요.',
   skill_changed:
     '스킬 지침이 변경되었습니다. 창을 닫고 스킬을 다시 선택하세요.',
+  skill_update_scope: '연결된 프로젝트 안의 스킬을 선택하세요.',
+  skill_update_failed:
+    '스킬과 원문 백업을 저장하지 못했습니다. 프로젝트 폴더의 쓰기 권한을 확인하세요.',
+  standalone_skill_required:
+    '현재는 별도 참조 파일이 없는 SKILL.md와 함께 제공된 라이선스를 내보낼 수 있습니다.',
+  skill_comparison_permission: '실행 권한을 확인한 뒤 비교를 시작하세요.',
+  skill_comparison_changed:
+    '비교한 수정안이나 프로젝트 커밋이 바뀌었습니다. 다시 비교하거나 비교 연결을 해제하세요.',
+  skill_version_changed:
+    '현재 스킬 또는 백업이 달라졌습니다. 복원 미리보기를 다시 여세요.',
+  invalid_skill_comparison: '비교할 과제와 파일 경로, 모델 설정을 확인하세요.',
+  skill_comparison_busy:
+    '이 스킬의 비교가 실행 중입니다. 기존 비교를 마치거나 취소한 뒤 새로 실행하세요.',
+  skill_comparison_snapshot:
+    '연결된 프로젝트와 현재 커밋을 확인하세요. 기준 파일은 12개, 전체 96KB 이하의 텍스트 파일을 지원합니다.',
+  invalid_skill_draft: '원본과 다른 유효한 Markdown 지침을 작성해 주세요.',
   invalid_node: '단계 제목, 작업 지침과 흐름 연결을 확인하세요.',
   invalid_node_fit:
     '입력 자료에 맞는 제안을 만들지 못했습니다. 필요한 자료와 삽입 위치를 확인한 뒤 다시 시도하세요.',

@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { IconButton } from './IconButton';
 import styles from './WorkflowSettingsModal.module.css';
@@ -8,6 +8,9 @@ export function WorkspaceDialogSurface({
   title,
   description,
   toolbar,
+  footer,
+  back,
+  stable,
   onOpenAutoFocus,
   onCloseAutoFocus,
   closeLabel = 'Close',
@@ -17,6 +20,9 @@ export function WorkspaceDialogSurface({
   title: string;
   description?: ReactNode;
   toolbar?: ReactNode;
+  footer?: ReactNode;
+  back?: () => void;
+  stable?: boolean;
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
   closeLabel?: string;
@@ -30,12 +36,16 @@ export function WorkspaceDialogSurface({
         {...(description ? {} : { 'aria-describedby': undefined })}
         className={styles.dialog}
         data-compact={compact || undefined}
+        data-stable={stable || undefined}
         onPointerDownOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <header className={styles.header}>
-          <div>
+          {back && (
+            <IconButton icon={ArrowLeft} label="Back to skill" onClick={back} />
+          )}
+          <div className={styles.heading}>
             <Dialog.Title>{title}</Dialog.Title>
             {description && (
               <Dialog.Description>{description}</Dialog.Description>
@@ -52,6 +62,7 @@ export function WorkspaceDialogSurface({
         </header>
         {toolbar}
         <div className={styles.content}>{children}</div>
+        {footer && <footer className={styles.footer}>{footer}</footer>}
       </Dialog.Content>
     </Dialog.Portal>
   );

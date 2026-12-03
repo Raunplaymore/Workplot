@@ -22,6 +22,7 @@ import type {
   WorkflowVersion,
 } from '@studio/contracts';
 import { projectStructureCatalog } from './design-skills.js';
+import { skillBackupName, skillDescription } from './skill-adaptation.js';
 
 const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex');
@@ -49,6 +50,51 @@ async function permittedFile(root: string, path: string) {
 async function read(root: string, path: string) {
   if (!(await permittedFile(root, path))) throw new Error('Source unavailable');
   return readFile(path, 'utf8');
+}
+
+export function projectSkillUpdatePath(
+  { file, root, entry }: Source,
+  cwd: string,
+) {
+  if (entry.kind !== 'skill' || basename(file) !== 'SKILL.md' || root !== cwd)
+    return;
+  const path = relative(cwd, file);
+  if (/^(?:\.agents\/skills|\.codex\/skills|skills)\//.test(path)) return path;
+}
+
+export async function adaptationSource(source: Source, cwd: string) {
+  const { file, root, entry } = source;
+  if (entry.kind !== 'skill' || basename(file) !== 'SKILL.md') return;
+  const updatePath = projectSkillUpdatePath(source, cwd);
+  const folder = dirname(file);
+  const files = await readdir(folder);
+  const text = await read(root, file);
+  const standalone =
+    files.every(
+      (name) =>
+        ['SKILL.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt'].includes(name) ||
+        skillBackupName.test(name),
+    ) && !markdownReferences(text, 'SKILL.md').length;
+  if (!standalone && !updatePath) return;
+  const ownLicense = files.find((name) => name.startsWith('LICENSE'));
+  const plugin = join(root, '.codex-plugin', 'plugin.json');
+  const licenseFile = ownLicense
+    ? join(folder, ownLicense)
+    : (await permittedFile(root, plugin))
+      ? join(root, 'LICENSE')
+      : undefined;
+  const license =
+    licenseFile && (await read(root, licenseFile).catch(() => undefined));
+  return {
+    text,
+    file,
+    updatePath,
+    standalone,
+    license:
+      licenseFile && license
+        ? { filename: basename(licenseFile), text: license }
+        : undefined,
+  };
 }
 
 const manifestSchema = z.object({
@@ -495,6 +541,7 @@ export async function structureDetail(
   return {
     text,
     path: relative(source.root, target),
+    skillDescription: skillDigest && !file ? skillDescription(text) : undefined,
     skillSource: skillDigest
       ? { digest: skillDigest, referenceDigest }
       : undefined,

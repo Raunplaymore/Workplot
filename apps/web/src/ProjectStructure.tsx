@@ -18,6 +18,7 @@ import {
   Info,
   Package,
   Search,
+  SquarePen,
   Waypoints,
   Zap,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ import type {
 import { IconButton } from './IconButton';
 import { MarkdownDocument } from './MarkdownDocument';
 import { RunDetailDialog } from './RunDetailDialog';
+import { SkillAdaptation } from './SkillAdaptation';
 import { localRequest } from './local-request';
 import styles from './ProjectStructure.module.css';
 
@@ -238,7 +240,9 @@ function StructureBrowser({
   const [retry, setRetry] = useState(0);
   const [line, setLine] = useState<number>();
   const [raw, setRaw] = useState(false);
-  const [panel, setPanel] = useState<'source' | 'used' | 'details'>('source');
+  const [panel, setPanel] = useState<'source' | 'used' | 'details' | 'adapt'>(
+    'source',
+  );
   const selection = history.at(-1);
   const treeTrigger = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -617,6 +621,17 @@ function StructureBrowser({
             </div>
             {canInspectDocument && detail && (
               <div className={styles.documentTools}>
+                {!binding && !selection.file && detail.skillSource && (
+                  <IconButton
+                    icon={SquarePen}
+                    label="Adapt skill"
+                    alignTip="end"
+                    aria-pressed={panel === 'adapt'}
+                    onClick={() =>
+                      setPanel(panel === 'adapt' ? 'source' : 'adapt')
+                    }
+                  />
+                )}
                 {markdown && (
                   <IconButton
                     icon={CodeXml}
@@ -655,10 +670,31 @@ function StructureBrowser({
               </div>
             )}
           </header>
-          {detail ? (
+          {!binding && !selection.file && detail?.skillSource && (
+            <SkillAdaptation
+              active={panel === 'adapt'}
+              updatePath={detail.skillUpdatePath}
+              hasBindings={detail.usedIn.length > 0}
+              onUpdated={() => setRetry((value) => value + 1)}
+              target={{
+                serviceId: folder.serviceId,
+                checkoutId: folder.checkoutId,
+                folderKey: folder.folderKey,
+                id: selection.entry.id,
+                digest: detail.skillSource.digest,
+              }}
+            />
+          )}
+          {detail && panel !== 'adapt' ? (
             <>
               {(!canInspectDocument || panel === 'details') && (
                 <code className={styles.path}>{detail.path}</code>
+              )}
+              {detail.skillDescription && !raw && panel === 'source' && (
+                <dl className={styles.hook}>
+                  <dt>When to use</dt>
+                  <dd>{detail.skillDescription}</dd>
+                </dl>
               )}
               {detail.hook && (
                 <dl className={styles.hook}>
@@ -787,7 +823,7 @@ function StructureBrowser({
                 </div>
               )}
             </>
-          ) : error ? (
+          ) : panel === 'adapt' ? null : error ? (
             <div role="alert" className={styles.detailError}>
               <p>{error}</p>
               <button

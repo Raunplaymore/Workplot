@@ -7,14 +7,15 @@ import { commandCheck, type CommandCheck } from './timeout-history.js';
 import { quotaRetryTime } from './quota-classifier.js';
 import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ModelSettings } from '@studio/contracts';
 export const codexCallContext = new AsyncLocalStorage<{
   settings?: ModelSettings;
+  skillTrial?: { projectRoot: string };
   check?: (value: CommandCheck) => void;
   record: (model: string, effort: string) => void;
 }>();
@@ -180,6 +181,37 @@ export const codexRunner: DocumentRunner = {
   },
 };
 
+export function skillTrialPermissions(workspace: string, projectRoot: string) {
+  const filesystem = new Map([
+    [':minimal', 'read'],
+    [homedir(), 'deny'],
+    [projectRoot, 'deny'],
+    [dirname(workspace), 'deny'],
+    ['/private/tmp', 'deny'],
+    [dirname(process.execPath), 'read'],
+    [workspace, 'write'],
+  ]);
+  const paths = [...filesystem]
+    .map(([path, mode]) => JSON.stringify(path) + '=' + JSON.stringify(mode))
+    .join(',');
+  return [
+    '-c',
+    'approval_policy="never"',
+    '-c',
+    'suppress_unstable_features_warning=true',
+    '-c',
+    'default_permissions="workplot_skill_trial"',
+    '-c',
+    'permissions.workplot_skill_trial.filesystem={' + paths + '}',
+    '-c',
+    'permissions.workplot_skill_trial.network.enabled=false',
+    '--enable',
+    'skip_host_skill_discovery',
+    '--disable',
+    'request_permissions_tool',
+  ];
+}
+
 export async function runCodexJson(
   prompt: string,
   signal: AbortSignal,
@@ -211,6 +243,7 @@ export async function runCodexJson(
       join(import.meta.dirname, 'calendar-mcp' + extname(import.meta.filename)),
     ];
     const context = codexCallContext.getStore();
+    const restricted = workspace && context?.skillTrial;
     const effort = context?.settings?.effort ?? (uiWork ? 'low' : undefined);
     const child = spawn(
       process.execPath,
@@ -220,12 +253,15 @@ export async function runCodexJson(
         '--ignore-user-config',
         '--ephemeral',
         '--skip-git-repo-check',
-        '--sandbox',
-        workspace && !readOnlyWorkspace ? 'workspace-write' : 'read-only',
-        ...(workspace
+        ...(restricted
+          ? skillTrialPermissions(workspace, restricted.projectRoot)
+          : [
+              '--sandbox',
+              workspace && !readOnlyWorkspace ? 'workspace-write' : 'read-only',
+            ]),
+        ...(workspace ? ['--cd', workspace] : []),
+        ...(workspace && !restricted
           ? [
-              '--cd',
-              workspace,
               '-c',
               'sandbox_workspace_write.network_access=false',
               '-c',
@@ -233,7 +269,9 @@ export async function runCodexJson(
               '-c',
               'sandbox_workspace_write.exclude_slash_tmp=true',
             ]
-          : ['--disable', 'shell_tool', '--disable', 'unified_exec']),
+          : workspace
+            ? []
+            : ['--disable', 'shell_tool', '--disable', 'unified_exec']),
         '--disable',
         'hooks',
         '--disable',

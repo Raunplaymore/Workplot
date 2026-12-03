@@ -8,12 +8,18 @@ export function RunDetailDialog({
   close,
   initialFocus,
   compact,
+  stable,
+  footer,
+  back,
   children,
 }: {
   title: string;
   close: () => void;
   initialFocus?: RefObject<HTMLElement | null>;
   compact?: boolean;
+  stable?: boolean;
+  footer?: ReactNode;
+  back?: () => void;
   children: ReactNode;
 }) {
   const [opener] = useState(() =>
@@ -31,6 +37,9 @@ export function RunDetailDialog({
       <WorkspaceDialogSurface
         title={title}
         compact={compact}
+        stable={stable}
+        footer={footer}
+        back={back}
         onOpenAutoFocus={(event) => {
           if (!initialFocus?.current) return;
           event.preventDefault();

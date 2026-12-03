@@ -25,6 +25,8 @@ export type StructureSearchItem = {
 export type StructureDetail = {
   path: string;
   text: string;
+  skillDescription?: string;
+  skillUpdatePath?: string;
   skillSource?: { digest: string; referenceDigest?: string };
   relations: {
     label: string;
