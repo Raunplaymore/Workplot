@@ -177,6 +177,9 @@ const waitingRunLabels = {
   review: { status: '승인 대기', action: 'Open review' },
   unspecified: { status: runLabels.waiting, action: 'View pending step' },
 };
+function needsInput(row: RunList[number]) {
+  return row.status === 'waiting' && !!row.gateKind && !row.quotaRetryAt;
+}
 function pendingStatus(row: RunList[number]) {
   if (row.gateKind === 'review')
     return row.gateStartsNextSession ? '다음 회차 승인 대기' : '문서 승인 대기';
@@ -344,12 +347,7 @@ export function WorkflowStudio({
   }, [initial]);
   const inbox = surface === 'inbox' || (surface === 'detail' && inboxRoute());
   const pending =
-    connected && !dashboardError
-      ? rows?.filter(
-          (row) =>
-            row.status === 'waiting' && row.gateKind && !row.quotaRetryAt,
-        )
-      : undefined;
+    connected && !dashboardError ? rows?.filter(needsInput) : undefined;
   const [target, setTarget] = useState(designTarget);
   const [routeProblem, setRouteProblem] = useState('');
   const [routeAttempt, retryRoute] = useState(0);
@@ -753,13 +751,11 @@ export function WorkflowStudio({
     }
     return chain;
   }
-  const visibleRows = latestRows?.filter(
-    (row) =>
-      filter === 'all' ||
-      (filter === 'waiting'
-        ? row.status === 'waiting' || !!row.quotaRetryAt
-        : running(row.status)),
-  );
+  const awaitingInput = latestRows?.filter(needsInput);
+  const visibleRows =
+    filter === 'waiting'
+      ? awaitingInput
+      : latestRows?.filter((row) => filter === 'all' || running(row.status));
   const pageCount = Math.max(
     1,
     Math.ceil((visibleRows?.length ?? 0) / pageSize),
@@ -3304,12 +3300,7 @@ export function WorkflowStudio({
                           'Running',
                           rows?.filter((row) => running(row.status)).length,
                         ],
-                        [
-                          'waiting',
-                          'Awaiting input',
-                          rows?.filter((row) => row.status === 'waiting')
-                            .length,
-                        ],
+                        ['waiting', 'Awaiting input', awaitingInput?.length],
                       ] as const
                     ).map(([id, label, count]) => (
                       <button

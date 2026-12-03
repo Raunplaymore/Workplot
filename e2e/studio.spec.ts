@@ -214,6 +214,7 @@ test('실행 목록에서 세션 묶음을 유지한 채 페이지와 표시 개
     recordedAt: '2026-01-01T00:00:00.000Z',
     status: i < 30 ? 'running' : i < 61 ? 'waiting' : 'completed',
     name: '기록 ' + i,
+    ...(i >= 30 && i < 61 && { gateKind: 'review' }),
     ...(i === 0 && { previousSessionId: uuid(104) }),
   }));
   await page.route('**/api/runs', (route) => route.fulfill({ json: rows }));
@@ -317,6 +318,14 @@ for (const width of [390, 1280]) {
             occupiesSlot: true,
             gateKind: undefined,
             id: '00000000-0000-4000-8000-000000000009',
+          },
+          {
+            ...responses[0],
+            id: '00000000-0000-4000-8000-000000000008',
+            name: '한도 대기 작업',
+            status: 'failed',
+            gateKind: undefined,
+            quotaRetryAt: Date.now() + 900000,
           },
           ...responses,
         ],
@@ -444,6 +453,12 @@ for (const width of [390, 1280]) {
     await expect(
       list.getByRole('link', { name: '실행 중인 작업 v1' }),
     ).toBeInViewport();
+    const quota = list.getByRole('row').filter({ hasText: '한도 대기 작업' });
+    await expect(quota.getByText('한도 대기', { exact: true })).toBeVisible();
+    const awaitingInput = list.getByRole('button', {
+      name: 'Awaiting input 3',
+      exact: true,
+    });
     const project = list.getByText('검사용 프로젝트', { exact: true });
     if (width === 390) {
       await expect(project).toBeHidden();
@@ -471,17 +486,19 @@ for (const width of [390, 1280]) {
       row: { id, name, gateKind, gateStartsNextSession },
       expectedStatus,
     } of rows) {
-      const filter = list.getByRole('button', { name: /Awaiting input/ });
       if (gateKind === 'question') {
         await list.getByRole('button', { name: /Running/ }).focus();
         await page.keyboard.press('Tab');
-        await expect(filter).toBeFocused();
+        await expect(awaitingInput).toBeFocused();
         await page.keyboard.press('Enter');
-      } else {
-        await filter.click();
+      } else if (gateKind) {
+        await awaitingInput.click();
       }
-      await expect(filter).toHaveAttribute('aria-pressed', 'true');
-      await expect(list.locator('tbody').getByRole('row')).toHaveCount(4);
+      if (gateKind) {
+        await expect(awaitingInput).toHaveAttribute('aria-pressed', 'true');
+        await expect(list.locator('tbody').getByRole('row')).toHaveCount(3);
+        await expect(quota).toHaveCount(0);
+      }
       const row = list.getByRole('row').filter({ hasText: name });
       await expect(
         row.getByText(expectedStatus, { exact: true }),
