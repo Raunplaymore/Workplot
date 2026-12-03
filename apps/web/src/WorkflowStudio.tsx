@@ -57,6 +57,7 @@ import {
 import { recoveryKey, readEditorRecovery } from './editor-recovery';
 import { NodeShelf } from './NodeShelf';
 import { WorkflowLibrary, MaterialDialog } from './WorkflowLibrary';
+import { SkillRegistrationDialog } from './SkillRegistration';
 import {
   MemoryStick,
   Archive,
@@ -243,6 +244,12 @@ function designTarget() {
 function designUrl(id?: string) {
   return id ? '#/design/' + id : '#/design';
 }
+const skillSetupQuery = '?setup=skill';
+function readSkillSetup() {
+  return (
+    new URLSearchParams(location.hash.split('?')[1]).get('setup') === 'skill'
+  );
+}
 type DocumentRoute = {
   workflow: string;
   step: string;
@@ -285,7 +292,7 @@ function screen() {
     location.hash.startsWith('#/library/')
   )
     return 'library';
-  return location.hash === '#/design' || designTarget() !== null
+  return location.hash.split('?')[0] === '#/design' || designTarget() !== null
     ? 'design'
     : 'monitor';
 }
@@ -377,6 +384,8 @@ export function WorkflowStudio({
     initial?.flowSettings ?? false,
   );
   const [editorSetup, setEditorSetup] = useState(initial?.setup ?? []);
+  const [skillSetup, setSkillSetup] = useState(readSkillSetup);
+  const [skillRegistrationOpen, setSkillRegistrationOpen] = useState(false);
   const [materialGoal, setMaterialGoal] = useState<string>();
   const [materialRequest, setMaterialRequest] = useState<string>();
   const [materialFiles, setMaterialFiles] = useState<RequestFiles>();
@@ -723,6 +732,8 @@ export function WorkflowStudio({
       if (openLog) setHiddenDetailsRun('');
       setMasterId(routeMaster());
       setTarget(designTarget());
+      setSkillSetup(readSkillSetup());
+      setSkillRegistrationOpen(false);
       setDocumentRequest(readDocumentRoute());
       setRouteProblem('');
       setSurface(screen());
@@ -1460,7 +1471,8 @@ export function WorkflowStudio({
         const record = workflowVersionSchema.parse(await response.json());
         if (!saved) sessionStorage.removeItem(recoveryKey());
         if (screen() === 'design' && designTarget() !== record.id)
-          location.hash = designUrl(record.id);
+          location.hash =
+            designUrl(record.id) + (skillSetup ? skillSetupQuery : '');
         setSaved(record);
         setLastSaved({ id: record.id, version: record.version });
         setDraft(record.definition);
@@ -3034,22 +3046,59 @@ export function WorkflowStudio({
               {error}
             </p>
           )}
+          {surface === 'design' && saved && skillRegistrationOpen && (
+            <SkillRegistrationDialog
+              flow={saved}
+              close={() => setSkillRegistrationOpen(false)}
+            />
+          )}
           {surface === 'design' &&
             !waitingForDesign &&
-            editorSetup.length > 0 && (
+            (skillSetup || editorSetup.length > 0) && (
               <section className={styles.editorSetup} aria-label="Editor setup">
                 <div>
-                  <strong>Editor setup</strong>
-                  <ul>
-                    {editorSetup.map((item, index) => (
-                      <li key={index}>{item}</li>
-                    ))}
-                  </ul>
+                  {skillSetup && saved && !dirty ? (
+                    <ActionButton
+                      aria-haspopup="dialog"
+                      disabled={!connected || busy}
+                      onClick={() => setSkillRegistrationOpen(true)}
+                    >
+                      Register as Codex skill
+                    </ActionButton>
+                  ) : (
+                    <>
+                      <strong>
+                        {skillSetup ? 'Flow draft' : 'Editor setup'}
+                      </strong>
+                      {skillSetup && (
+                        <p>
+                          이 방식을 저장하면 Codex 스킬로 등록할 수 있습니다.
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {editorSetup.length > 0 && (
+                    <ul>
+                      {editorSetup.map((item, index) => (
+                        <li key={index}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
                 <IconButton
                   icon={X}
                   label="Dismiss setup"
-                  onClick={() => setEditorSetup([])}
+                  onClick={() => {
+                    setEditorSetup([]);
+                    if (skillSetup) {
+                      window.history.replaceState(
+                        window.history.state,
+                        '',
+                        designUrl(saved?.id),
+                      );
+                      setSkillSetup(false);
+                    }
+                  }}
                 />
               </section>
             )}
@@ -3063,7 +3112,7 @@ export function WorkflowStudio({
                 setDraft(next);
                 setEditorSetup(setup);
                 select(orderedSteps(next)[0]!.id);
-                location.hash = designUrl();
+                location.hash = designUrl() + skillSetupQuery;
               }}
             />
           )}
@@ -3930,6 +3979,15 @@ export function WorkflowStudio({
                       </legend>
                       {flowSettings && (
                         <>
+                          {saved && !skillSetup && (
+                            <ActionButton
+                              aria-haspopup="dialog"
+                              disabled={!connected || dirty || busy}
+                              onClick={() => setSkillRegistrationOpen(true)}
+                            >
+                              Codex skill
+                            </ActionButton>
+                          )}
                           <section aria-label="프로젝트 폴더">
                             <strong>프로젝트 폴더</strong>
                             <p>

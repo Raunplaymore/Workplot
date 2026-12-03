@@ -1686,6 +1686,9 @@
   overflow: auto;
   overflow-wrap: anywhere;
 }
+.editorSetup p {
+  margin: 4px 0 0;
+}
 .editorSetup ul {
   margin: 4px 0;
   padding-inline-start: 1.25rem;

@@ -7,7 +7,7 @@ description: 로컬 Workplot에서 반복 업무를 플로우로 만들거나 �
 
 ## 요청에 맞는 화면 열기
 
-`$workplot`만 입력하거나 반복할 일을 처음 정하는 사용자는 **New Flow**로 안내한다. 자료와 원하는 결과를 함께 보내면 문서를 받아 대화로 고칠 수 있다. 사용자가 **Create Flow**를 누르면 그 결과를 만든 방식이 Library에 저장된다. 설계만 논의했다면 같은 버튼이 Editor에 초안을 열고, 사용자가 **Save**를 눌러 저장한다.
+`$workplot`만 입력하거나 반복할 일을 처음 정하는 사용자는 **New Flow**로 안내한다. 자료와 원하는 결과를 함께 보내면 문서를 받아 대화로 고칠 수 있다. 결과 아래 **재사용 지침**에서 다음에도 적용할 방법을 확인한다. **Create Flow**는 Editor에 초안을 열고, **Save**를 누르면 Flows에 저장한다. 개인 Codex 대화에서 재사용하려면 저장 뒤 **Register as Codex skill**에서 이름을 확인하고 등록한다.
 
 ```sh
 python3 -B "$HOME/.agents/skills/workplot/scripts/open_dashboard.py" new
@@ -17,8 +17,8 @@ python3 -B "$HOME/.agents/skills/workplot/scripts/open_dashboard.py" new
 
 - `runs` — “뭐가 돌고 있어?”의 대시보드. 채팅 보고를 요청하면 아래 조회 명령으로 답한다.
 - `inbox` — “내가 결정할 게 있어?”의 대기 목록. 특정 건을 물으면 보고서의 해당 결정 링크를 준다.
-- `library` — 저장한 플로우를 찾아 새 자료로 실행한다.
-- `editor` — 단계와 지침을 편집한다. 특정 플로우를 지목하면 Library에서 해당 플로우의 Editor를 연다.
+- `library` — **Flows**에서 저장한 플로우를 찾아 새 자료로 실행한다.
+- `editor` — 단계와 지침을 편집한다. 특정 플로우를 지목하면 Flows에서 해당 플로우의 Editor를 연다.
 
 단계 구성이나 와이어 수정을 요청하면 [플로우 설계 지침](references/flow-design.md)을 읽는다. 한 가지 정보가 빠지면 질문하고, 여러 답을 함께 받을 때는 작업 노드의 **Edit form**을 안내한다. 결과에 대한 결정은 검토 단계에 둔다. 대화에서 고친 이번 결과와 사용자가 다음 실행에도 적용하기로 한 규칙을 구분한다.
 
@@ -34,7 +34,7 @@ python3 -B "$HOME/.agents/skills/workplot/scripts/dashboard_report.py"
 
 ## 예약 관리
 
-Library에서 Codex 스킬로 등록한 플로우의 예약을 관리한다. Mac이 깨어 있고 로컬 서버가 실행 중이어야 한다. 시간은 서울 기준이다. 대상, 시각 또는 자료 방식이 모호하면 필요한 값만 확인한다.
+Flows에서 Codex 스킬로 등록한 플로우의 예약을 관리한다. Mac이 깨어 있고 로컬 서버가 실행 중이어야 한다. 시간은 서울 기준이다. 대상, 시각 또는 자료 방식이 모호하면 필요한 값만 확인한다.
 
 ```sh
 python3 -B "$HOME/.agents/skills/workplot/scripts/manage_schedule.py" show shop-intro

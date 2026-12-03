@@ -267,7 +267,7 @@ export function NewFlowChat({
             log.scrollHeight - log.clientHeight - log.scrollTop < 16;
         }}
       >
-        {!messages.length && <h2>어떤 자료로 무엇을 만들까요?</h2>}
+        {!messages.length && <h2>어떤 일을 반복해서 맡기고 싶나요?</h2>}
         {messages.map((m, i) =>
           m.result ? (
             <section key={i} className={styles.result} aria-label="Result">
@@ -275,7 +275,7 @@ export function NewFlowChat({
               {(m.result.saved || i === messages.length - 1) && (
                 <footer className={styles.resultActions}>
                   <details>
-                    <summary>{m.result.method.name}</summary>
+                    <summary>재사용 지침 · {m.result.method.name}</summary>
                     <p>{m.result.method.instructions}</p>
                     {m.result.method.review && <p>결과 작성 후 사용자 검토</p>}
                   </details>
@@ -315,7 +315,7 @@ export function NewFlowChat({
           aria-label="Message"
           placeholder={
             latestResult
-              ? '이 결과에서 고칠 점을 적어 주세요…'
+              ? '이번에 고칠 점이나 다음에도 지킬 규칙을 적어 주세요…'
               : '회의 메모에서 결정과 다음 할 일을 정리해 줘'
           }
           value={input}
@@ -366,7 +366,7 @@ export function NewFlowChat({
           messages.some((message) => message.role === 'assistant') && (
             <button
               type="button"
-              title="Open the generated Flow in Editor"
+              title="Open the reusable method as a Flow draft in Editor"
               disabled={!!busy || !available || dirty}
               onClick={() => void submit('create')}
             >

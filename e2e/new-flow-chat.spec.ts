@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import definition from '../qa/workflow.json' with { type: 'json' };
 
@@ -102,7 +103,7 @@ test('resumes the first unanswered chat message after a reload', async ({
       route.fulfill({ json: { kind: 'proposal', definition } }),
     );
     await create.click();
-    await expect(page).toHaveURL(/#\/design$/);
+    await expect(page).toHaveURL(/#\/design\?setup=skill$/);
     await expect(
       page.getByText('Unsaved changes', { exact: true }).first(),
     ).toBeVisible();
@@ -216,6 +217,13 @@ for (const width of [390, 1440]) {
       await expect(results.first().getByRole('listitem').first()).toHaveText(
         '금요일 배포 — 민아',
       );
+      const methodPreview = results
+        .last()
+        .getByText('재사용 지침 · ' + method.name, { exact: true });
+      await methodPreview.click();
+      await expect(
+        results.last().getByText(method.instructions, { exact: true }),
+      ).toBeVisible();
       await input.fill(correction);
       await input.press('Enter');
       await expect(
@@ -231,7 +239,7 @@ for (const width of [390, 1440]) {
         page.getByRole('button', { name: 'Save as Flow' }),
       ).toHaveCount(0);
       await create.click();
-      await expect(page).toHaveURL(/#\/design$/);
+      await expect(page).toHaveURL(/#\/design\?setup=skill$/);
       await expect(
         page.getByRole('region', { name: 'Editor setup' }),
       ).toContainText('위임할 경우');
@@ -243,8 +251,41 @@ for (const width of [390, 1440]) {
       await expect(
         page.getByRole('region', { name: 'Editor setup' }),
       ).toContainText('위임할 경우');
+      const register = page.getByRole('button', {
+        name: 'Register as Codex skill',
+      });
+      await expect(register).toHaveCount(0);
+      const registrationRequests: unknown[] = [];
+      page.on('request', (request) => {
+        if (
+          request.method() === 'PUT' &&
+          new URL(request.url()).pathname.endsWith('/codex-skills')
+        ) {
+          registrationRequests.push(request.postDataJSON());
+        }
+      });
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(page.getByText('Saved · v1', { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/#\/design\/[a-f0-9-]+\?setup=skill$/);
+      await page.reload();
+      await expect(register).toBeVisible();
+      await register.click();
+      const dialog = page.getByRole('dialog', { name: 'Codex skill' });
+      const skillName = 'workplot-qa-' + randomUUID();
+      await expect(dialog.getByText(flow.name + ' · v1')).toBeVisible();
+      await dialog
+        .getByRole('textbox', { name: 'Codex 스킬 이름' })
+        .fill(skillName);
+      expect(registrationRequests).toEqual([]);
+      await dialog
+        .getByRole('button', { name: 'Register', exact: true })
+        .click();
+      await expect(dialog.getByRole('status')).toContainText('$' + skillName);
+      expect(registrationRequests).toEqual([
+        { name: skillName, version: 1, expectedVersion: null },
+      ]);
+      await page.keyboard.press('Escape');
+      await expect(register).toBeFocused();
       expect(proposals).toBe(1);
     },
   );

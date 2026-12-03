@@ -4,13 +4,20 @@ import {
   type WorkflowVersion,
 } from '@studio/contracts';
 import { localRequest } from './local-request';
+import { ActionButton } from './ActionButton';
+import { RunDetailDialog } from './RunDetailDialog';
+import styles from './SkillRegistration.module.css';
 
-export function useSkillRegistration(flow: WorkflowVersion, enabled: boolean) {
+export function useSkillRegistration(
+  flow: WorkflowVersion,
+  enabled: boolean,
+  initiallyOpen = false,
+) {
   const [items, setItems] = useState<
     ReturnType<typeof skillRegistrationListSchema.parse>
   >([]);
   const [name, setName] = useState('');
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(initiallyOpen),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('');
   const path = '/workflows/' + flow.id + '/codex-skills';
@@ -23,7 +30,7 @@ export function useSkillRegistration(flow: WorkflowVersion, enabled: boolean) {
         if (!c.signal.aborted) {
           const list = skillRegistrationListSchema.parse(data);
           setItems(list);
-          setName(list[0]?.name ?? '');
+          setName((entered) => entered || (list[0]?.name ?? ''));
         }
       })
       .catch((e) => {
@@ -67,8 +74,10 @@ export function useSkillRegistration(flow: WorkflowVersion, enabled: boolean) {
 
 export function SkillRegistration({
   state,
+  inDialog = false,
 }: {
   state: ReturnType<typeof useSkillRegistration>;
+  inDialog?: boolean;
 }) {
   const {
     version,
@@ -95,6 +104,7 @@ export function SkillRegistration({
         </button>
       ) : (
         <form
+          className={styles.form}
           onSubmit={(e) => {
             e.preventDefault();
             void register();
@@ -107,7 +117,7 @@ export function SkillRegistration({
               maxLength={64}
               pattern="[a-z][a-z0-9]*(-[a-z0-9]+)*"
               value={name}
-              placeholder="shop-intro"
+              placeholder="meeting-notes"
               onChange={(e) => setName(e.target.value)}
             />
           </label>
@@ -115,18 +125,43 @@ export function SkillRegistration({
             개인 스킬 폴더에 등록합니다. 다른 프로젝트에서도 이 흐름의 v
             {version}을 사용합니다.
           </p>
-          <button
-            type="submit"
-            disabled={busy || !name || current?.version === version}
-          >
-            {current ? 'Update to v' + version : 'Register'}
-          </button>{' '}
-          <button type="button" disabled={busy} onClick={() => setOpen(false)}>
-            Close
-          </button>
+          <div className={styles.actions}>
+            <ActionButton
+              type="submit"
+              emphasis="primary"
+              disabled={busy || !name || current?.version === version}
+            >
+              {current ? 'Update to v' + version : 'Register'}
+            </ActionButton>
+            {!inDialog && (
+              <ActionButton disabled={busy} onClick={() => setOpen(false)}>
+                Close
+              </ActionButton>
+            )}
+          </div>
         </form>
       )}
       {notice && <p role="status">{notice}</p>}
     </section>
+  );
+}
+
+export function SkillRegistrationDialog({
+  flow,
+  close,
+}: {
+  flow: WorkflowVersion;
+  close: () => void;
+}) {
+  const state = useSkillRegistration(flow, true, true);
+  return (
+    <RunDetailDialog
+      title="Codex skill"
+      description={flow.definition.name + ' · v' + flow.version}
+      compact
+      close={close}
+    >
+      <SkillRegistration state={state} inDialog />
+    </RunDetailDialog>
   );
 }
