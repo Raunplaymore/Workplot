@@ -322,6 +322,18 @@
   padding: 10px 8px;
   color: light-dark(white, var(--text));
 }
+.brandCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline: 14px;
+  border-inline-end: 1px solid var(--border);
+}
+.brandName {
+  font-size: var(--type-ui);
+  font-weight: 650;
+}
 .brand {
   display: grid;
   place-content: center;
@@ -398,8 +410,9 @@
   outline-offset: -3px;
 }
 .workspace {
+  --workspace-sidebar-width: 136px;
   display: grid;
-  grid-template-columns: 136px minmax(0, 1fr);
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
@@ -421,13 +434,18 @@
   align-items: center;
   gap: 10px;
 }
-.header {
+.workspaceHeader {
   grid-column: 1 / -1;
-  flex-wrap: wrap;
-  min-height: 62px;
-  padding: 10px 20px;
+  display: grid;
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
   background: light-dark(white, var(--surface));
   border-bottom: 1px solid var(--border);
+}
+.header {
+  flex-wrap: wrap;
+  min-width: 0;
+  min-height: 61px;
+  padding: 10px 20px;
 }
 .runPanels {
   display: flex;
@@ -480,13 +498,9 @@
   background: var(--wash);
 }
 
-.identity small,
 .version {
   color: var(--muted);
   font-size: var(--type-caption);
-}
-.identity small {
-  white-space: nowrap;
 }
 .identity h1 {
   font-size: var(--type-section);
@@ -1340,6 +1354,13 @@
     padding: 1px 8px;
     border-bottom: 1px solid var(--border);
   }
+  .brandCell {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .brandName {
+    display: none;
+  }
   .brand {
     width: 30px;
     height: 30px;
@@ -1375,13 +1396,13 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 48px minmax(0, 1fr);
   }
+  .workspaceHeader {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
   .header {
     padding: 7px 10px;
-    min-height: 46px;
+    min-height: 45px;
     gap: 5px;
-  }
-  .identity small {
-    display: none;
   }
   .header .buttons {
     width: 100%;

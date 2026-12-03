@@ -31,6 +31,16 @@ for (const width of [1440, 390]) {
     expect(navBox!.y + navBox!.height).toBeLessThanOrEqual(footerBox!.y);
     expect(headerBox!.width).toBe(width);
     expect(footerBox!.width).toBe(width);
+    const brand = page.getByRole('img', { name: 'Workplot', exact: true });
+    const pageTitle = page
+      .locator('main > header')
+      .getByRole('heading', { level: 1 });
+    const [brandBounds, titleBounds] = await Promise.all([
+      brand.boundingBox(),
+      pageTitle.boundingBox(),
+    ]);
+    expect(brandBounds!.x + brandBounds!.width).toBeLessThan(titleBounds!.x);
+    if (width === 1440) expect(brandBounds!.width).toBe(navBox!.width);
     const entry = rail.getByRole('link', { name: 'Editor' });
     await entry.press('Enter');
     await expect(entry).toHaveAttribute('aria-current', 'page');

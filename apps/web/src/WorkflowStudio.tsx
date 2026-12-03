@@ -2582,376 +2582,383 @@ export function WorkflowStudio({
           }
         }}
       >
-        <header
-          className={styles.header}
-          data-editor={surface === 'design' && !waitingForDesign}
-          data-runs={
-            surface === 'monitor' ||
-            surface === 'detail' ||
-            surface === 'compare'
-          }
-        >
-          {surface !== 'detail' && surface !== 'compare' && (
-            <span className={styles.brand} aria-hidden="true">
+        <header className={styles.workspaceHeader}>
+          <div className={styles.brandCell} role="img" aria-label="Workplot">
+            <span className={styles.brand}>
               <WireIcon />
             </span>
-          )}
-          {(surface === 'detail' || surface === 'compare') && (
-            <a
-              className={styles.runBack}
-              href={inbox ? '#/inbox' : '#/runs'}
-              aria-label={inbox ? 'Back to Inbox' : 'Back to Runs'}
-              title={inbox ? 'Back to Inbox' : 'Back to Runs'}
-            >
-              <ArrowLeft size={18} aria-hidden="true" />
-            </a>
-          )}
-          <div className={styles.identity}>
-            {surface !== 'detail' && surface !== 'compare' && (
-              <small>Workplot</small>
-            )}
-            <h1
-              tabIndex={-1}
-              ref={titleRef}
-              aria-label={surface === 'detail' ? runTitle : undefined}
-            >
-              {surface === 'design' ? (
-                waitingForDesign ? (
-                  'Editor'
-                ) : (
-                  draft.name || '새 작업 흐름'
-                )
-              ) : surface === 'chat' ? (
-                'New Flow'
-              ) : surface === 'library' ? (
-                'Flows'
-              ) : surface === 'inbox' ? (
-                'Inbox'
-              ) : surface === 'monitor' ? (
-                'Runs'
-              ) : surface === 'compare' ? (
-                '문서 비교'
-              ) : surface === 'master' ? (
-                '마스터 실행'
-              ) : run ? (
-                <button
-                  type="button"
-                  className={styles.workflowSwitch}
-                  aria-haspopup="dialog"
-                  aria-expanded={lookup === 'workflow'}
-                  aria-label={'Switch flow · ' + runTitle}
-                  title="Switch flow"
-                  onClick={() => setLookup('workflow')}
-                >
-                  <span>{runTitle}</span>
-                  <ChevronDown size={16} aria-hidden="true" />
-                </button>
-              ) : (
-                runTitle
-              )}
-            </h1>
+            <span className={styles.brandName} aria-hidden="true">
+              Workplot
+            </span>
           </div>
-          {surface === 'design' && !waitingForDesign && (
-            <>
-              <div className={styles.headerSave}>
-                {saveStatus}
-                {saveButton}
-                <span
-                  className={styles.startControl}
-                  tabIndex={startHint ? 0 : undefined}
-                  role={startHint ? 'group' : undefined}
-                  aria-label={
-                    startHint ? 'Why this run is unavailable' : undefined
-                  }
-                  aria-describedby={startHint ? 'run-start-hint' : undefined}
-                >
-                  <ActionButton
-                    emphasis={startHint ? 'secondary' : 'primary'}
+          <div
+            className={styles.header}
+            data-editor={surface === 'design' && !waitingForDesign}
+            data-runs={
+              surface === 'monitor' ||
+              surface === 'detail' ||
+              surface === 'compare'
+            }
+          >
+            {(surface === 'detail' || surface === 'compare') && (
+              <a
+                className={styles.runBack}
+                href={inbox ? '#/inbox' : '#/runs'}
+                aria-label={inbox ? 'Back to Inbox' : 'Back to Runs'}
+                title={inbox ? 'Back to Inbox' : 'Back to Runs'}
+              >
+                <ArrowLeft size={18} aria-hidden="true" />
+              </a>
+            )}
+            <div className={styles.identity}>
+              <h1
+                tabIndex={-1}
+                ref={titleRef}
+                aria-label={surface === 'detail' ? runTitle : undefined}
+              >
+                {surface === 'design' ? (
+                  waitingForDesign ? (
+                    'Editor'
+                  ) : (
+                    draft.name || '새 작업 흐름'
+                  )
+                ) : surface === 'chat' ? (
+                  'New Flow'
+                ) : surface === 'library' ? (
+                  'Flows'
+                ) : surface === 'inbox' ? (
+                  'Inbox'
+                ) : surface === 'monitor' ? (
+                  'Runs'
+                ) : surface === 'compare' ? (
+                  '문서 비교'
+                ) : surface === 'master' ? (
+                  '마스터 실행'
+                ) : run ? (
+                  <button
                     type="button"
+                    className={styles.workflowSwitch}
+                    aria-haspopup="dialog"
+                    aria-expanded={lookup === 'workflow'}
+                    aria-label={'Switch flow · ' + runTitle}
+                    title="Switch flow"
+                    onClick={() => setLookup('workflow')}
+                  >
+                    <span>{runTitle}</span>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </button>
+                ) : (
+                  runTitle
+                )}
+              </h1>
+            </div>
+            {surface === 'design' && !waitingForDesign && (
+              <>
+                <div className={styles.headerSave}>
+                  {saveStatus}
+                  {saveButton}
+                  <span
+                    className={styles.startControl}
+                    tabIndex={startHint ? 0 : undefined}
+                    role={startHint ? 'group' : undefined}
                     aria-label={
-                      starting
-                        ? 'Starting…'
-                        : saved
-                          ? 'Run saved version'
-                          : 'Run task · connecting'
+                      startHint ? 'Why this run is unavailable' : undefined
                     }
-                    onClick={() => start()}
-                    disabled={!!startHint}
                     aria-describedby={startHint ? 'run-start-hint' : undefined}
                   >
-                    <Play size={15} aria-hidden="true" />{' '}
-                    {starting ? 'Starting…' : 'Run'}
-                  </ActionButton>
-                  {startHint && (
-                    <span
-                      role="tooltip"
-                      id="run-start-hint"
-                      className={styles.startHint}
+                    <ActionButton
+                      emphasis={startHint ? 'secondary' : 'primary'}
+                      type="button"
+                      aria-label={
+                        starting
+                          ? 'Starting…'
+                          : saved
+                            ? 'Run saved version'
+                            : 'Run task · connecting'
+                      }
+                      onClick={() => start()}
+                      disabled={!!startHint}
+                      aria-describedby={
+                        startHint ? 'run-start-hint' : undefined
+                      }
                     >
-                      {startHint}
-                    </span>
-                  )}
-                </span>
-              </div>
-              {impactMessage && (
-                <small
-                  role="status"
-                  className={styles.versionImpact}
-                  title={impactMessage}
-                >
-                  <span
-                    className={styles.versionImpactShort}
-                    aria-hidden="true"
-                  >
-                    {dirty ? '저장 시 · ' : ''}새 실행 v{impactVersion}
-                  </span>
-                  <span className={styles.versionImpactDetail}>
-                    {impactMessage}
-                  </span>
-                </small>
-              )}
-              <div className={styles.headerActions} data-compact-tools>
-                <div className={styles.recoveryNotice}>
-                  {dirty && restored && <span>이 탭의 편집 내용 복원됨</span>}
-                  {olderDraft &&
-                    olderDraft.id === saved?.id &&
-                    olderDraft.version < saved.version && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const url = URL.createObjectURL(
-                            new Blob(
-                              [JSON.stringify(olderDraft.draft, null, 2)],
-                              { type: 'application/json' },
-                            ),
-                          );
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download =
-                            'workplot-v' + olderDraft.version + '-draft.json';
-                          link.click();
-                          setTimeout(() => URL.revokeObjectURL(url), 1000);
-                        }}
+                      <Play size={15} aria-hidden="true" />{' '}
+                      {starting ? 'Starting…' : 'Run'}
+                    </ActionButton>
+                    {startHint && (
+                      <span
+                        role="tooltip"
+                        id="run-start-hint"
+                        className={styles.startHint}
                       >
-                        Download unsaved v{olderDraft.version} draft
-                      </button>
+                        {startHint}
+                      </span>
                     )}
-                  {storageFailed && (
-                    <span role="alert">
-                      {' '}
-                      · 임시 보관 실패. 떠나기 전에 흐름을 저장하세요.
-                    </span>
-                  )}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  className={styles.workflowListTool}
-                  aria-label="Flow list"
-                  title="Flow list"
-                  aria-expanded={library}
-                  onClick={() => setLibrary(!library)}
-                >
-                  <ListTree size={16} aria-hidden="true" />
-                  <span className={styles.editorToolLabel}>Flow list</span>
-                </button>
-                {draft.projectFolder && (
-                  <ProjectStructure
-                    key={draft.projectFolder.folderKey}
-                    folder={draft.projectFolder}
-                    navigationBlocked={dirty}
-                    openStep={openWorkflow}
-                  />
-                )}
-                <div className={styles.buttons} data-compact-tools>
-                  <div className={styles.runOptions}>
-                    <details
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === 'Escape' &&
-                          event.currentTarget.open
-                        ) {
-                          event.stopPropagation();
-                          event.currentTarget.open = false;
-                          event.currentTarget.querySelector('summary')?.focus();
-                        }
-                      }}
+                {impactMessage && (
+                  <small
+                    role="status"
+                    className={styles.versionImpact}
+                    title={impactMessage}
+                  >
+                    <span
+                      className={styles.versionImpactShort}
+                      aria-hidden="true"
                     >
-                      <summary>
-                        <Settings2 size={16} aria-hidden="true" /> Run settings
-                      </summary>
-                      <div>
-                        {saved && (
-                          <button
-                            type="button"
-                            disabled={!!startDisabledReason(true)}
-                            title={startDisabledReason(true) || undefined}
-                            onClick={() => prepareGit(saved)}
-                          >
-                            Worktree run
-                          </button>
-                        )}
+                      {dirty ? '저장 시 · ' : ''}새 실행 v{impactVersion}
+                    </span>
+                    <span className={styles.versionImpactDetail}>
+                      {impactMessage}
+                    </span>
+                  </small>
+                )}
+                <div className={styles.headerActions} data-compact-tools>
+                  <div className={styles.recoveryNotice}>
+                    {dirty && restored && <span>이 탭의 편집 내용 복원됨</span>}
+                    {olderDraft &&
+                      olderDraft.id === saved?.id &&
+                      olderDraft.version < saved.version && (
                         <button
                           type="button"
-                          aria-expanded={modelOptionsOpen}
-                          aria-controls={modelOptionsId}
                           onClick={() => {
-                            setModelOptionsOpen(!modelOptionsOpen);
-                            if (!modelOptionsOpen) {
-                              requestAnimationFrame(() =>
-                                modelOptions.current
-                                  ?.querySelector('select')
-                                  ?.focus(),
-                              );
-                            }
+                            const url = URL.createObjectURL(
+                              new Blob(
+                                [JSON.stringify(olderDraft.draft, null, 2)],
+                                { type: 'application/json' },
+                              ),
+                            );
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download =
+                              'workplot-v' + olderDraft.version + '-draft.json';
+                            link.click();
+                            setTimeout(() => URL.revokeObjectURL(url), 1000);
                           }}
                         >
-                          GPT settings
+                          Download unsaved v{olderDraft.version} draft
                         </button>
-                        <div
-                          id={modelOptionsId}
-                          ref={modelOptions}
-                          className={styles.modelOptions}
-                          hidden={!modelOptionsOpen}
-                        >
-                          {modelFields}
-                        </div>
-                        {saved && slotInfo}
-                      </div>
-                    </details>
-                  </div>
-                  <IconButton
-                    icon={Undo2}
-                    label="Undo"
-                    onClick={undo}
-                    disabled={busy || history.length === 0}
-                  />
-                  <IconButton
-                    icon={RotateCcw}
-                    label="Discard changes"
-                    alignTip="end"
-                    onClick={() => {
-                      change(baseline);
-                      select(
-                        baseline.steps.some((s) => s.id === selected)
-                          ? selected
-                          : (orderedSteps(baseline)[0]?.id ?? ''),
-                      );
-                      setSelectedWire('');
-                    }}
-                    disabled={busy || !dirty}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-          {surface === 'compare' && reuseRunVersion}
-          {surface === 'detail' && (
-            <>
-              <span
-                className={styles.version}
-                data-form-run={Boolean(worksheet || hasForm)}
-              >
-                실행 {runId?.slice(0, 8)}
-              </span>
-              {run && (
-                <div
-                  className={styles.runPanels}
-                  role="group"
-                  aria-label="Run panels"
-                >
-                  <IconButton
-                    icon={ListFilter}
-                    label="Jump to…"
-                    aria-haspopup="dialog"
-                    alignTip="end"
-                    onClick={() => setLookup('jump')}
-                  />
-                  {run.results.length > 0 &&
-                    !showDocumentBrowser &&
-                    (!taskFocus || !showRunDetails) && (
-                      <IconButton
-                        icon={Search}
-                        label="Search documents"
-                        aria-haspopup="dialog"
-                        alignTip="end"
-                        onClick={() => setLookup('documents')}
-                      />
+                      )}
+                    {storageFailed && (
+                      <span role="alert">
+                        {' '}
+                        · 임시 보관 실패. 떠나기 전에 흐름을 저장하세요.
+                      </span>
                     )}
-                  {hasDocumentBrowser && (
-                    <IconButton
-                      icon={PanelLeft}
-                      label="Documents"
-                      alignTip="end"
-                      className={styles.panelToggle}
-                      aria-controls="run-document-browser"
-                      aria-expanded={showDocumentBrowser}
-                      onClick={() => {
-                        setHiddenDocumentsRun(
-                          showDocumentBrowser ? run.summary.id : '',
-                        );
-                        if (
-                          !showDocumentBrowser &&
-                          window.matchMedia('(max-width: 800px)').matches
-                        ) {
-                          requestAnimationFrame(() =>
-                            documentBrowser.current?.scrollIntoView({
-                              block: 'start',
-                            }),
-                          );
-                        }
-                      }}
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.workflowListTool}
+                    aria-label="Flow list"
+                    title="Flow list"
+                    aria-expanded={library}
+                    onClick={() => setLibrary(!library)}
+                  >
+                    <ListTree size={16} aria-hidden="true" />
+                    <span className={styles.editorToolLabel}>Flow list</span>
+                  </button>
+                  {draft.projectFolder && (
+                    <ProjectStructure
+                      key={draft.projectFolder.folderKey}
+                      folder={draft.projectFolder}
+                      navigationBlocked={dirty}
+                      openStep={openWorkflow}
                     />
                   )}
-                  <IconButton
-                    icon={PanelRight}
-                    label="Run details"
-                    alignTip="end"
-                    touchLabel="Details"
-                    className={styles.panelToggle}
-                    aria-controls="run-inspector"
-                    aria-expanded={showRunDetails}
-                    onClick={() => {
-                      if (taskFocus)
-                        setDetailsRun(showRunDetails ? '' : run.summary.id);
-                      else
-                        setHiddenDetailsRun(
-                          showRunDetails ? run.summary.id : '',
+                  <div className={styles.buttons} data-compact-tools>
+                    <div className={styles.runOptions}>
+                      <details
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === 'Escape' &&
+                            event.currentTarget.open
+                          ) {
+                            event.stopPropagation();
+                            event.currentTarget.open = false;
+                            event.currentTarget
+                              .querySelector('summary')
+                              ?.focus();
+                          }
+                        }}
+                      >
+                        <summary>
+                          <Settings2 size={16} aria-hidden="true" /> Run
+                          settings
+                        </summary>
+                        <div>
+                          {saved && (
+                            <button
+                              type="button"
+                              disabled={!!startDisabledReason(true)}
+                              title={startDisabledReason(true) || undefined}
+                              onClick={() => prepareGit(saved)}
+                            >
+                              Worktree run
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-expanded={modelOptionsOpen}
+                            aria-controls={modelOptionsId}
+                            onClick={() => {
+                              setModelOptionsOpen(!modelOptionsOpen);
+                              if (!modelOptionsOpen) {
+                                requestAnimationFrame(() =>
+                                  modelOptions.current
+                                    ?.querySelector('select')
+                                    ?.focus(),
+                                );
+                              }
+                            }}
+                          >
+                            GPT settings
+                          </button>
+                          <div
+                            id={modelOptionsId}
+                            ref={modelOptions}
+                            className={styles.modelOptions}
+                            hidden={!modelOptionsOpen}
+                          >
+                            {modelFields}
+                          </div>
+                          {saved && slotInfo}
+                        </div>
+                      </details>
+                    </div>
+                    <IconButton
+                      icon={Undo2}
+                      label="Undo"
+                      onClick={undo}
+                      disabled={busy || history.length === 0}
+                    />
+                    <IconButton
+                      icon={RotateCcw}
+                      label="Discard changes"
+                      alignTip="end"
+                      onClick={() => {
+                        change(baseline);
+                        select(
+                          baseline.steps.some((s) => s.id === selected)
+                            ? selected
+                            : (orderedSteps(baseline)[0]?.id ?? ''),
                         );
+                        setSelectedWire('');
+                      }}
+                      disabled={busy || !dirty}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+            {surface === 'compare' && reuseRunVersion}
+            {surface === 'detail' && (
+              <>
+                <span
+                  className={styles.version}
+                  data-form-run={Boolean(worksheet || hasForm)}
+                >
+                  실행 {runId?.slice(0, 8)}
+                </span>
+                {run && (
+                  <div
+                    className={styles.runPanels}
+                    role="group"
+                    aria-label="Run panels"
+                  >
+                    <IconButton
+                      icon={ListFilter}
+                      label="Jump to…"
+                      aria-haspopup="dialog"
+                      alignTip="end"
+                      onClick={() => setLookup('jump')}
+                    />
+                    {run.results.length > 0 &&
+                      !showDocumentBrowser &&
+                      (!taskFocus || !showRunDetails) && (
+                        <IconButton
+                          icon={Search}
+                          label="Search documents"
+                          aria-haspopup="dialog"
+                          alignTip="end"
+                          onClick={() => setLookup('documents')}
+                        />
+                      )}
+                    {hasDocumentBrowser && (
+                      <IconButton
+                        icon={PanelLeft}
+                        label="Documents"
+                        alignTip="end"
+                        className={styles.panelToggle}
+                        aria-controls="run-document-browser"
+                        aria-expanded={showDocumentBrowser}
+                        onClick={() => {
+                          setHiddenDocumentsRun(
+                            showDocumentBrowser ? run.summary.id : '',
+                          );
+                          if (
+                            !showDocumentBrowser &&
+                            window.matchMedia('(max-width: 800px)').matches
+                          ) {
+                            requestAnimationFrame(() =>
+                              documentBrowser.current?.scrollIntoView({
+                                block: 'start',
+                              }),
+                            );
+                          }
+                        }}
+                      />
+                    )}
+                    <IconButton
+                      icon={PanelRight}
+                      label="Run details"
+                      alignTip="end"
+                      touchLabel="Details"
+                      className={styles.panelToggle}
+                      aria-controls="run-inspector"
+                      aria-expanded={showRunDetails}
+                      onClick={() => {
+                        if (taskFocus)
+                          setDetailsRun(showRunDetails ? '' : run.summary.id);
+                        else
+                          setHiddenDetailsRun(
+                            showRunDetails ? run.summary.id : '',
+                          );
+                      }}
+                    />
+                  </div>
+                )}
+                {run && lookup === 'workflow' && (
+                  <RunWorkflowSwitch
+                    current={run.summary.workflowId}
+                    rows={rows}
+                    close={() => setLookup(undefined)}
+                  />
+                )}
+                {run && lookup === 'jump' && (
+                  <RunJump
+                    key={run.summary.id}
+                    run={run}
+                    steps={executionSteps}
+                    close={() => setLookup(undefined)}
+                  />
+                )}
+                {run && lookup === 'documents' && (
+                  <RunDocumentSearch
+                    key={run.summary.id}
+                    run={run}
+                    close={() => setLookup(undefined)}
+                    open={(file, query) => {
+                      setLookup(undefined);
+                      showFile(file, true, undefined, { query: query ?? '' });
                     }}
                   />
+                )}
+                <div className={styles.buttons}>
+                  {(!taskFocus || !run?.gate) && stopRunButton}
                 </div>
-              )}
-              {run && lookup === 'workflow' && (
-                <RunWorkflowSwitch
-                  current={run.summary.workflowId}
-                  rows={rows}
-                  close={() => setLookup(undefined)}
-                />
-              )}
-              {run && lookup === 'jump' && (
-                <RunJump
-                  key={run.summary.id}
-                  run={run}
-                  steps={executionSteps}
-                  close={() => setLookup(undefined)}
-                />
-              )}
-              {run && lookup === 'documents' && (
-                <RunDocumentSearch
-                  key={run.summary.id}
-                  run={run}
-                  close={() => setLookup(undefined)}
-                  open={(file, query) => {
-                    setLookup(undefined);
-                    showFile(file, true, undefined, { query: query ?? '' });
-                  }}
-                />
-              )}
-              <div className={styles.buttons}>
-                {(!taskFocus || !run?.gate) && stopRunButton}
-              </div>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </header>
         <aside className={styles.workspaceSidebar}>
           <nav className={styles.rail} aria-label="작업공간">
