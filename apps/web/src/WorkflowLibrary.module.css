@@ -450,7 +450,6 @@
   border-top: 1px solid var(--border);
   padding-block: 16px;
 }
-.preview summary,
 .results .history summary {
   width: fit-content;
   cursor: pointer;

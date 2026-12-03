@@ -42,6 +42,13 @@ test('resumes the first unanswered chat message after a reload', async ({
   try {
     await page.goto('/');
     await expect(page).toHaveURL(/#\/new$/);
+    const find = page.getByRole('button', { name: 'Find a Flow', exact: true });
+    await expect(find).toBeEnabled();
+    await find.press('Enter');
+    const match = page.getByRole('dialog', { name: 'Find a Flow' });
+    await expect(match.getByLabel('업무 목표', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(find).toBeFocused();
     const input = page.getByRole('textbox', { name: 'Message', exact: true });
     const send = page.getByRole('button', { name: 'Send message' });
     const thread = page.getByRole('log', { name: 'Conversation' });

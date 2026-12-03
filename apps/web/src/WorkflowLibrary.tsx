@@ -302,11 +302,9 @@ export function WorkflowLibrary({
 
   const [record, setRecord] = useState<WorkflowVersion | null>(null);
   const [exporting, setExporting] = useState<WorkflowVersion | null>(null);
-  const [result, setResult] = useState<{
-    id: string;
-    text: string;
-    file: string;
-  } | null>(null);
+  const [result, setResult] = useState<{ id: string; file: string } | null>(
+    null,
+  );
   const [error, setError] = useState('');
   const [favBusy, setFavBusy] = useState(false);
   useEffect(() => {
@@ -405,16 +403,7 @@ export function WorkflowLibrary({
           c.signal,
         );
         const file = state.results.at(-1);
-        if (!file) return;
-        const text = await (
-          await localRequest(
-            '/runs/' + lastId + '/results/' + file,
-            'GET',
-            undefined,
-            c.signal,
-          )
-        ).text();
-        if (!c.signal.aborted) setResult({ id: lastId, text, file });
+        if (file && !c.signal.aborted) setResult({ id: lastId, file });
       })().catch((e) => {
         if (!c.signal.aborted) setError(e.message);
       });
@@ -1046,37 +1035,27 @@ export function WorkflowLibrary({
               >
                 <h3>Run activity</h3>
                 {last && (
-                  <>
-                    <a
-                      className={styles.resultLink}
-                      aria-label={
-                        'Open result · ' +
-                        last.name +
-                        ' · v' +
-                        last.workflowVersion
-                      }
-                      href={
-                        '#/runs/' +
-                        last.id +
-                        (result?.id === last.id
-                          ? '?file=' + encodeURIComponent(result.file)
-                          : '')
-                      }
-                    >
-                      <FileText size={16} aria-hidden="true" />
-                      {result?.id === last.id ? result.file : 'Latest result'} ·
-                      v{last.workflowVersion}
-                      <ChevronRight size={15} aria-hidden="true" />
-                    </a>
-                    {result?.id === last.id && (
-                      <details className={styles.preview}>
-                        <summary>Preview</summary>
-                        <pre aria-label="마지막 결과 미리보기">
-                          {result.text}
-                        </pre>
-                      </details>
-                    )}
-                  </>
+                  <a
+                    className={styles.resultLink}
+                    aria-label={
+                      'Open result · ' +
+                      last.name +
+                      ' · v' +
+                      last.workflowVersion
+                    }
+                    href={
+                      '#/runs/' +
+                      last.id +
+                      (result?.id === last.id
+                        ? '?file=' + encodeURIComponent(result.file)
+                        : '')
+                    }
+                  >
+                    <FileText size={16} aria-hidden="true" />
+                    {result?.id === last.id ? result.file : 'Latest result'} · v
+                    {last.workflowVersion}
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </a>
                 )}
                 <details className={styles.history}>
                   <summary>Run history ({runs.length})</summary>

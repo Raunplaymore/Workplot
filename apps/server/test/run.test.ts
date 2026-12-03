@@ -843,6 +843,13 @@ test('a session hands its approved brief to exactly one successor and decline en
       });
       const first = await until(inject, id, 'waiting');
       expect(first.gate?.startNextSession).toBe(true);
+      expect((await inject('GET', '/runs')).json()).toContainEqual(
+        expect.objectContaining({
+          id,
+          gateKind: 'review',
+          gateStartsNextSession: true,
+        }),
+      );
       expect(sources).toHaveLength(1);
       const path = '/runs/' + id + '/session-requests';
       const note = {

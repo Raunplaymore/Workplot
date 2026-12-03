@@ -1,20 +1,13 @@
 // Workplot workspace shell and shared status bar.
 import { useEffect, useRef, useState } from 'react';
 import { healthSchema, toolsSchema, type ToolStatus } from '@studio/contracts';
-import {
-  ArrowUpRight,
-  CircleAlert,
-  ClipboardCheck,
-  RotateCw,
-  Wrench,
-} from 'lucide-react';
+import { CircleAlert, RotateCw, Wrench } from 'lucide-react';
 import {
   EditorSettings,
   loadEditorPreferences,
   persistEditorPreferences,
   resetEditorPanelWidth,
 } from './EditorSettings';
-import { RunDetailDialog } from './RunDetailDialog';
 import styles from './App.module.css';
 import { WorkflowStudio, type RunListSnapshot } from './WorkflowStudio';
 
@@ -28,23 +21,12 @@ export function App() {
     rows: null,
     error: '',
   });
-  const [showApprovals, setShowApprovals] = useState(false);
   const [editorVisible, setEditorVisible] = useState(false);
   const [editorPreferences, setEditorPreferences] = useState(
     loadEditorPreferences,
   );
   const [panelWidthRevision, setPanelWidthRevision] = useState(0);
   const connected = connection === 'connected';
-  const pending =
-    connected && !runList.error
-      ? (runList.rows?.filter(
-          (row) =>
-            row.status === 'waiting' &&
-            row.gateKind === 'review' &&
-            !row.quotaRetryAt,
-        ) ?? [])
-      : [];
-  const reviewUrl = (id: string) => '#/runs/' + id + '/review';
   const [tools, setTools] = useState<ToolStatus[] | null>(null);
   const [toolsError, setToolsError] = useState(false);
   const toolsPanel = useRef<HTMLDetailsElement>(null);
@@ -130,7 +112,7 @@ export function App() {
       />
       <footer
         className={styles.footer}
-        data-action={connection === 'offline' || pending.length > 0}
+        data-action={connection === 'offline'}
         data-editor={editorVisible}
       >
         <div className={styles.statusBar}>
@@ -165,63 +147,7 @@ export function App() {
               <RotateCw size={15} aria-hidden="true" /> Reconnect
             </button>
           )}
-          {pending.length > 0 && (
-            <div className={styles.approval}>
-              <span role="status">승인 대기 {pending.length}건</span>
-              {pending.length === 1 ? (
-                <a
-                  className={styles.statusAction}
-                  href={reviewUrl(pending[0]!.id)}
-                  aria-label={'Review · ' + pending[0]!.name}
-                >
-                  <ClipboardCheck size={15} aria-hidden="true" /> Review
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.statusAction}
-                  aria-haspopup="dialog"
-                  onClick={() => setShowApprovals(true)}
-                >
-                  <ClipboardCheck size={15} aria-hidden="true" /> Review
-                </button>
-              )}
-            </div>
-          )}
         </div>
-        {showApprovals && (
-          <RunDetailDialog
-            title="Pending approvals"
-            close={() => setShowApprovals(false)}
-          >
-            {pending.length > 0 ? (
-              <ul className={styles.approvalList} role="list">
-                {pending.map((row) => (
-                  <li key={row.id}>
-                    <a
-                      href={reviewUrl(row.id)}
-                      onClick={() => setShowApprovals(false)}
-                    >
-                      <span>
-                        {row.name}
-                        <small>
-                          v{row.workflowVersion} · {row.id.slice(0, 8)}
-                        </small>
-                      </span>
-                      <ArrowUpRight size={16} aria-hidden="true" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p role="status">
-                {connected && !runList.error && runList.rows
-                  ? '승인 대기가 없습니다.'
-                  : '승인 대기 상태를 확인할 수 없습니다.'}
-              </p>
-            )}
-          </RunDetailDialog>
-        )}
         <div className={styles.footerTools}>
           {editorVisible && (
             <EditorSettings

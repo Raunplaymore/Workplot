@@ -1,6 +1,6 @@
 // New Flow page for drafting results and saving reusable methods.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Lightbulb, Sparkles, X } from 'lucide-react';
+import { Lightbulb, Search, Sparkles, X } from 'lucide-react';
 import {
   chatMethodSchema,
   flowChatReplySchema,
@@ -88,10 +88,12 @@ function restore(): Message[] {
 export function NewFlowChat({
   available,
   dirty,
+  findFlow,
   apply,
 }: {
   available: boolean;
   dirty: boolean;
+  findFlow: () => void;
   apply: (draft: WorkflowDefinition, setup: string[]) => void;
 }) {
   const [messages, setMessages] = useState(restore);
@@ -314,7 +316,7 @@ export function NewFlowChat({
           placeholder={
             latestResult
               ? '이 결과에서 고칠 점을 적어 주세요…'
-              : '자료와 원하는 결과를 함께 적어 주세요…'
+              : '회의 메모에서 결정과 다음 할 일을 정리해 줘'
           }
           value={input}
           maxLength={8000}
@@ -350,6 +352,16 @@ export function NewFlowChat({
         >
           <Lightbulb size={16} aria-hidden="true" /> Tips
         </button>
+        {!messages.length && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={!available || dirty}
+            onClick={findFlow}
+          >
+            <Search size={16} aria-hidden="true" /> Find a Flow
+          </button>
+        )}
         {!latestResult?.saved &&
           messages.some((message) => message.role === 'assistant') && (
             <button

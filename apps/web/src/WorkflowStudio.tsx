@@ -60,7 +60,6 @@ import { NodeShelf } from './NodeShelf';
 import { WorkflowLibrary, MaterialDialog } from './WorkflowLibrary';
 import {
   MemoryStick,
-  Activity,
   Archive,
   ArchiveRestore,
   Inbox,
@@ -179,6 +178,11 @@ const waitingRunLabels = {
   review: { status: '승인 대기', action: 'Open review' },
   unspecified: { status: runLabels.waiting, action: 'View pending step' },
 };
+function pendingStatus(row: RunList[number]) {
+  if (row.gateKind === 'review')
+    return row.gateStartsNextSession ? '다음 회차 승인 대기' : '문서 승인 대기';
+  return waitingRunLabels[row.gateKind ?? 'unspecified'].status;
+}
 function runAction(row: RunList[number]) {
   if (row.status === 'waiting')
     return waitingRunLabels[row.gateKind ?? 'unspecified'].action;
@@ -347,7 +351,7 @@ export function WorkflowStudio({
   }, [initial]);
   const inbox = surface === 'inbox' || (surface === 'detail' && inboxRoute());
   const pending =
-    inbox && connected && !dashboardError
+    connected && !dashboardError
       ? rows?.filter(
           (row) =>
             row.status === 'waiting' && row.gateKind && !row.quotaRetryAt,
@@ -550,6 +554,24 @@ export function WorkflowStudio({
   const documentHeading = useRef<HTMLHeadingElement>(null);
   const runListHeading = useRef<HTMLHeadingElement>(null);
   const reviewPrompt = useRef<HTMLElement>(null);
+  const [reviewAction, setReviewAction] = useState<HTMLButtonElement | null>(
+    null,
+  );
+  const [visibleReviewAction, setVisibleReviewAction] =
+    useState<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!reviewAction) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setVisibleReviewAction(
+          entry!.intersectionRatio >= 0.99 ? reviewAction : null,
+        );
+      },
+      { threshold: 0.99 },
+    );
+    observer.observe(reviewAction);
+    return () => observer.disconnect();
+  }, [reviewAction]);
   const stepPanel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (
@@ -2267,6 +2289,7 @@ export function WorkflowStudio({
               busy || !connected,
             )}
           <ActionButton
+            ref={setReviewAction}
             type="button"
             emphasis={run.gate.startNextSession ? 'secondary' : 'primary'}
             onClick={() => decide({ gateId: run.gate!.id, decision: 'accept' })}
@@ -2634,6 +2657,12 @@ export function WorkflowStudio({
         <a
           href="#/inbox"
           aria-label="Inbox"
+          aria-description={
+            !inbox && pending?.length
+              ? `확인 필요 ${pending.length}건`
+              : undefined
+          }
+          data-pending={!inbox && pending?.length ? pending.length : undefined}
           aria-current={inbox ? 'page' : undefined}
         >
           <Inbox aria-hidden="true" />
@@ -2787,17 +2816,6 @@ export function WorkflowStudio({
                 </small>
               )}
               <div className={styles.headerActions} data-compact-tools>
-                {saved && !dirty && !saving && (
-                  <a
-                    className={styles.viewRuns}
-                    href="#/runs"
-                    aria-label="View Runs"
-                    title="View Runs"
-                  >
-                    <Activity size={16} aria-hidden="true" />
-                    <span className={styles.editorToolLabel}>View Runs</span>
-                  </a>
-                )}
                 <div className={styles.recoveryNotice}>
                   {dirty && restored && <span>이 탭의 편집 내용 복원됨</span>}
                   {olderDraft &&
@@ -2879,22 +2897,6 @@ export function WorkflowStudio({
                         )}
                         <button
                           type="button"
-                          onClick={() => {
-                            setFlowSettings(true);
-                            setProperties(true);
-                            setConnectingProject(true);
-                          }}
-                        >
-                          {draft.projectFolder
-                            ? draft.projectFolder.service +
-                              ' · ' +
-                              draft.projectFolder.folder +
-                              ' · ' +
-                              draft.projectFolder.branch
-                            : 'Connect project folder'}
-                        </button>
-                        <button
-                          type="button"
                           aria-expanded={modelOptionsOpen}
                           aria-controls={modelOptionsId}
                           onClick={() => {
@@ -2961,13 +2963,6 @@ export function WorkflowStudio({
                   Run list
                 </ActionButton>
               )}
-              <ActionButton
-                emphasis={hasCurrentRuns ? 'secondary' : 'primary'}
-                disabled={busy || dirty || !connected || !codexAvailable}
-                onClick={() => setProposalMode('guided')}
-              >
-                <Plus size={16} aria-hidden="true" /> Start with a goal
-              </ActionButton>
             </>
           )}
           {surface === 'compare' && reuseRunVersion}
@@ -3122,6 +3117,7 @@ export function WorkflowStudio({
           <NewFlowChat
             available={connected && codexAvailable}
             dirty={dirty}
+            findFlow={() => setProposalMode('guided')}
             apply={(next, setup) => {
               reset(blank, null);
               setDraft(next);
@@ -3583,9 +3579,14 @@ export function WorkflowStudio({
                     </div>
                   ) : (
                     <p>
-                      {filter === 'all'
-                        ? '첫 문서를 만들려면 ‘Start with a goal’을 선택하세요. 초안을 승인한 뒤 수정안을 비교할 수 있습니다.'
-                        : '해당 상태의 실행이 없습니다.'}
+                      {filter === 'all' ? (
+                        <>
+                          아직 실행 기록이 없습니다.{' '}
+                          <a href="#/new">New Flow</a>
+                        </>
+                      ) : (
+                        '해당 상태의 실행이 없습니다.'
+                      )}
                     </p>
                   )}
                   {pageCount > 1 && (
@@ -4800,11 +4801,7 @@ export function WorkflowStudio({
                         <span>
                           <strong>{row.name}</strong>
                           <small>
-                            {
-                              waitingRunLabels[row.gateKind ?? 'unspecified']
-                                .status
-                            }{' '}
-                            · v{row.workflowVersion}
+                            {pendingStatus(row)} · v{row.workflowVersion}
                           </small>
                         </span>
                       </a>
@@ -5017,7 +5014,14 @@ export function WorkflowStudio({
                       searchMatch={preview.searchMatch}
                       tools={documentTools}
                       onReview={
-                        run?.gate?.kind === 'review' ? goToReview : undefined
+                        run?.gate?.kind === 'review' &&
+                        ((preview.searchMatch &&
+                          preview.name === reviewFile &&
+                          readWorksheet(preview.text)) ||
+                          !reviewAction ||
+                          visibleReviewAction !== reviewAction)
+                          ? goToReview
+                          : undefined
                       }
                       handoff={
                         run?.summary.status === 'completed' &&

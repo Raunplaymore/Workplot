@@ -79,8 +79,7 @@
 }
 
 .statusBar,
-.connection,
-.approval {
+.connection {
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -93,8 +92,7 @@
 }
 
 .connection svg,
-.statusAction svg,
-.approvalList svg {
+.statusAction svg {
   flex: none;
 }
 
@@ -112,14 +110,6 @@
 
 .connection[data-state='connected'] .dot {
   background: var(--success);
-}
-
-.approval {
-  color: var(--attention);
-}
-
-.approval > span {
-  white-space: nowrap;
 }
 
 .statusAction {
@@ -148,39 +138,6 @@
 .statusAction:disabled {
   color: var(--muted);
   cursor: progress;
-}
-
-.approvalList {
-  display: grid;
-  gap: 0.35rem;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.approvalList a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  min-height: 44px;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text);
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.approvalList a:hover {
-  background: var(--wash);
-}
-
-.approvalList small {
-  display: block;
-  margin-top: 0.2rem;
-  color: var(--muted);
 }
 
 .toolsIcon {

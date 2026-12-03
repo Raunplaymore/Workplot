@@ -16,6 +16,12 @@ test('Inbox opens approvals and questions and returns to the queue after a decis
     name: '승인할 플로우',
     gateKind: 'review',
   };
+  const nextSession = {
+    ...approval,
+    id: '00000000-0000-4000-8000-000000000085',
+    name: '다음 회차 플로우',
+    gateStartsNextSession: true,
+  };
   const question = {
     ...common,
     id: '00000000-0000-4000-8000-000000000083',
@@ -52,6 +58,7 @@ test('Inbox opens approvals and questions and returns to the queue after a decis
         approved
           ? { ...approval, status: 'completed', gateKind: undefined }
           : approval,
+        nextSession,
         question,
         quota,
       ],
@@ -75,7 +82,13 @@ test('Inbox opens approvals and questions and returns to the queue after a decis
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/#/inbox');
   const list = page.getByRole('navigation', { name: 'Pending items' });
-  await expect(list.getByRole('link')).toHaveCount(2);
+  await expect(list.getByRole('link')).toHaveCount(3);
+  await expect(list.getByRole('link', { name: /승인할 플로우/ })).toContainText(
+    '문서 승인 대기',
+  );
+  await expect(
+    list.getByRole('link', { name: /다음 회차 플로우/ }),
+  ).toContainText('다음 회차 승인 대기');
   await list.getByRole('link', { name: /승인할 플로우/ }).press('Enter');
   await expect(
     list.getByRole('link', { name: /승인할 플로우/ }),
@@ -87,7 +100,7 @@ test('Inbox opens approvals and questions and returns to the queue after a decis
     .getByRole('button', { name: 'Approve and continue', exact: true })
     .click();
   await expect(page).toHaveURL(/#\/inbox$/);
-  await expect(list.getByRole('link')).toHaveCount(1);
+  await expect(list.getByRole('link')).toHaveCount(2);
   await page.setViewportSize({ width: 320, height: 780 });
   await list.getByRole('link', { name: /답할 플로우/ }).click();
   await expect(

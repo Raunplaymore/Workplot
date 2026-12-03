@@ -1995,7 +1995,10 @@ export function createRunService(
           ...row,
           occupiesSlot: !!active && occupied(active),
           ...(active?.view.summary.id === row.id &&
-            active.view.gate && { gateKind: active.view.gate.kind }),
+            active.view.gate && {
+              gateKind: active.view.gate.kind,
+              gateStartsNextSession: active.view.gate.startNextSession,
+            }),
           status:
             active?.view.summary.id === row.id
               ? active.view.summary.status

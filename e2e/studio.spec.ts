@@ -63,7 +63,7 @@ for (const width of [1440, 390]) {
     await page.goto('/#/runs');
     await expect(
       page.getByRole('button', { name: 'Start with a goal' }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     const panel = page.getByRole('region', { name: '내 에이전트 도구' });
     await expect(panel).toBeHidden();
     const shortcut = page.getByRole('button', { name: 'Check Codex setup' });
@@ -421,6 +421,9 @@ for (const width of [390, 1280]) {
       'aria-current',
       'page',
     );
+    await expect(
+      rail.getByRole('link', { name: 'Inbox', exact: true }),
+    ).toHaveAccessibleDescription('확인 필요 2건');
     const cards = page
       .getByRole('region', { name: '진행 중인 워크플롯' })
       .getByRole('article');
@@ -863,7 +866,7 @@ test('switches workflows and reopens the last run and document', async ({
   ).toBeVisible();
 });
 
-test('status bar opens a single review and lets users choose between multiple approvals', async ({
+test('Inbox badge counts actionable items and leads to the only pending queue', async ({
   page,
 }) => {
   const firstId = '00000000-0000-4000-8000-000000000071';
@@ -878,7 +881,12 @@ test('status bar opens a single review and lets users choose between multiple ap
     status: 'waiting',
     gateKind: 'review',
   };
-  const second = { ...first, id: secondId, name: '검토할 실행 B' };
+  const second = {
+    ...first,
+    id: secondId,
+    name: '검토할 실행 B',
+    gateStartsNextSession: true,
+  };
   let approvals = [first];
   await page.route('**/api/runs', (route) =>
     route.fulfill({
@@ -956,27 +964,33 @@ test('status bar opens a single review and lets users choose between multiple ap
 
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto('/#/design');
-  const footer = page.getByRole('contentinfo');
-  await expect(footer.getByText('승인 대기 1건')).toBeVisible();
-  await footer
-    .getByRole('link', { name: 'Review · 검토할 실행 A' })
-    .press('Enter');
-  await expect(page).toHaveURL(new RegExp(firstId + '/review$'));
+  const inbox = page.getByRole('link', { name: 'Inbox', exact: true });
+  await expect(inbox).toHaveAccessibleDescription('확인 필요 2건');
+  await expect(inbox).toBeInViewport({ ratio: 1 });
+  await inbox.press('Enter');
+  await expect(page).toHaveURL(/#\/inbox$/);
+  await expect(inbox).not.toHaveAttribute('data-pending');
+  const queue = page.getByRole('navigation', { name: 'Pending items' });
+  await expect(queue.getByRole('link')).toHaveCount(2);
+  await expect(queue.getByText('문서 승인 대기 · v1')).toBeVisible();
+  await expect(queue.getByText('답변 대기 · v1')).toBeVisible();
+
+  approvals = [first, second];
+  await expect(queue.getByRole('link')).toHaveCount(3);
+  const next = queue.getByRole('link', { name: /검토할 실행 B/ });
+  await expect(next).toContainText('다음 회차 승인 대기');
+  await next.click();
+  await expect(page).toHaveURL(new RegExp('#/inbox/' + secondId + '/review$'));
   await expect(
     page.getByText('승인할 실제 결과 문서', { exact: true }),
   ).toBeVisible();
-
-  approvals = [first, second];
-  await expect(footer.getByText('승인 대기 2건')).toBeVisible();
-  await footer.getByRole('button', { name: 'Review', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Pending approvals' });
-  await expect(dialog.getByRole('link')).toHaveCount(2);
-  await dialog.getByRole('link', { name: /검토할 실행 B/ }).click();
-  await expect(page).toHaveURL(new RegExp(secondId + '/review$'));
-  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole('contentinfo').getByText('Review', { exact: true }),
+  ).toHaveCount(0);
 
   approvals = [];
-  await expect(footer.getByText(/승인 대기 \d건/)).toBeHidden();
+  await page.getByRole('link', { name: 'Back to Inbox' }).click();
+  await expect(queue.getByRole('link')).toHaveCount(1);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

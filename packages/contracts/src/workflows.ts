@@ -445,6 +445,7 @@ export const runListSchema = z.array(
       name: z.string(),
       quotaRetryAt: z.number().int().positive().nullish(),
       gateKind: z.enum(['review', 'question']).optional(),
+      gateStartsNextSession: z.literal(true).optional(),
       occupiesSlot: z.boolean().optional(),
       isolatedTask: z.uuid().nullish(),
       handoffRunId: z.uuid().nullish(),

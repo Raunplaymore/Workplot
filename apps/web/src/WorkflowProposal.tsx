@@ -22,7 +22,7 @@ export function WorkflowProposal({
   chatDisabled = disabled,
   propose,
   apply,
-  close,
+  close: onClose,
   selectedStep,
   reviewFlow,
 }: {
@@ -48,6 +48,10 @@ export function WorkflowProposal({
   reviewFlow?: (text: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
   const active = useRef<AbortController | null>(null);
   const [previewOpen, setPreviewOpen] = useState(!base);
   const [request, setRequest] = useState(() =>
@@ -296,8 +300,8 @@ export function WorkflowProposal({
       ref={dialog}
       className={styles.proposal}
       onCancel={(event) => {
-        if (saving.current) event.preventDefault();
-        else close();
+        event.preventDefault();
+        if (!saving.current) close();
       }}
       aria-labelledby="proposal-heading"
     >
@@ -309,7 +313,7 @@ export function WorkflowProposal({
           : candidate
             ? candidate.name
             : guidedSave
-              ? 'Start with a goal'
+              ? 'Find a Flow'
               : 'Create flow from goal'}
       </h2>
       {skill && <small>선택한 스킬 · {skill.title}</small>}

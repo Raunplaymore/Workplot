@@ -33,9 +33,9 @@ test('Q36 실제 Codex workplot 설계 와이어와 업무 미실행', async ({ 
     const before = await activity();
     expect(before).toEqual({ versions: 0, runs: 0, workCalls: 0, files: [] });
     const start = (await lines('design-cli.jsonl')).length;
-    await page.goto('/#/runs');
+    await page.goto('/#/new');
     await page
-      .getByRole('button', { name: 'Start with a goal', exact: true })
+      .getByRole('button', { name: 'Find a Flow', exact: true })
       .click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('업무 목표', { exact: true }).fill(goal);
@@ -349,9 +349,9 @@ test('Q39 실제 Codex가 메타정보로 카페 흐름 하나를 추천하고 �
       inputFields: ['재고표'],
     });
     const before = await activity();
-    await page.goto('/');
+    await page.goto('/#/new');
     await page
-      .getByRole('button', { name: 'Start with a goal', exact: true })
+      .getByRole('button', { name: 'Find a Flow', exact: true })
       .click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('업무 목표', { exact: true }).fill(goal);

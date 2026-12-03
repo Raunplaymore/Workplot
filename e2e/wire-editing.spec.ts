@@ -96,10 +96,9 @@ for (const width of [1440, 390]) {
       ? run
       : header.getByRole('group', { name: 'Why this run is unavailable' });
     await expect(nextAction).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(viewRuns).toBeFocused();
-    await expect(viewRuns).toHaveCSS('outline-style', 'solid');
-    await page.keyboard.press('Enter');
+    await expect(viewRuns).toHaveCount(0);
+    const runs = rail.getByRole('link', { name: 'Runs' });
+    await runs.press('Enter');
     await expect(page).toHaveURL(/#\/runs$/);
     await expect(rail.getByRole('link', { name: 'Runs' })).toHaveAttribute(
       'aria-current',
