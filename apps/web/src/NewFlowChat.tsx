@@ -280,7 +280,7 @@ export function NewFlowChat({
                     {m.result.method.review && <p>결과 작성 후 사용자 검토</p>}
                   </details>
                   {m.result.saved && (
-                    <a href={'#/library/' + m.result.id}>Open in Library</a>
+                    <a href={'#/library/' + m.result.id}>Open in Flows</a>
                   )}
                 </footer>
               )}

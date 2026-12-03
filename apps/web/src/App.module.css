@@ -2,12 +2,10 @@
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
 }
 .footer {
-  grid-column: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -68,12 +66,7 @@
   border-top: 1px solid var(--border);
 }
 @media (max-width: 800px) {
-  .app {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 48px minmax(0, 1fr) auto;
-  }
   .footer {
-    grid-column: 1;
     padding-inline: 10px;
   }
 }

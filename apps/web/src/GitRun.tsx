@@ -82,9 +82,7 @@ export function GitRun({
     [preview, setPreview] = useState<GitTarget>(),
     [pending, setPending] = useState(false),
     [issue, setIssue] = useState('');
-  const title = configuring
-    ? '기본 프로젝트 폴더 연결'
-    : 'Run development task';
+  const title = configuring ? '기본 프로젝트 폴더 연결' : 'Worktree run';
   useEffect(() => {
     dialog.current?.showModal();
     let active = true;

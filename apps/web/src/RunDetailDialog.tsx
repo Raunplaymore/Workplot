@@ -5,6 +5,7 @@ import styles from './WorkflowSettingsDialog.module.css';
 
 export function RunDetailDialog({
   title,
+  description,
   close,
   initialFocus,
   compact,
@@ -14,6 +15,7 @@ export function RunDetailDialog({
   children,
 }: {
   title: string;
+  description?: ReactNode;
   close: () => void;
   initialFocus?: RefObject<HTMLElement | null>;
   compact?: boolean;
@@ -36,6 +38,7 @@ export function RunDetailDialog({
     >
       <WorkspaceDialogSurface
         title={title}
+        description={description}
         compact={compact}
         stable={stable}
         footer={footer}

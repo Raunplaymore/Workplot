@@ -41,6 +41,7 @@ import {
   requiredInputFields,
   writableStep,
   workspaceBlockedNote,
+  workFoldersOverlap,
   missingInputFields,
   orderedSteps,
   workflowPlan,
@@ -77,7 +78,14 @@ import {
 type Gate = NonNullable<RunView['gate']>;
 type Document = { file: string; text: string };
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+type WriteScope = {
+  path: string;
+  repositoryId?: string;
+  taskId?: string | null;
+  master?: boolean;
+};
 type Execution = {
+  writeScope?: WriteScope;
   view: RunView;
   controller: AbortController;
   decide?: (decision: RunDecision | undefined) => void;
@@ -224,31 +232,47 @@ export function createRunService(
   }
   const gitIntegration = createGitIntegration(store);
   const worktrees = manageWorktrees(store, root);
-  const blocked = (isolatedTask?: string) => {
-    const active = [...executions.values()].filter(occupied);
-    if (closing || !isolatedTask) return closing || active.length > 0;
-    return active.some(
-      ({ view: { summary: s } }) =>
-        !s.isolatedGit ||
-        s.master ||
-        s.status === 'unknown' ||
-        s.developmentTaskId === isolatedTask,
-    );
-  };
+  function writeScope(summary: RunView['summary']): WriteScope | undefined {
+    const target = summary.requestFiles?.gitTarget;
+    if (target)
+      return {
+        path: target.root,
+        repositoryId: target.repositoryId,
+        taskId: summary.developmentTaskId,
+        master: Boolean(summary.master),
+      };
+    const path = summary.snapshotId
+      ? store.requestWorkspace(summary.snapshotId)
+      : summary.requestFiles?.workspace;
+    return path ? { path } : undefined;
+  }
+  function blocked(scope?: WriteScope, owner?: RunView['summary']) {
+    if (closing) return true;
+    if (!scope) return false;
+    return [...executions.values()].some((execution) => {
+      const s = execution.view.summary;
+      const other = execution.writeScope;
+      if (
+        !other ||
+        !occupied(execution) ||
+        s.id === owner?.id ||
+        (owner?.master &&
+          s.master?.runId === owner.master.runId &&
+          s.status !== 'unknown')
+      )
+        return false;
+      if (scope.repositoryId && other.repositoryId)
+        return (
+          Boolean(scope.taskId && scope.taskId === other.taskId) ||
+          (scope.repositoryId === other.repositoryId &&
+            Boolean(scope.master || other.master || s.status === 'unknown'))
+        );
+      return workFoldersOverlap(scope.path, other.path);
+    });
+  }
   function hasRetrySlot(summary: RunView['summary']) {
-    const id = summary.id;
     return (
-      !closing &&
-      (summary.isolatedGit && !summary.master
-        ? !blocked(summary.developmentTaskId)
-        : ![...executions.values()].some(
-            (e) =>
-              occupied(e) &&
-              (!summary.master ||
-                e.view.summary.master?.runId !== summary.master.runId ||
-                e.view.summary.id === id ||
-                e.view.summary.status === 'unknown'),
-          )) &&
+      !blocked(writeScope(summary), summary) &&
       (!summary.master || !store.masterStopped(summary.master.runId))
     );
   }
@@ -269,6 +293,7 @@ export function createRunService(
     await verifyGit(target, folder, true);
   }
   function track(execution: Execution) {
+    execution.writeScope = writeScope(execution.view.summary);
     for (const [id, entry] of executions)
       if (!occupied(entry)) executions.delete(id);
     executions.set(execution.view.summary.id, execution);
@@ -1994,6 +2019,7 @@ export function createRunService(
         return {
           ...row,
           occupiesSlot: !!active && occupied(active),
+          writeFolder: active?.writeScope?.path,
           ...(active?.view.summary.id === row.id &&
             active.view.gate && {
               gateKind: active.view.gate.kind,
@@ -2077,10 +2103,10 @@ export function createRunService(
       if (
         hash(text) !== parent.completedHashes?.at(-1) ||
         !text.trim() ||
-        text.trim().length > 8000 ||
-        blocked(summary.developmentTaskId)
+        text.trim().length > 8000
       )
         throw new StoreConflict();
+      if (blocked(writeScope(summary), summary)) throw new RetrySlotBusy();
       const child = store.recordNextSession(
         id,
         text.trim(),
@@ -2189,7 +2215,6 @@ export function createRunService(
       if (existingRun) return existingRun;
       store.allowUse(workflowId);
       const isolatedId = requestFiles?.gitTarget ? id : undefined;
-      if (blocked(isolatedId)) throw new StoreConflict();
       const definition = store.executionDefinition(workflowId, version);
       if (
         !definition.steps.some((step) => step.kind === 'task') ||
@@ -2236,7 +2261,16 @@ export function createRunService(
       }
       const duplicate = existing();
       if (duplicate) return duplicate;
-      if (blocked(isolatedId)) throw new StoreConflict();
+      const scope: WriteScope | undefined = target
+        ? {
+            path: target.root,
+            repositoryId: target.repositoryId,
+            taskId: isolatedId,
+          }
+        : snapshot?.workspace
+          ? { path: snapshot.workspace }
+          : undefined;
+      if (blocked(scope)) throw new RetrySlotBusy();
       const record: RunInput = {
         developmentTaskId: isolatedId,
         isolatedGit: target ? true : undefined,
@@ -2346,7 +2380,6 @@ export function createRunService(
           definition,
         };
       });
-      if (blocked()) throw new StoreConflict();
       if (target) await verifyBinding(target, target.path);
       const baseline =
         !target &&
@@ -2360,7 +2393,10 @@ export function createRunService(
       const version = await runner.ready();
       const duplicate = existing();
       if (duplicate) return duplicate;
-      if (blocked()) throw new StoreConflict();
+      const scope = target
+        ? { path: target.root, repositoryId: target.repositoryId, master: true }
+        : undefined;
+      if (blocked(scope)) throw new RetrySlotBusy();
       const master = store.recordMasterRun(
         id,
         planId,
@@ -2376,14 +2412,7 @@ export function createRunService(
     async rerun(id: string, stepId: string, instructions: string) {
       const source = store.run(id);
       const { workflowId, workflowVersion } = source.summary;
-      const isolatedId = source.summary.isolatedGit
-        ? source.summary.developmentTaskId
-        : undefined;
-      if (
-        expired(id) ||
-        source.summary.status !== 'completed' ||
-        blocked(isolatedId)
-      )
+      if (expired(id) || source.summary.status !== 'completed')
         throw new StoreConflict();
       const { definition } = store.workflow(workflowId, workflowVersion);
       const original = definition.steps.find((step) => step.id === stepId);
@@ -2416,7 +2445,8 @@ export function createRunService(
         documents.set(step.id, { file, text });
       }
       const cliVersion = await runner.ready();
-      if (blocked(isolatedId)) throw new StoreConflict();
+      if (blocked(writeScope(source.summary), source.summary))
+        throw new RetrySlotBusy();
       const summary = store.recordRerun(
         {
           workflowId,
@@ -2532,6 +2562,11 @@ export function createRunService(
         (gate.form.field.required || decision.answer !== '응답 생략')
       )
         throw new StoreConflict();
+      if (
+        (decision.decision === 'accept' || decision.decision === 'answer') &&
+        blocked(active.writeScope, active.view.summary)
+      )
+        throw new RetrySlotBusy();
       if (gate.startNextSession && decision.decision === 'accept')
         store.handoffTree(active.view.summary);
       if (gate.kind === 'review' && decision.decision !== 'answer') {

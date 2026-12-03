@@ -25,7 +25,6 @@ import {
   type MenuPosition,
 } from './ActionMenu';
 import {
-  ArrowLeft,
   FileText,
   ListOrdered,
   Repeat2,
@@ -35,6 +34,7 @@ import {
   Ellipsis,
   Plus,
   GitBranch,
+  History,
   Pencil,
   Play,
   Search,
@@ -50,6 +50,8 @@ import {
   requiredInputFields,
   runViewSchema,
   workflowVersionSchema,
+  workFolderContains,
+  workFoldersOverlap,
   type RunList,
   type RunMaterial,
   type WorkflowVersion,
@@ -57,8 +59,8 @@ import {
 import { localJson, localRequest } from './local-request';
 import styles from './WorkflowLibrary.module.css';
 
-function versionStatus(saved: number, runs: RunList | null, detail = false) {
-  const prefix = detail ? '' : '저장 v' + saved + ' · ';
+function versionStatus(saved: number, runs: RunList | null) {
+  const prefix = '저장 v' + saved + ' · ';
   if (!runs) return prefix + '실행 기록 확인 중';
   if (!runs.length) return prefix + '실행 전';
   const last = runs.find((run) => run.status === 'completed');
@@ -253,15 +255,12 @@ export function WorkflowLibrary({
     () => new URLSearchParams(location.hash.split('?')[1]).get('q') ?? '',
   );
   const [choice, updateChoice] = useState(libraryChoice);
-  const [revealChoice, setRevealChoice] = useState(() =>
-    window.matchMedia('(max-width: 800px)').matches ? libraryChoice() : '',
-  );
-  const libraryRef = useRef<HTMLElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
+  const [revealChoice, setRevealChoice] = useState(libraryChoice);
+  const openRow = useRef<HTMLButtonElement>(null);
+  const [panel, setPanel] = useState<'outline' | 'history' | null>(null);
   function setChoice(
     id: string,
-    revealDetail = false,
+    reveal = false,
     nextQuery = query,
     nextFolder = folder,
     replace = false,
@@ -270,29 +269,23 @@ export function WorkflowLibrary({
     if (nextQuery) params.set('q', nextQuery);
     if (nextFolder !== 'active') params.set('folder', nextFolder);
     updateChoice(id);
-    setRevealChoice(revealDetail ? id : '');
+    setRevealChoice(reveal ? id : '');
+    setMenu(null);
+    setPanel(null);
     const url =
       '#/library' + (id ? '/' + id : '') + (params.size ? '?' + params : '');
     if (url !== location.hash)
-      window.history[replace ? 'replaceState' : 'pushState'](
-        window.history.state,
-        '',
-        url,
-      );
+      window.history[replace ? 'replaceState' : 'pushState'](null, '', url);
   }
   useEffect(() => {
     const sync = () => {
       const id = libraryChoice();
       updateChoice(id);
-      setRevealChoice(
-        window.matchMedia('(max-width: 800px)').matches ? id : '',
-      );
+      setRevealChoice(id);
       setFolder(readFolder());
       setQuery(new URLSearchParams(location.hash.split('?')[1]).get('q') ?? '');
       setMenu(null);
-      if (!id && window.matchMedia('(max-width: 800px)').matches) {
-        requestAnimationFrame(() => searchRef.current?.focus());
-      }
+      setPanel(null);
     };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
@@ -330,6 +323,7 @@ export function WorkflowLibrary({
   const terms = search.split(' ');
   const visible = folderEntries
     .filter((entry) => {
+      if (entry.id === choice) return true;
       const text = searchText(
         [
           entry.name,
@@ -350,7 +344,7 @@ export function WorkflowLibrary({
         (activity.get(b.id) ?? '').localeCompare(activity.get(a.id) ?? '') ||
         b.savedAt.localeCompare(a.savedAt),
     );
-  const selected = choice ? requested : visible[0];
+  const selected = requested;
   const id = selected?.id;
   const [requestDraft, setRequestDraft] = useState({ key: '', text: '' });
   const requestKey = id + '/' + selected?.version;
@@ -433,8 +427,8 @@ export function WorkflowLibrary({
     record?.id === id && record?.version === selectedVersion ? record : null;
   useEffect(() => {
     document.title = version
-      ? version.definition.name + ' · Library · Workplot'
-      : 'Library · Workplot';
+      ? version.definition.name + ' · Flows · Workplot'
+      : 'Flows · Workplot';
   }, [version]);
   const menuItem = menu?.item;
   const [loadedMenuVersion, setLoadedMenuVersion] =
@@ -461,18 +455,10 @@ export function WorkflowLibrary({
     return () => c.abort();
   }, [menuItem, menuVersion]);
   useEffect(() => {
-    if (!revealChoice) return;
-    if (revealChoice === choice && !version) return;
+    if (!revealChoice || revealChoice !== choice || !version) return;
+    openRow.current?.focus({ preventScroll: true });
+    openRow.current?.scrollIntoView({ block: 'nearest' });
     setRevealChoice('');
-    const library = libraryRef.current;
-    const summary = summaryRef.current;
-    if (revealChoice !== choice || !library || !summary) return;
-    const view = library.getBoundingClientRect();
-    const bounds = summary.getBoundingClientRect();
-    summary.querySelector('h2')?.focus({ preventScroll: true });
-    if (bounds.top < view.top || bounds.bottom > view.bottom) {
-      summary.scrollIntoView({ block: 'start' });
-    }
   }, [choice, revealChoice, version]);
   async function selectSaved(flow: WorkflowVersion) {
     await refresh();
@@ -506,13 +492,281 @@ export function WorkflowLibrary({
       editSteps={canEdit ? () => edit(version.id) : undefined}
     />
   );
-  return (
-    <section
-      ref={libraryRef}
-      className={styles.library}
-      data-detail={Boolean(choice)}
-      aria-label="플로우 보관함"
+  const expanded = requested && (
+    <article
+      id={'flow-panel-' + choice}
+      className={styles.detail}
+      aria-label={requested.name}
     >
+      {!version && (
+        <p role={error ? 'alert' : 'status'}>
+          {error || '플로우를 불러오는 중…'}
+        </p>
+      )}
+      {version && (
+        <>
+          {activeRun && (
+            <section
+              className={styles.activeStrip}
+              data-waiting={waiting.length > 0}
+              aria-label="Current run"
+            >
+              <span className={styles.sectionLabel}>
+                {waiting.length ? 'Needs attention' : 'Current run'}
+              </span>
+              <nav
+                className={styles.waitingActions}
+                aria-label={
+                  waiting.length ? 'Awaiting input' : 'Current execution'
+                }
+              >
+                {(waiting.length ? waiting : [activeRun]).map((row) => (
+                  <div key={row.id} className={styles.activeRow}>
+                    {row.status === 'waiting' ? (
+                      <WaitingTarget
+                        row={row}
+                        distinguish={
+                          waiting.filter(
+                            (r) => r.workflowVersion === row.workflowVersion,
+                          ).length > 1
+                        }
+                      />
+                    ) : (
+                      <a
+                        className={styles.activeLink}
+                        href={'#/runs/' + row.id}
+                      >
+                        {row.status === 'queued' ? 'Queued' : 'Running'} · v
+                        {row.workflowVersion}
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </a>
+                    )}
+                    {currentFolder !== 'trash' && (
+                      <LibraryAutoSession run={row} />
+                    )}
+                  </div>
+                ))}
+              </nav>
+            </section>
+          )}
+
+          {error && <p role="alert">{error}</p>}
+          {currentFolder !== 'trash' && (
+            <LibraryInputs
+              key={version.id + '/' + version.version}
+              version={version}
+              busy={busy || !hasAssignedTools}
+              starting={starting}
+              developmentBusy={developmentBusy || !hasAssignedTools}
+              start={(material) =>
+                startSaved(
+                  version,
+                  request.trim() || undefined,
+                  attached,
+                  material,
+                )
+              }
+              develop={(material) =>
+                develop(
+                  version,
+                  request.trim() || undefined,
+                  attached,
+                  material,
+                )
+              }
+              slotInfo={slotInfo}
+              blockingRuns={blockingRuns
+                .filter(
+                  (row) =>
+                    attached?.workspace &&
+                    row.writeFolder &&
+                    workFoldersOverlap(attached.workspace, row.writeFolder) &&
+                    !(
+                      row.isolatedTask &&
+                      workFolderContains(row.writeFolder, attached.workspace)
+                    ),
+                )
+                .map((row) => ({
+                  ...row,
+                  name:
+                    entries?.find((entry) => entry.id === row.workflowId)
+                      ?.name ?? row.name,
+                }))}
+              pluginLaunch={runPlugin}
+              customOptions={Boolean(request.trim() || attached)}
+            >
+              {modelControl}
+              <label className={styles.taskRequest}>
+                이번 작업 요청 <small>선택</small>
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={request}
+                  placeholder="이번 실행에서 맡길 일을 적어 주세요."
+                  onChange={(e) =>
+                    setRequestDraft({
+                      key: requestKey,
+                      text: e.target.value,
+                    })
+                  }
+                />
+              </label>
+              <RequestAttachments
+                key={requestKey}
+                value={files ?? { references: [] }}
+                change={(files) => setFilesDraft({ key: requestKey, files })}
+              />
+            </LibraryInputs>
+          )}
+
+          <div className={styles.panelFooter}>
+            {last && (
+              <a
+                className={styles.resultLink}
+                title={result?.id === last.id ? result.file : undefined}
+                aria-label={
+                  'Open result · ' + last.name + ' · v' + last.workflowVersion
+                }
+                href={
+                  '#/runs/' +
+                  last.id +
+                  (result?.id === last.id
+                    ? '?file=' + encodeURIComponent(result.file)
+                    : '')
+                }
+              >
+                <FileText size={16} aria-hidden="true" />
+                Latest result · v{last.workflowVersion}
+                <ChevronRight size={15} aria-hidden="true" />
+              </a>
+            )}
+
+            <div className={styles.detailTools} data-compact-tools>
+              {(!plugin || currentFolder !== 'active') && (
+                <IconButton
+                  icon={Pencil}
+                  label={'Edit saved v' + version.version}
+                  onClick={() => edit(version.id)}
+                  disabled={!canEdit || currentFolder === 'trash'}
+                />
+              )}
+              {currentFolder !== 'trash' && (
+                <LibrarySettings
+                  key={version.id + '/' + version.version}
+                  flow={version}
+                  canEdit={canEdit}
+                  editSettings={editSettings}
+                />
+              )}
+              {currentFolder !== 'trash' && (
+                <IconButton
+                  icon={Download}
+                  label="Export"
+                  aria-haspopup="dialog"
+                  onClick={() => setExporting(version)}
+                />
+              )}
+
+              <IconButton
+                icon={ListOrdered}
+                label="Flow steps"
+                aria-haspopup="dialog"
+                onClick={() => setPanel('outline')}
+              />
+              {runs.length > 0 && (
+                <IconButton
+                  icon={History}
+                  label={'Run history (' + runs.length + ')'}
+                  aria-haspopup="dialog"
+                  onClick={() => setPanel('history')}
+                />
+              )}
+            </div>
+          </div>
+          <WorkflowOrigin
+            key={'origin-' + version.id + '/' + version.version}
+            flow={version}
+          />
+          {plugin ||
+          version.definition.project ||
+          version.definition.tags?.length ? (
+            <small aria-label="Classification">
+              {[
+                plugin && 'Plugin · v' + version.version,
+                version.definition.project,
+                ...(version.definition.tags ?? [])
+                  .filter((tag) => !plugin || tag !== 'plugin')
+                  .map((tag) => '#' + tag),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          ) : null}
+          {plugin && (
+            <dl className={styles.pluginContract}>
+              <dt>Input</dt>
+              <dd>{plugin.input}</dd>
+              <dt>Output</dt>
+              <dd>{plugin.output}</dd>
+            </dl>
+          )}
+          {plugin && pluginActions}
+
+          {panel === 'outline' && (
+            <RunDetailDialog
+              title="Flow steps"
+              description={requested.name}
+              close={() => setPanel(null)}
+            >
+              {version.definition.goal && <p>{version.definition.goal}</p>}
+              <section className={styles.outline} aria-label="Flow outline">
+                <ol>
+                  {orderedSteps(version.definition).map((step) => (
+                    <li key={step.id}>{step.title}</li>
+                  ))}
+                </ol>
+                {requiredInputFields(version.definition).length > 0 && (
+                  <p>
+                    <strong>Required input</strong>
+                    <br />
+                    {requiredInputFields(version.definition).join(' · ')}
+                  </p>
+                )}
+                <WorkflowUsage
+                  key={version.id + '/' + version.version}
+                  id={version.id}
+                />
+              </section>
+            </RunDetailDialog>
+          )}
+          {panel === 'history' && (
+            <RunDetailDialog
+              title="Run history"
+              description={requested.name}
+              close={() => setPanel(null)}
+            >
+              <div className={styles.history}>
+                <ul>
+                  {runs.map((row) => (
+                    <li key={row.id}>
+                      <a href={'#/runs/' + row.id}>
+                        {row.name} · v{row.workflowVersion}
+                      </a>{' '}
+                      <time dateTime={row.recordedAt}>
+                        {new Date(row.recordedAt).toLocaleString('ko-KR')}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </RunDetailDialog>
+          )}
+        </>
+      )}
+    </article>
+  );
+  return (
+    <section className={styles.library} aria-label="Flows">
       {exporting && (
         <WorkflowExport
           flow={exporting}
@@ -525,7 +779,6 @@ export function WorkflowLibrary({
           <label className={styles.search}>
             <Search size={17} aria-hidden="true" />
             <input
-              ref={searchRef}
               type="search"
               aria-label="Search by name, goal, project or tag"
               placeholder="Search flows"
@@ -543,7 +796,7 @@ export function WorkflowLibrary({
                   visible.length === 1
                 ) {
                   e.preventDefault();
-                  setChoice(visible[0]!.id, true);
+                  setChoice(visible[0]!.id, true, query, currentFolder);
                 }
               }}
             />
@@ -557,9 +810,9 @@ export function WorkflowLibrary({
               setMenu(null);
             }}
           >
-            <option value="active">내 플로우</option>
-            <option value="archived">보관함</option>
-            <option value="trash">휴지통</option>
+            <option value="active">Active</option>
+            <option value="archived">Archive</option>
+            <option value="trash">Trash</option>
           </select>
           <div className={styles.libraryActions}>
             <IconButton
@@ -577,6 +830,10 @@ export function WorkflowLibrary({
             {visible.length}개 흐름
           </p>
         )}
+        {choice && entries && !requested && (
+          <p role="alert">이 주소의 플로우를 찾을 수 없습니다.</p>
+        )}
+        {entries && !requested && error && <p role="alert">{error}</p>}
         {entries === null ? (
           error ? (
             <p role="alert">
@@ -622,77 +879,93 @@ export function WorkflowLibrary({
                   r.status === 'waiting' && r.workflowVersion !== item.version,
               );
               return (
-                <li
-                  key={item.id}
-                  data-selected={item.id === id}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setMenu({
-                      item,
-                      position: {
-                        x: e.clientX,
-                        y: e.clientY,
-                        anchor:
-                          e.currentTarget.querySelector(
-                            'button[aria-haspopup="menu"]',
-                          ) ?? undefined,
-                      },
-                    });
-                  }}
-                  onKeyDown={(e) => {
-                    if (
-                      (e.shiftKey && e.key === 'F10') ||
-                      e.key === 'ContextMenu'
-                    ) {
+                <li key={item.id} data-expanded={item.id === choice}>
+                  <div
+                    className={styles.flowRow}
+                    onContextMenu={(e) => {
                       e.preventDefault();
                       setMenu({
                         item,
-                        position: anchorMenu(e.target as Element),
+                        position: {
+                          x: e.clientX,
+                          y: e.clientY,
+                          anchor:
+                            e.currentTarget.querySelector(
+                              'button[aria-haspopup="menu"]',
+                            ) ?? undefined,
+                        },
                       });
-                    }
-                  }}
-                >
-                  <button
-                    onClick={() => void favorite(item)}
-                    data-tip={
-                      item.favorite
-                        ? 'Remove from favorites'
-                        : 'Add to favorites'
-                    }
-                    aria-pressed={item.favorite}
-                    aria-label={item.name + ' · Toggle favorite'}
-                    disabled={favBusy}
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        (e.shiftKey && e.key === 'F10') ||
+                        e.key === 'ContextMenu'
+                      ) {
+                        e.preventDefault();
+                        setMenu({
+                          item,
+                          position: anchorMenu(e.target as Element),
+                        });
+                      }
+                    }}
                   >
-                    <Star
-                      size={16}
-                      fill={item.favorite ? 'currentColor' : 'none'}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <div className={styles.itemInfo}>
                     <button
-                      aria-pressed={item.id === id}
-                      onClick={() => setChoice(item.id, true)}
+                      onClick={() => void favorite(item)}
+                      data-tip={
+                        item.favorite
+                          ? 'Remove from favorites'
+                          : 'Add to favorites'
+                      }
+                      aria-pressed={item.favorite}
+                      aria-label={item.name + ' · Toggle favorite'}
+                      disabled={favBusy}
                     >
-                      <strong>{item.name}</strong>
+                      <Star
+                        size={16}
+                        fill={item.favorite ? 'currentColor' : 'none'}
+                        aria-hidden="true"
+                      />
                     </button>
-                    <small>
-                      {versionStatus(item.version, history)}
-                      {olderPending &&
-                        ' · v' +
-                          olderPending.workflowVersion +
-                          (olderPending.gateKind === 'question'
-                            ? ' 답변 대기'
-                            : ' 승인 대기')}
-                    </small>
+                    <div className={styles.itemInfo}>
+                      <button
+                        ref={item.id === choice ? openRow : undefined}
+                        aria-expanded={item.id === choice}
+                        aria-controls={
+                          item.id === choice
+                            ? 'flow-panel-' + item.id
+                            : undefined
+                        }
+                        onClick={() =>
+                          setChoice(
+                            item.id === choice ? '' : item.id,
+                            false,
+                            query,
+                            currentFolder,
+                          )
+                        }
+                      >
+                        <ChevronRight size={15} aria-hidden="true" />
+                        <strong>{item.name}</strong>
+                      </button>
+                      <small>
+                        {versionStatus(item.version, history)}
+                        {olderPending &&
+                          ' · v' +
+                            olderPending.workflowVersion +
+                            (olderPending.gateKind === 'question'
+                              ? ' 답변 대기'
+                              : ' 승인 대기')}
+                      </small>
+                    </div>
+                    <ActionMenuButton
+                      label={item.name + ' · Menu'}
+                      expanded={menu?.item.id === item.id}
+                      change={(position) =>
+                        setMenu(position ? { item, position } : null)
+                      }
+                    />
                   </div>
-                  <ActionMenuButton
-                    label={item.name + ' · Menu'}
-                    expanded={menu?.item.id === item.id}
-                    change={(position) =>
-                      setMenu(position ? { item, position } : null)
-                    }
-                  />
+                  {item.id === choice && expanded}
                 </li>
               );
             })}
@@ -787,296 +1060,6 @@ export function WorkflowLibrary({
           ]}
         />
       )}
-      <article className={styles.detail}>
-        {choice && (
-          <IconButton
-            icon={ArrowLeft}
-            label="Browse library"
-            className={styles.browseLibrary}
-            onClick={() => {
-              setFolder(currentFolder);
-              setChoice('', false, query, currentFolder);
-              requestAnimationFrame(() => searchRef.current?.focus());
-            }}
-          />
-        )}
-        {choice && !version && !error && (!entries || requested) && (
-          <p role="status">플로우를 불러오는 중…</p>
-        )}
-        {choice && entries && !requested && (
-          <p role="alert">이 주소의 플로우를 찾을 수 없습니다.</p>
-        )}
-        {entries && error && <p role="alert">{error}</p>}
-        {version && (
-          <>
-            <div ref={summaryRef} className={styles.summary}>
-              <header>
-                <div className={styles.summaryInfo}>
-                  <div className={styles.summaryHeading}>
-                    <h2 tabIndex={-1}>{version.definition.name}</h2>
-                    <div className={styles.detailTools} data-compact-tools>
-                      {(!plugin || currentFolder !== 'active') && (
-                        <IconButton
-                          icon={Pencil}
-                          label={'Edit saved v' + version.version}
-                          onClick={() => edit(version.id)}
-                          disabled={!canEdit || currentFolder === 'trash'}
-                        />
-                      )}
-                      {currentFolder !== 'trash' && (
-                        <LibrarySettings
-                          key={version.id + '/' + version.version}
-                          flow={version}
-                          canEdit={canEdit}
-                          editSettings={editSettings}
-                        />
-                      )}
-                      {currentFolder !== 'trash' && (
-                        <IconButton
-                          icon={Download}
-                          label="Export"
-                          aria-haspopup="dialog"
-                          onClick={() => setExporting(version)}
-                        />
-                      )}
-                      {requested && (
-                        <ActionMenuButton
-                          className={styles.detailMenu}
-                          label={requested.name + ' · Menu'}
-                          expanded={menu?.item.id === requested.id}
-                          change={(position) =>
-                            setMenu(
-                              position ? { item: requested, position } : null,
-                            )
-                          }
-                        />
-                      )}
-                    </div>
-                  </div>
-                  <WorkflowOrigin
-                    key={version.id + '/' + version.version}
-                    flow={version}
-                  />
-                  {plugin ||
-                  version.definition.project ||
-                  version.definition.tags?.length ? (
-                    <small aria-label="Classification">
-                      {[
-                        plugin && 'Plugin · v' + version.version,
-                        version.definition.project,
-                        ...(version.definition.tags ?? [])
-                          .filter((tag) => !plugin || tag !== 'plugin')
-                          .map((tag) => '#' + tag),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </small>
-                  ) : null}
-                  {version.definition.goal &&
-                  version.definition.goal.length > 90 ? (
-                    <details
-                      key={version.id + '/' + version.version}
-                      className={styles.goal}
-                    >
-                      <summary>
-                        <span>{version.definition.goal.slice(0, 85)}…</span>
-                      </summary>
-                      <p>{version.definition.goal}</p>
-                    </details>
-                  ) : (
-                    version.definition.goal && <p>{version.definition.goal}</p>
-                  )}
-                  {plugin && (
-                    <dl className={styles.pluginContract}>
-                      <dt>Input</dt>
-                      <dd>{plugin.input}</dd>
-                      <dt>Output</dt>
-                      <dd>{plugin.output}</dd>
-                    </dl>
-                  )}
-                  {plugin && pluginActions}
-                  <small>
-                    {versionStatus(version.version, rows ? runs : null, true)}
-                  </small>
-                </div>
-              </header>
-            </div>
-            {activeRun && (
-              <section
-                className={styles.activeStrip}
-                data-waiting={waiting.length > 0}
-                aria-label="Current run"
-              >
-                <span className={styles.sectionLabel}>
-                  {waiting.length ? 'Needs attention' : 'Current run'}
-                </span>
-                <nav
-                  className={styles.waitingActions}
-                  aria-label={
-                    waiting.length ? 'Awaiting input' : 'Current execution'
-                  }
-                >
-                  {(waiting.length ? waiting : [activeRun]).map((row) => (
-                    <div key={row.id} className={styles.activeRow}>
-                      {row.status === 'waiting' ? (
-                        <WaitingTarget
-                          row={row}
-                          distinguish={
-                            waiting.filter(
-                              (r) => r.workflowVersion === row.workflowVersion,
-                            ).length > 1
-                          }
-                        />
-                      ) : (
-                        <a
-                          className={styles.activeLink}
-                          href={'#/runs/' + row.id}
-                        >
-                          {row.status === 'queued' ? 'Queued' : 'Running'} · v
-                          {row.workflowVersion}
-                          <ChevronRight size={16} aria-hidden="true" />
-                        </a>
-                      )}
-                      {currentFolder !== 'trash' && (
-                        <LibraryAutoSession run={row} />
-                      )}
-                    </div>
-                  ))}
-                </nav>
-              </section>
-            )}
-            <div className={styles.workspace}>
-              {currentFolder !== 'trash' && (
-                <LibraryInputs
-                  key={version.id + '/' + version.version}
-                  version={version}
-                  busy={busy || !hasAssignedTools}
-                  starting={starting}
-                  developmentBusy={developmentBusy || !hasAssignedTools}
-                  start={(material) =>
-                    startSaved(
-                      version,
-                      request.trim() || undefined,
-                      attached,
-                      material,
-                    )
-                  }
-                  develop={(material) =>
-                    develop(
-                      version,
-                      request.trim() || undefined,
-                      attached,
-                      material,
-                    )
-                  }
-                  slotInfo={slotInfo}
-                  blockingRuns={blockingRuns.map((row) => ({
-                    ...row,
-                    name:
-                      entries?.find((entry) => entry.id === row.workflowId)
-                        ?.name ?? row.name,
-                  }))}
-                  pluginLaunch={runPlugin}
-                  customOptions={Boolean(request.trim() || attached)}
-                >
-                  {modelControl}
-                  <label className={styles.taskRequest}>
-                    이번 작업 요청 <small>선택</small>
-                    <textarea
-                      rows={2}
-                      maxLength={2000}
-                      value={request}
-                      placeholder="이번 실행에서 맡길 일을 적어 주세요."
-                      onChange={(e) =>
-                        setRequestDraft({
-                          key: requestKey,
-                          text: e.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <RequestAttachments
-                    key={requestKey}
-                    value={files ?? { references: [] }}
-                    change={(files) =>
-                      setFilesDraft({ key: requestKey, files })
-                    }
-                  />
-                </LibraryInputs>
-              )}
-              <section className={styles.outline} aria-label="Flow outline">
-                <h3>
-                  <ListOrdered size={16} aria-hidden="true" />
-                  Flow
-                </h3>
-                <ol>
-                  {orderedSteps(version.definition).map((step) => (
-                    <li key={step.id}>{step.title}</li>
-                  ))}
-                </ol>
-                {requiredInputFields(version.definition).length > 0 && (
-                  <p>
-                    <strong>Required input</strong>
-                    <br />
-                    {requiredInputFields(version.definition).join(' · ')}
-                  </p>
-                )}
-                <WorkflowUsage
-                  key={version.id + '/' + version.version}
-                  id={version.id}
-                />
-              </section>
-            </div>
-            {runs.length > 0 && (
-              <section
-                key={version.id}
-                className={styles.results}
-                aria-label="Run activity"
-              >
-                <h3>Run activity</h3>
-                {last && (
-                  <a
-                    className={styles.resultLink}
-                    aria-label={
-                      'Open result · ' +
-                      last.name +
-                      ' · v' +
-                      last.workflowVersion
-                    }
-                    href={
-                      '#/runs/' +
-                      last.id +
-                      (result?.id === last.id
-                        ? '?file=' + encodeURIComponent(result.file)
-                        : '')
-                    }
-                  >
-                    <FileText size={16} aria-hidden="true" />
-                    {result?.id === last.id ? result.file : 'Latest result'} · v
-                    {last.workflowVersion}
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </a>
-                )}
-                <details className={styles.history}>
-                  <summary>Run history ({runs.length})</summary>
-                  <ul>
-                    {runs.map((row) => (
-                      <li key={row.id}>
-                        <a href={'#/runs/' + row.id}>
-                          {row.name} · v{row.workflowVersion}
-                        </a>{' '}
-                        <time dateTime={row.recordedAt}>
-                          {new Date(row.recordedAt).toLocaleString('ko-KR')}
-                        </time>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              </section>
-            )}
-          </>
-        )}
-      </article>
     </section>
   );
 }
@@ -1244,6 +1227,7 @@ function RunBlockers({ id, runs }: { id: string; runs: RunList }) {
   return (
     <section className={styles.blockers} aria-labelledby={id}>
       <h4 id={id}>Run blocked</h4>
+      <p id={id + '-reason'}>같은 작업 폴더를 사용 중인 실행이 있습니다.</p>
       <div className={styles.blockerRow} id={id + '-runs'}>
         <BlockingRunLink row={primary} distinguish={distinguish(primary)} />
         {ordered.length > 1 && (
@@ -1325,18 +1309,6 @@ function LibraryInputs({
       : 'Select input';
   return (
     <section className={styles.controls} aria-label="New run">
-      <div className={styles.composerHeading}>
-        <h3>New run</h3>
-        <IconButton
-          icon={SlidersHorizontal}
-          label="Run options"
-          alignTip="end"
-          aria-expanded={optionsOpen}
-          aria-controls={optionsId}
-          data-configured={customOptions || undefined}
-          onClick={() => setOptionsOpen(!optionsOpen)}
-        />
-      </div>
       {(!version.definition.plugin || saved) && (
         <div role="group" aria-label="Input" className={styles.inputBar}>
           <span className={styles.sectionLabel}>Input</span>
@@ -1416,9 +1388,6 @@ function LibraryInputs({
           복사하세요.
         </p>
       )}
-      <div id={optionsId} hidden={!optionsOpen} className={styles.runOptions}>
-        {children}
-      </div>
       <div
         className={styles.summaryActions}
         role="group"
@@ -1431,9 +1400,9 @@ function LibraryInputs({
             indicator="Run"
             className={styles.launch}
             label={starting ? 'Starting…' : 'Run selected input'}
-            disabled={busy || !source}
+            disabled={busy || blocked || !source}
             aria-describedby={
-              blocked ? reasonId + ' ' + reasonId + '-runs' : undefined
+              blocked ? `${reasonId}-reason ${reasonId}-runs` : undefined
             }
             onClick={() => start(material)}
           />
@@ -1441,15 +1410,25 @@ function LibraryInputs({
 
         <IconButton
           icon={GitBranch}
-          label="Run development task"
-          indicator="Dev run"
-          className={
-            blocked && !developmentBusy ? styles.launch : styles.devLaunch
-          }
+          label="Worktree run"
+          indicator="Worktree run"
+          className={styles.devLaunch}
           disabled={developmentBusy}
           onClick={() => develop(material)}
         />
+        <IconButton
+          icon={SlidersHorizontal}
+          label="Run options"
+          alignTip="end"
+          aria-expanded={optionsOpen}
+          aria-controls={optionsId}
+          data-configured={customOptions || undefined}
+          onClick={() => setOptionsOpen(!optionsOpen)}
+        />
         <div className={styles.capacity}>{slotInfo}</div>
+      </div>
+      <div id={optionsId} hidden={!optionsOpen} className={styles.runOptions}>
+        {children}
       </div>
       {blocked && <RunBlockers id={reasonId} runs={blockingRuns} />}
       {adding && (

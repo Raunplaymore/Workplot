@@ -22,7 +22,7 @@ test('saves searchable project and tags with the workflow version', async ({
     .getByRole('button', { name: 'Save', exact: true })
     .click();
   await expect(page.getByText('Saved · v1', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Library', exact: true }).click();
+  await page.getByRole('link', { name: 'Flows', exact: true }).click();
   const search = page.getByRole('searchbox');
   for (const term of [
     'WINTER PLANNING',
@@ -38,12 +38,16 @@ test('saves searchable project and tags with the workflow version', async ({
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByLabel('Classification', { exact: true })).toHaveText(
-      'Winter planning · #triage · #regression',
-    );
+    await expect(
+      page.getByLabel('Classification', { exact: true }),
+    ).toBeHidden();
   }
   await page.reload();
   await expect(search).toHaveValue('regression');
+  await search.press('Enter');
+  await expect(page.getByLabel('Classification', { exact: true })).toHaveText(
+    'Winter planning · #triage · #regression',
+  );
   await page.getByRole('button', { name: 'Edit saved v1' }).click();
   await page
     .getByRole('button', { name: 'Flow settings', exact: true })

@@ -111,7 +111,7 @@ export function RunWorkflowSwitch({
     const isCurrent = id === current;
     const detail = isCurrent
       ? '현재 플로우'
-      : (file ?? (run ? null : 'Library에서 열기'));
+      : (file ?? (run ? null : 'Flows에서 열기'));
     return (
       <li key={id}>
         <a

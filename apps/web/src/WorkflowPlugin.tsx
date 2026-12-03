@@ -428,7 +428,7 @@ function PluginDialog({
         ) : (
           <>
             {targets.every((x) => x.id === flow.id) && (
-              <p role="status">Library에 연결할 플로우를 먼저 저장하세요.</p>
+              <p role="status">연결할 플로우를 Flows에 먼저 저장하세요.</p>
             )}
             <label className={styles.field}>
               Destination flow

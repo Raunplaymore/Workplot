@@ -167,9 +167,12 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
       .getByRole('button', { name: 'Import flow', exact: true })
       .click();
     await expect(dialog).toHaveCount(0);
-    await expect(
-      p.getByRole('heading', { name: 'Review pipeline', exact: true }),
-    ).toBeVisible();
+    const flowRow = p.getByRole('button', {
+      name: 'Review pipeline',
+      exact: true,
+    });
+    const inlinePanel = p.getByRole('article', { name: 'Review pipeline' });
+    await expect(inlinePanel).toBeVisible();
     await expect(
       p.getByText('Imported from v1 · Matches imported version'),
     ).toBeVisible();
@@ -179,25 +182,21 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     await dialog.getByRole('button', { name: 'Open installed flow' }).click();
     await expect(dialog).toHaveCount(0);
     expect(p.url()).toBe(received);
-    await expect(p.getByRole('button', { name: / · Menu$/ })).toHaveCount(1);
     const search = p.getByRole('searchbox');
-    await expect(search).toBeHidden();
-    await p.getByRole('button', { name: 'Browse library' }).press('Enter');
-    await expect(search).toBeFocused();
+    await expect(search).toBeVisible();
     await expect(p.getByRole('button', { name: / · Menu$/ })).toHaveCount(2);
+    await flowRow.press('Enter');
+    await expect(inlinePanel).toHaveCount(0);
     await search.fill('Review pipeline');
-    await expect(
-      p.getByRole('heading', { name: 'Review pipeline' }),
-    ).toBeHidden();
     await search.press('Enter');
-    const heading = p.getByRole('heading', { name: 'Review pipeline' });
-    await expect(heading).toBeFocused();
-    await expect(search).toBeHidden();
+    await expect(flowRow).toBeFocused();
+    await expect(inlinePanel).toBeVisible();
     await p.goBack();
     await expect(search).toHaveValue('Review pipeline');
-    await expect(search).toBeFocused();
+    await expect(inlinePanel).toHaveCount(0);
     await search.press('Enter');
-    await expect(heading).toBeFocused();
+    await expect(flowRow).toBeFocused();
+    await expect(inlinePanel).toBeVisible();
     const composer = p.getByRole('region', { name: 'New run', exact: true });
     const input = composer.getByRole('group', { name: 'Input', exact: true });
     const execution = composer.getByRole('group', { name: 'Execution' });
@@ -215,7 +214,13 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
       .getByPlaceholder('이번 실행에서 맡길 일을 적어 주세요.')
       .fill('Check the selected material');
     await composer.getByRole('button', { name: 'Run options' }).press('Enter');
-    await p.getByRole('button', { name: 'New input', exact: true }).click();
+    const emptyInput = input
+      .getByRole('button', { name: 'New input' })
+      .locator('..');
+    const fieldBounds = (await emptyInput.boundingBox())!;
+    await emptyInput.click({
+      position: { x: fieldBounds.width - 12, y: fieldBounds.height / 2 },
+    });
     await p.getByLabel('이번 작업 자료').fill('New material on the receiver');
     const started = p.waitForRequest(
       (req) =>
@@ -381,7 +386,7 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
       .getByRole('button', { name: 'Save and export plugin' })
       .click();
     await expect(
-      page.getByRole('heading', { name: 'Brief interview', exact: true }),
+      page.getByRole('article', { name: 'Brief interview', exact: true }),
     ).toBeVisible();
 
     const path = join(dir, 'brief.workplot.json');
@@ -516,7 +521,7 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
 
     await dialog.getByRole('button', { name: 'Save new version' }).click();
     await expect(
-      page.getByRole('heading', { name: next.definition.name, exact: true }),
+      page.getByRole('article', { name: next.definition.name, exact: true }),
     ).toBeVisible();
     const parent = await receiver.get('/workflows/' + next.id);
     const call = parent.definition.steps[0];

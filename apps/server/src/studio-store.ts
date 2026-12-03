@@ -528,6 +528,15 @@ export function openStudioStore(db: Database.Database) {
         return summary;
       },
     ).immediate,
+    requestWorkspace(id: string) {
+      const workspace = db
+        .prepare(
+          "SELECT json_extract(data, '$.workspace') FROM request_snapshots WHERE id=?",
+        )
+        .pluck()
+        .get(id);
+      return typeof workspace === 'string' ? workspace : undefined;
+    },
     requestSnapshot(id: string) {
       const raw = db
         .prepare('SELECT data FROM request_snapshots WHERE id=?')

@@ -319,8 +319,8 @@ export function WorkflowProposal({
       {skill && <small>선택한 스킬 · {skill.title}</small>}
       {guidedSave && !candidate && (
         <p>
-          원하는 문서를 한 문장으로 적으세요. 내 플로우에서 맞는 흐름을 먼저
-          찾고, 없으면 새 흐름을 설계합니다.
+          원하는 문서를 한 문장으로 적으세요. Flows에서 맞는 플로우를 먼저 찾고,
+          없으면 새 흐름을 설계합니다.
         </p>
       )}
       {candidate ? (
@@ -356,7 +356,7 @@ export function WorkflowProposal({
       {noMatch && <p>목표에 맞는 저장 흐름이 없어 새 흐름을 설계합니다.</p>}
       {match && (
         <section aria-label="추천 플로우" className={styles.clarification}>
-          <small>내 플로우 · v{match.version}</small>
+          <small>Flows · v{match.version}</small>
           <h3>{match.name}</h3>
           <p>{match.reason}</p>
         </section>
@@ -561,7 +561,7 @@ export function WorkflowProposal({
             ? saving.current
               ? '흐름을 저장하고 있습니다.'
               : searching
-                ? '내 플로우에서 맞는 흐름을 찾고 있습니다.'
+                ? 'Flows에서 맞는 플로우를 찾고 있습니다.'
                 : '요청을 처리하고 있습니다.'
             : candidate
               ? guidedSave

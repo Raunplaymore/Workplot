@@ -56,7 +56,7 @@ test('resumes the first unanswered chat message after a reload', async ({
     const retry = thread.getByRole('button', { name: 'Retry reply' });
 
     await input.fill(prompt);
-    await page.getByRole('link', { name: 'Library', exact: true }).click();
+    await page.getByRole('link', { name: 'Flows', exact: true }).click();
     await expect(page.getByRole('searchbox')).toBeVisible();
     await page.goBack();
     await expect(input).toHaveValue(prompt);

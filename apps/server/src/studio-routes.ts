@@ -245,6 +245,8 @@ export function registerStudioRoutes(
         return reply
           .code(409)
           .send({ error: 'handoff_pending', detail: error.message });
+      if (error instanceof RetrySlotBusy)
+        return reply.code(409).send({ error: 'run_workspace_busy' });
       if (error instanceof StoreConflict)
         return reply.code(409).send({ error: 'stale_version' });
       const status = (error as { statusCode?: number }).statusCode;
@@ -1670,7 +1672,10 @@ export function registerStudioRoutes(
             body.data.instructions,
           );
         } catch (error) {
-          if (error instanceof StoreConflict)
+          if (
+            error instanceof StoreConflict &&
+            !(error instanceof RetrySlotBusy)
+          )
             return reply.code(409).send({ error: 'rerun_conflict' });
           if (error instanceof RunnerError)
             return reply.code(422).send({ error: error.reason });

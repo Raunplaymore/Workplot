@@ -1855,13 +1855,7 @@ export function WorkflowStudio({
   const activeRows =
     rows?.filter((row) => row.occupiesSlot ?? activeStatuses.has(row.status)) ??
     [];
-  const occupyingRun = activeRows[0] ?? (active ? run?.summary : undefined);
   const runListReady = connected && rows !== null && !dashboardError;
-  const gitRunAvailable =
-    runListReady &&
-    activeRows.every(
-      (row) => row.isolatedTask && !row.masterRunId && row.status !== 'unknown',
-    );
   const slotInfo = (
     <>
       <IconButton
@@ -1925,31 +1919,6 @@ export function WorkflowStudio({
     if (starting) return 'Starting the run.';
     if (!connected) return 'Check the local server connection.';
     if (development && !runListReady) return 'Checking active runs.';
-    if (occupyingRun && !(development && gitRunAvailable)) {
-      const label =
-        (occupyingRun.workflowId === saved?.id ? 'This flow' : 'Another flow') +
-        ' v' +
-        occupyingRun.workflowVersion;
-      if (!development && !startDisabledReason(true)) {
-        const state =
-          occupyingRun.status === 'waiting' ? 'awaiting approval' : 'running';
-        return (
-          label +
-          ' is ' +
-          state +
-          '. Choose Run development task to run in a separate Git worktree.'
-        );
-      }
-      if (occupyingRun.status === 'waiting') {
-        if (occupyingRun.id === run?.summary.id && run.gate?.startNextSession)
-          return (
-            label +
-            '이 다음 세션 awaiting approval입니다. 실행 상세에서 ‘이번 세션 마치기’를 선택하면 새 실행을 시작할 수 있습니다.'
-          );
-        return label + ' is awaiting input. Open the pending step in Runs.';
-      }
-      return label + '이 running입니다. 실행 현황에서 진행 상황을 확인하세요.';
-    }
     if (!codexAvailable) return 'Check the Codex connection in Agent tools.';
     if (!saved || dirty) return 'Save the flow first.';
     if (invalidAgent) return 'Assign a tool to each task.';
@@ -2590,58 +2559,6 @@ export function WorkflowStudio({
           }}
         />
       )}
-      <nav className={styles.rail} aria-label="작업공간">
-        <span className={styles.brand} aria-label="Workplot">
-          <WireIcon />
-        </span>
-        <a
-          href="#/runs"
-          aria-label="Runs"
-          aria-current={
-            !inbox &&
-            surface !== 'chat' &&
-            surface !== 'design' &&
-            surface !== 'library'
-              ? 'page'
-              : undefined
-          }
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 4h6v6H3zM13 5h8M13 9h6M3 14h6v6H3zM13 15h8M13 19h6" />
-          </svg>
-          <span aria-hidden="true">Runs</span>
-        </a>
-        <a
-          href="#/library"
-          aria-label="Library"
-          aria-current={surface === 'library' ? 'page' : undefined}
-        >
-          <FolderOpen aria-hidden="true" />
-          <span aria-hidden="true">Library</span>
-        </a>
-        <a
-          href={designUrl(saved?.id)}
-          aria-label="Editor"
-          aria-current={surface === 'design' ? 'page' : undefined}
-        >
-          <WireIcon />
-          <span aria-hidden="true">Editor</span>
-        </a>
-        <a
-          href="#/inbox"
-          aria-label="Inbox"
-          aria-description={
-            !inbox && pending?.length
-              ? `확인 필요 ${pending.length}건`
-              : undefined
-          }
-          data-pending={!inbox && pending?.length ? pending.length : undefined}
-          aria-current={inbox ? 'page' : undefined}
-        >
-          <Inbox aria-hidden="true" />
-          <span aria-hidden="true">Inbox</span>
-        </a>
-      </nav>
       <main
         className={styles.workspace}
         data-inbox={inbox || undefined}
@@ -2674,6 +2591,11 @@ export function WorkflowStudio({
             surface === 'compare'
           }
         >
+          {surface !== 'detail' && surface !== 'compare' && (
+            <span className={styles.brand} aria-hidden="true">
+              <WireIcon />
+            </span>
+          )}
           {(surface === 'detail' || surface === 'compare') && (
             <a
               className={styles.runBack}
@@ -2702,7 +2624,7 @@ export function WorkflowStudio({
               ) : surface === 'chat' ? (
                 'New Flow'
               ) : surface === 'library' ? (
-                '내 플로우'
+                'Flows'
               ) : surface === 'inbox' ? (
                 'Inbox'
               ) : surface === 'monitor' ? (
@@ -2865,7 +2787,7 @@ export function WorkflowStudio({
                             title={startDisabledReason(true) || undefined}
                             onClick={() => prepareGit(saved)}
                           >
-                            Run development task
+                            Worktree run
                           </button>
                         )}
                         <button
@@ -3031,2295 +2953,2399 @@ export function WorkflowStudio({
             </>
           )}
         </header>
-        {waitingForDesign && (
-          <section aria-label="플로우 열기">
-            {routeProblem ? (
-              <>
-                <p role="alert">{routeProblem}</p>
-                <button onClick={() => retryRoute((n) => n + 1)}>
-                  Retry
-                </button>{' '}
-                <a href="#/library">내 플로우</a>
-              </>
-            ) : (
-              <p>플로우를 여는 중…</p>
-            )}
-          </section>
-        )}
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-        {surface === 'design' &&
-          !waitingForDesign &&
-          editorSetup.length > 0 && (
-            <section className={styles.editorSetup} aria-label="Editor setup">
-              <div>
-                <strong>Editor setup</strong>
-                <ul>
-                  {editorSetup.map((item, index) => (
-                    <li key={index}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-              <IconButton
-                icon={X}
-                label="Dismiss setup"
-                onClick={() => setEditorSetup([])}
-              />
+        <aside className={styles.workspaceSidebar}>
+          <nav className={styles.rail} aria-label="작업공간">
+            <a
+              href="#/runs"
+              aria-label="Runs"
+              aria-current={
+                !inbox &&
+                surface !== 'chat' &&
+                surface !== 'design' &&
+                surface !== 'library'
+                  ? 'page'
+                  : undefined
+              }
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 4h6v6H3zM13 5h8M13 9h6M3 14h6v6H3zM13 15h8M13 19h6" />
+              </svg>
+              <span aria-hidden="true">Runs</span>
+            </a>
+            <a
+              href="#/library"
+              aria-label="Flows"
+              aria-current={surface === 'library' ? 'page' : undefined}
+            >
+              <FolderOpen aria-hidden="true" />
+              <span aria-hidden="true">Flows</span>
+            </a>
+            <a
+              href={designUrl(saved?.id)}
+              aria-label="Editor"
+              aria-current={surface === 'design' ? 'page' : undefined}
+            >
+              <WireIcon />
+              <span aria-hidden="true">Editor</span>
+            </a>
+            <a
+              href="#/inbox"
+              aria-label="Inbox"
+              aria-description={
+                !inbox && pending?.length
+                  ? `확인 필요 ${pending.length}건`
+                  : undefined
+              }
+              data-pending={
+                !inbox && pending?.length ? pending.length : undefined
+              }
+              aria-current={inbox ? 'page' : undefined}
+            >
+              <Inbox aria-hidden="true" />
+              <span aria-hidden="true">Inbox</span>
+            </a>
+          </nav>
+        </aside>
+        <div className={styles.workspaceContent}>
+          {waitingForDesign && (
+            <section aria-label="플로우 열기">
+              {routeProblem ? (
+                <>
+                  <p role="alert">{routeProblem}</p>
+                  <button onClick={() => retryRoute((n) => n + 1)}>
+                    Retry
+                  </button>{' '}
+                  <a href="#/library">Flows</a>
+                </>
+              ) : (
+                <p>플로우를 여는 중…</p>
+              )}
             </section>
           )}
-        {surface === 'chat' && (
-          <NewFlowChat
-            available={connected && codexAvailable}
-            dirty={dirty}
-            findFlow={() => setProposalMode('guided')}
-            apply={(next, setup) => {
-              reset(blank, null);
-              setDraft(next);
-              setEditorSetup(setup);
-              select(orderedSteps(next)[0]!.id);
-              location.hash = designUrl();
-            }}
-          />
-        )}
-        {proposalMode && (
-          <WorkflowProposal
-            reuse={
-              proposalMode === 'guided'
-                ? async (match, signal, goal) => {
-                    const version = await localJson(
-                      workflowVersionSchema,
-                      '/workflows/' + match.id + '/versions/' + match.version,
-                      'GET',
-                      undefined,
-                      signal,
-                    );
-                    if (signal.aborted) return;
-                    setError('');
-                    setProposalMode(null);
-                    prepareMaterial(version, undefined, undefined, goal);
-                  }
-                : undefined
-            }
-            guidedSave={
-              proposalMode === 'guided'
-                ? async (definition) => {
-                    const record = await localJson(
-                      workflowVersionSchema,
-                      '/workflows',
-                      'POST',
-                      definition,
-                    );
-                    reset(record.definition, record);
-                    setProposalMode(null);
-                    location.hash = designUrl(record.id);
-                    void updateList().catch((e) => setError(message(e)));
-                  }
-                : undefined
-            }
-            base={null}
-            close={() => setProposalMode(null)}
-            propose={async (
-              request,
-              signal,
-              clarifications,
-              _skill,
-              previous,
-            ) =>
-              (
-                await localRequest(
-                  '/workflow-proposals',
-                  'POST',
-                  {
-                    request,
-                    ...(previous
-                      ? { definition: previous }
-                      : {
-                          mode: 'create',
-                          ...(proposalMode === 'guided' && {
-                            reviewBeforeRevision: true,
-                          }),
-                        }),
-                    ...(clarifications.length && { clarifications }),
-                  },
-                  signal,
-                )
-              ).json()
-            }
-            apply={(next) => {
-              if (proposalMode === 'create') {
-                reset(blank, null);
-                location.hash = designUrl();
-                setDraft(next);
-                select(orderedSteps(next)[0]!.id);
-                setError('');
-              } else change({ ...next, projectFolder: draft.projectFolder });
-              setProposalMode(null);
-            }}
-          />
-        )}
-        {surface === 'design' && connectingProject && (
-          <GitRun
-            configuring
-            project={draft.projectFolder}
-            folder=""
-            request=""
-            flow={draft.name}
-            busy={busy}
-            error={error}
-            onClose={() => setConnectingProject(false)}
-            onStart={(target) =>
-              void perform(async () => {
-                change({
-                  ...draft,
-                  projectFolder: await projectFolder(target),
-                });
-                setConnectingProject(false);
-              })
-            }
-          />
-        )}
-        {gitPrep && (
-          <GitRun
-            flow={
-              gitPrep.version.definition.name + ' · v' + gitPrep.version.version
-            }
-            project={gitPrep.version.definition.projectFolder}
-            folder={gitPrep.files?.workspace ?? ''}
-            request={gitPrep.request ?? ''}
-            error={error}
-            busy={busy}
-            onClose={() => setGitPrep(null)}
-            onStart={(gitTarget, request) => {
-              const files = {
-                ...gitPrep.files,
-                references: gitPrep.files?.references ?? [],
-                workspace: gitTarget.path,
-                gitTarget,
-              };
-              if (
-                (!gitPrep.material &&
-                  !gitPrep.version.definition.input?.trim()) ||
-                (files.handoff &&
-                  missingInputFields(
-                    requiredInputFields(gitPrep.version.definition),
-                    gitPrep.material?.source ?? '',
-                  ).length > 0)
-              ) {
-                prepareMaterial(gitPrep.version, request || undefined, files);
-                setGitPrep(null);
-              } else
-                start(
-                  gitPrep.version,
-                  gitPrep.material,
-                  request || undefined,
-                  files,
-                );
-            }}
-          />
-        )}
-        {materialVersion && !gitPrep && (
-          <MaterialDialog
-            goal={materialGoal}
-            taskRequest={materialRequest}
-            changeRequest={setMaterialRequest}
-            key={materialVersion.id + ':' + materialVersion.version}
-            version={materialVersion}
-            start={(v, m) => start(v, m, materialRequest, materialFiles)}
-            busy={busy}
-            close={() => {
-              setMaterialVersion(null);
-              setError('');
-            }}
-            error={error}
-          />
-        )}
-        {surface === 'library' && (
-          <WorkflowLibrary
-            modelControl={modelControl}
-            rows={rows}
-            blockingRuns={connected && !dashboardError ? activeRows : []}
-            starting={starting}
-            develop={prepareGit}
-            slotInfo={slotInfo}
-            developmentBusy={
-              busy || !connected || !codexAvailable || !gitRunAvailable
-            }
-            startSaved={(v, request, files, material) =>
-              start(v, material, request, files)
-            }
-            prepare={(v, request, files) => {
-              setError('');
-              prepareMaterial(v, request, files);
-            }}
-            edit={openWorkflow}
-            editSettings={(id) => openWorkflow(id, undefined, true)}
-            canEdit={!dirty && !busy && connected}
-            busy={
-              busy ||
-              !connected ||
-              !codexAvailable ||
-              rows === null ||
-              activeRows.length > 0
-            }
-          />
-        )}
-        {surface === 'compare' && runId && (
-          <DocumentComparison key={runId} runId={runId} />
-        )}
-        {surface === 'master' && masterId && (
-          <MasterRun key={masterId} id={masterId} />
-        )}
-        {surface === 'monitor' && (
-          <>
-            <section className={styles.monitor} aria-label="실행 현황">
-              {dirty && (
-                <p>
-                  편집 중인 흐름을 저장하거나 변경을 취소하면 새 목표를 시작할
-                  수 있습니다.
-                </p>
-              )}
-              <section
-                id="run-list"
-                className={styles.runList}
-                aria-label="Run list"
-              >
-                <div
-                  ref={runList}
-                  className={styles.runListHeader}
-                  tabIndex={-1}
-                >
-                  <div className={styles.runFilters}>
-                    {(
-                      [
-                        ['all', 'All runs', latestRows?.length],
-                        [
-                          'running',
-                          'Running',
-                          rows?.filter((row) => running(row.status)).length,
-                        ],
-                        ['waiting', 'Awaiting input', awaitingInput?.length],
-                      ] as const
-                    ).map(([id, label, count]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={filter === id}
-                        aria-controls="run-list-results"
-                        onClick={() => {
-                          setFilter(id);
-                          setPage(1);
-                        }}
-                      >
-                        <span>{label}</span>
-                        <strong>
-                          {connected && !dashboardError ? (count ?? '—') : '—'}
-                        </strong>
-                      </button>
+          {error && (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          )}
+          {surface === 'design' &&
+            !waitingForDesign &&
+            editorSetup.length > 0 && (
+              <section className={styles.editorSetup} aria-label="Editor setup">
+                <div>
+                  <strong>Editor setup</strong>
+                  <ul>
+                    {editorSetup.map((item, index) => (
+                      <li key={index}>{item}</li>
                     ))}
-                  </div>
-                  {connected &&
-                    !dashboardError &&
-                    (visibleRows?.length ?? 0) > runPageSizes[0] && (
-                      <nav
-                        className={styles.pagination}
-                        aria-label="실행 목록 페이지"
-                      >
-                        <select
-                          aria-label="페이지당 실행 개수"
-                          value={pageSize}
-                          onChange={(event) => {
-                            const size = Number(event.target.value);
-                            setPageSize(size);
+                  </ul>
+                </div>
+                <IconButton
+                  icon={X}
+                  label="Dismiss setup"
+                  onClick={() => setEditorSetup([])}
+                />
+              </section>
+            )}
+          {surface === 'chat' && (
+            <NewFlowChat
+              available={connected && codexAvailable}
+              dirty={dirty}
+              findFlow={() => setProposalMode('guided')}
+              apply={(next, setup) => {
+                reset(blank, null);
+                setDraft(next);
+                setEditorSetup(setup);
+                select(orderedSteps(next)[0]!.id);
+                location.hash = designUrl();
+              }}
+            />
+          )}
+          {proposalMode && (
+            <WorkflowProposal
+              reuse={
+                proposalMode === 'guided'
+                  ? async (match, signal, goal) => {
+                      const version = await localJson(
+                        workflowVersionSchema,
+                        '/workflows/' + match.id + '/versions/' + match.version,
+                        'GET',
+                        undefined,
+                        signal,
+                      );
+                      if (signal.aborted) return;
+                      setError('');
+                      setProposalMode(null);
+                      prepareMaterial(version, undefined, undefined, goal);
+                    }
+                  : undefined
+              }
+              guidedSave={
+                proposalMode === 'guided'
+                  ? async (definition) => {
+                      const record = await localJson(
+                        workflowVersionSchema,
+                        '/workflows',
+                        'POST',
+                        definition,
+                      );
+                      reset(record.definition, record);
+                      setProposalMode(null);
+                      location.hash = designUrl(record.id);
+                      void updateList().catch((e) => setError(message(e)));
+                    }
+                  : undefined
+              }
+              base={null}
+              close={() => setProposalMode(null)}
+              propose={async (
+                request,
+                signal,
+                clarifications,
+                _skill,
+                previous,
+              ) =>
+                (
+                  await localRequest(
+                    '/workflow-proposals',
+                    'POST',
+                    {
+                      request,
+                      ...(previous
+                        ? { definition: previous }
+                        : {
+                            mode: 'create',
+                            ...(proposalMode === 'guided' && {
+                              reviewBeforeRevision: true,
+                            }),
+                          }),
+                      ...(clarifications.length && { clarifications }),
+                    },
+                    signal,
+                  )
+                ).json()
+              }
+              apply={(next) => {
+                if (proposalMode === 'create') {
+                  reset(blank, null);
+                  location.hash = designUrl();
+                  setDraft(next);
+                  select(orderedSteps(next)[0]!.id);
+                  setError('');
+                } else change({ ...next, projectFolder: draft.projectFolder });
+                setProposalMode(null);
+              }}
+            />
+          )}
+          {surface === 'design' && connectingProject && (
+            <GitRun
+              configuring
+              project={draft.projectFolder}
+              folder=""
+              request=""
+              flow={draft.name}
+              busy={busy}
+              error={error}
+              onClose={() => setConnectingProject(false)}
+              onStart={(target) =>
+                void perform(async () => {
+                  change({
+                    ...draft,
+                    projectFolder: await projectFolder(target),
+                  });
+                  setConnectingProject(false);
+                })
+              }
+            />
+          )}
+          {gitPrep && (
+            <GitRun
+              flow={
+                gitPrep.version.definition.name +
+                ' · v' +
+                gitPrep.version.version
+              }
+              project={gitPrep.version.definition.projectFolder}
+              folder={gitPrep.files?.workspace ?? ''}
+              request={gitPrep.request ?? ''}
+              error={error}
+              busy={busy}
+              onClose={() => setGitPrep(null)}
+              onStart={(gitTarget, request) => {
+                const files = {
+                  ...gitPrep.files,
+                  references: gitPrep.files?.references ?? [],
+                  workspace: gitTarget.path,
+                  gitTarget,
+                };
+                if (
+                  (!gitPrep.material &&
+                    !gitPrep.version.definition.input?.trim()) ||
+                  (files.handoff &&
+                    missingInputFields(
+                      requiredInputFields(gitPrep.version.definition),
+                      gitPrep.material?.source ?? '',
+                    ).length > 0)
+                ) {
+                  prepareMaterial(gitPrep.version, request || undefined, files);
+                  setGitPrep(null);
+                } else
+                  start(
+                    gitPrep.version,
+                    gitPrep.material,
+                    request || undefined,
+                    files,
+                  );
+              }}
+            />
+          )}
+          {materialVersion && !gitPrep && (
+            <MaterialDialog
+              goal={materialGoal}
+              taskRequest={materialRequest}
+              changeRequest={setMaterialRequest}
+              key={materialVersion.id + ':' + materialVersion.version}
+              version={materialVersion}
+              start={(v, m) => start(v, m, materialRequest, materialFiles)}
+              busy={busy}
+              close={() => {
+                setMaterialVersion(null);
+                setError('');
+              }}
+              error={error}
+            />
+          )}
+          {surface === 'library' && (
+            <WorkflowLibrary
+              modelControl={modelControl}
+              rows={rows}
+              blockingRuns={connected && !dashboardError ? activeRows : []}
+              starting={starting}
+              develop={prepareGit}
+              slotInfo={slotInfo}
+              developmentBusy={busy || !runListReady || !codexAvailable}
+              startSaved={(v, request, files, material) =>
+                start(v, material, request, files)
+              }
+              prepare={(v, request, files) => {
+                setError('');
+                prepareMaterial(v, request, files);
+              }}
+              edit={openWorkflow}
+              editSettings={(id) => openWorkflow(id, undefined, true)}
+              canEdit={!dirty && !busy && connected}
+              busy={busy || !connected || !codexAvailable || rows === null}
+            />
+          )}
+          {surface === 'compare' && runId && (
+            <DocumentComparison key={runId} runId={runId} />
+          )}
+          {surface === 'master' && masterId && (
+            <MasterRun key={masterId} id={masterId} />
+          )}
+          {surface === 'monitor' && (
+            <>
+              <section className={styles.monitor} aria-label="실행 현황">
+                {dirty && (
+                  <p>
+                    편집 중인 흐름을 저장하거나 변경을 취소하면 새 목표를 시작할
+                    수 있습니다.
+                  </p>
+                )}
+                <section
+                  id="run-list"
+                  className={styles.runList}
+                  aria-label="Run list"
+                >
+                  <div
+                    ref={runList}
+                    className={styles.runListHeader}
+                    tabIndex={-1}
+                  >
+                    <div className={styles.runFilters}>
+                      {(
+                        [
+                          ['all', 'All runs', latestRows?.length],
+                          [
+                            'running',
+                            'Running',
+                            rows?.filter((row) => running(row.status)).length,
+                          ],
+                          ['waiting', 'Awaiting input', awaitingInput?.length],
+                        ] as const
+                      ).map(([id, label, count]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          aria-pressed={filter === id}
+                          aria-controls="run-list-results"
+                          onClick={() => {
+                            setFilter(id);
                             setPage(1);
-                            try {
-                              localStorage.setItem(
-                                'workplot.runList.pageSize',
-                                String(size),
-                              );
-                            } catch {}
                           }}
                         >
-                          {runPageSizes.map((size) => (
-                            <option key={size} value={size}>
-                              {size}개씩 보기
-                            </option>
-                          ))}
-                        </select>
+                          <span>{label}</span>
+                          <strong>
+                            {connected && !dashboardError
+                              ? (count ?? '—')
+                              : '—'}
+                          </strong>
+                        </button>
+                      ))}
+                    </div>
+                    {connected &&
+                      !dashboardError &&
+                      (visibleRows?.length ?? 0) > runPageSizes[0] && (
+                        <nav
+                          className={styles.pagination}
+                          aria-label="실행 목록 페이지"
+                        >
+                          <select
+                            aria-label="페이지당 실행 개수"
+                            value={pageSize}
+                            onChange={(event) => {
+                              const size = Number(event.target.value);
+                              setPageSize(size);
+                              setPage(1);
+                              try {
+                                localStorage.setItem(
+                                  'workplot.runList.pageSize',
+                                  String(size),
+                                );
+                              } catch {}
+                            }}
+                          >
+                            {runPageSizes.map((size) => (
+                              <option key={size} value={size}>
+                                {size}개씩 보기
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            aria-label="Previous page"
+                            disabled={currentPage === 1}
+                            onClick={() => setPage(currentPage - 1)}
+                          >
+                            Previous
+                          </button>
+                          <span aria-live="polite">
+                            {currentPage} / {pageCount} 페이지
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="Next page"
+                            disabled={currentPage === pageCount}
+                            onClick={() => setPage(currentPage + 1)}
+                          >
+                            Next
+                          </button>
+                        </nav>
+                      )}
+                  </div>
+                  <div id="run-list-results">
+                    {!connected || dashboardError || rows === null ? (
+                      <p>
+                        {dashboardError ||
+                          (connected
+                            ? '실행 기록을 불러오는 중…'
+                            : '로컬 서버 연결을 확인하세요.')}
+                      </p>
+                    ) : visibleRows?.length ? (
+                      <div className={styles.runTable}>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th scope="col">작업 흐름</th>
+                              <th scope="col" className={styles.runProject}>
+                                Project
+                              </th>
+                              <th scope="col" className={styles.runStatusCell}>
+                                상태
+                              </th>
+                              <th scope="col" className={styles.runStartedAt}>
+                                시작 시각
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pageRows.map((row) => (
+                              <tr key={row.id}>
+                                <td>
+                                  <a
+                                    className={styles.runTitleLink}
+                                    href={'#/runs/' + row.id}
+                                  >
+                                    <strong>{row.name}</strong>{' '}
+                                    <small>v{row.workflowVersion}</small>
+                                  </a>
+                                  {row.previousSessionId && (
+                                    <SessionTrail
+                                      rows={earlierSessions(row)}
+                                      labels={runLabels}
+                                    />
+                                  )}
+                                </td>
+                                <td className={styles.runProject}>
+                                  {row.projectName ? (
+                                    <>
+                                      <span>{row.projectName}</span>
+                                      {row.projectBranch && (
+                                        <small>{row.projectBranch}</small>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span aria-label="연결 프로젝트 없음">
+                                      —
+                                    </span>
+                                  )}
+                                </td>
+                                <td className={styles.runStatusCell}>
+                                  <span
+                                    className={styles.badge}
+                                    data-state={row.status}
+                                    data-approval={
+                                      row.status === 'waiting' &&
+                                      row.gateKind === 'review' &&
+                                      !row.quotaRetryAt
+                                    }
+                                  >
+                                    {row.quotaRetryAt
+                                      ? '한도 대기'
+                                      : row.status === 'waiting'
+                                        ? pendingStatus(row)
+                                        : runLabels[row.status]}
+                                  </span>
+                                </td>
+                                <td>
+                                  <time dateTime={row.recordedAt}>
+                                    {new Date(row.recordedAt).toLocaleString(
+                                      'ko-KR',
+                                    )}
+                                  </time>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p>
+                        {filter === 'all' ? (
+                          <>
+                            아직 실행 기록이 없습니다.{' '}
+                            <a href="#/new">New Flow</a>
+                          </>
+                        ) : (
+                          '해당 상태의 실행이 없습니다.'
+                        )}
+                      </p>
+                    )}
+                    {pageCount > 1 && (
+                      <nav
+                        aria-label="Run list footer"
+                        className={styles.pagination}
+                      >
                         <button
-                          type="button"
-                          aria-label="Previous page"
                           disabled={currentPage === 1}
-                          onClick={() => setPage(currentPage - 1)}
+                          onClick={() => {
+                            setPage(currentPage - 1);
+                            runList.current?.focus();
+                          }}
                         >
                           Previous
                         </button>
-                        <span aria-live="polite">
-                          {currentPage} / {pageCount} 페이지
+                        <span>
+                          {currentPage} / {pageCount}
                         </span>
                         <button
-                          type="button"
-                          aria-label="Next page"
                           disabled={currentPage === pageCount}
-                          onClick={() => setPage(currentPage + 1)}
+                          onClick={() => {
+                            setPage(currentPage + 1);
+                            runList.current?.focus();
+                          }}
                         >
                           Next
                         </button>
                       </nav>
                     )}
-                </div>
-                <div id="run-list-results">
-                  {!connected || dashboardError || rows === null ? (
-                    <p>
-                      {dashboardError ||
-                        (connected
-                          ? '실행 기록을 불러오는 중…'
-                          : '로컬 서버 연결을 확인하세요.')}
-                    </p>
-                  ) : visibleRows?.length ? (
-                    <div className={styles.runTable}>
-                      <table>
-                        <thead>
-                          <tr>
-                            <th scope="col">작업 흐름</th>
-                            <th scope="col" className={styles.runProject}>
-                              Project
-                            </th>
-                            <th scope="col" className={styles.runStatusCell}>
-                              상태
-                            </th>
-                            <th scope="col" className={styles.runStartedAt}>
-                              시작 시각
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {pageRows.map((row) => (
-                            <tr key={row.id}>
-                              <td>
-                                <a
-                                  className={styles.runTitleLink}
-                                  href={'#/runs/' + row.id}
-                                >
-                                  <strong>{row.name}</strong>{' '}
-                                  <small>v{row.workflowVersion}</small>
-                                </a>
-                                {row.previousSessionId && (
-                                  <SessionTrail
-                                    rows={earlierSessions(row)}
-                                    labels={runLabels}
-                                  />
-                                )}
-                              </td>
-                              <td className={styles.runProject}>
-                                {row.projectName ? (
-                                  <>
-                                    <span>{row.projectName}</span>
-                                    {row.projectBranch && (
-                                      <small>{row.projectBranch}</small>
-                                    )}
-                                  </>
-                                ) : (
-                                  <span aria-label="연결 프로젝트 없음">—</span>
-                                )}
-                              </td>
-                              <td className={styles.runStatusCell}>
-                                <span
-                                  className={styles.badge}
-                                  data-state={row.status}
-                                  data-approval={
-                                    row.status === 'waiting' &&
-                                    row.gateKind === 'review' &&
-                                    !row.quotaRetryAt
-                                  }
-                                >
-                                  {row.quotaRetryAt
-                                    ? '한도 대기'
-                                    : row.status === 'waiting'
-                                      ? pendingStatus(row)
-                                      : runLabels[row.status]}
-                                </span>
-                              </td>
-                              <td>
-                                <time dateTime={row.recordedAt}>
-                                  {new Date(row.recordedAt).toLocaleString(
-                                    'ko-KR',
-                                  )}
-                                </time>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <p>
-                      {filter === 'all' ? (
-                        <>
-                          아직 실행 기록이 없습니다.{' '}
-                          <a href="#/new">New Flow</a>
-                        </>
-                      ) : (
-                        '해당 상태의 실행이 없습니다.'
-                      )}
-                    </p>
-                  )}
-                  {pageCount > 1 && (
-                    <nav
-                      aria-label="Run list footer"
-                      className={styles.pagination}
-                    >
-                      <button
-                        disabled={currentPage === 1}
-                        onClick={() => {
-                          setPage(currentPage - 1);
-                          runList.current?.focus();
-                        }}
-                      >
-                        Previous
-                      </button>
-                      <span>
-                        {currentPage} / {pageCount}
-                      </span>
-                      <button
-                        disabled={currentPage === pageCount}
-                        onClick={() => {
-                          setPage(currentPage + 1);
-                          runList.current?.focus();
-                        }}
-                      >
-                        Next
-                      </button>
-                    </nav>
-                  )}
-                  <MasterLinks rows={pageRows} />
-                </div>
-              </section>
-              {connected && !codexAvailable && (
-                <div className={`${styles.buttons} ${styles.codexNotice}`}>
-                  <p>
-                    시작하려면 ‘Agent tools’에서 Codex 설치 상태를 확인하세요.
-                  </p>
-                  <button
-                    type="button"
-                    aria-controls="agent-tools-panel"
-                    onClick={onShowTools}
-                  >
-                    Check Codex setup
-                  </button>
-                </div>
-              )}
-            </section>
-          </>
-        )}
-        {surface === 'design' && !waitingForDesign && (
-          <>
-            {library && (
-              <div className={styles.library}>
-                {button(
-                  'New flow',
-                  () => {
-                    reset(blank, null);
-                    location.hash = designUrl();
-                  },
-                  busy || dirty,
-                )}
-                {button(
-                  'Create flow from goal',
-                  () => setProposalMode('create'),
-                  busy || dirty || !connected || !codexAvailable,
-                )}
-                <label>
-                  저장한 플로우
-                  <select
-                    value={choice}
-                    onChange={(event) => setChoice(event.target.value)}
-                    disabled={busy}
-                  >
-                    <option value="">선택하세요</option>
-                    {list.map((record) => (
-                      <option value={record.id} key={record.id}>
-                        {record.name} · v{record.version}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {button(
-                  'Open flow',
-                  () => openWorkflow(choice),
-                  !choice || dirty || busy,
-                )}
-              </div>
-            )}
-            <section
-              className={styles.editor}
-              data-panel={properties}
-              aria-label="와이어 편집기"
-            >
-              <div id="workflow-wire-canvas" className={styles.canvas}>
-                <div className={styles.canvasTitle}>
-                  <div>
-                    <small>플로우 설계</small>
-                    <h2>와이어 편집기</h2>
+                    <MasterLinks rows={pageRows} />
                   </div>
-                  {chosenWire && (
-                    <ActionMenuButton
-                      label="Wire menu"
-                      expanded={wireMenu?.id === chosenWire.id}
-                      change={(position) =>
-                        setWireMenu(
-                          position ? { id: chosenWire.id, position } : null,
-                        )
-                      }
-                    />
-                  )}
-                  {wireMenu && edges.some((e) => e.id === wireMenu.id) && (
-                    <ActionMenu
-                      position={wireMenu.position}
-                      close={() => setWireMenu(null)}
-                      label="와이어 작업"
-                      items={[
-                        ...(
-                          ['router', 'ai-review', 'task', 'review'] as const
-                        ).map((kind) => ({
-                          label:
-                            'Insert ' +
-                            {
-                              router: 'improvement router',
-                              'ai-review': 'AI review',
-                              task: 'task',
-                              review: 'user review',
-                            }[kind],
-                          disabled: busy || !joined || steps.length >= 32,
-                          action: () =>
-                            add(
-                              kind,
-                              edges.find((e) => e.id === wireMenu.id)?.source,
-                            ),
-                        })),
-                        {
-                          label: 'Disconnect',
-                          divider: true,
-                          disabled: busy,
-                          action: () => disconnect(wireMenu.id),
-                        },
-                      ]}
-                    />
-                  )}
-                  {chosenWire && (
+                </section>
+                {connected && !codexAvailable && (
+                  <div className={`${styles.buttons} ${styles.codexNotice}`}>
+                    <p>
+                      시작하려면 ‘Agent tools’에서 Codex 설치 상태를 확인하세요.
+                    </p>
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() => disconnect(chosenWire.id)}
+                      aria-controls="agent-tools-panel"
+                      onClick={onShowTools}
                     >
-                      <Scissors size={16} aria-hidden="true" /> Disconnect
+                      Check Codex setup
                     </button>
-                  )}
-                  <button
-                    onClick={() => setProperties(!properties)}
-                    aria-expanded={properties}
-                  >
-                    <PanelRight size={16} aria-hidden="true" />{' '}
-                    {properties ? 'Hide properties' : 'Show properties'}
-                  </button>
-                </div>
-                {!joined && (
-                  <strong>
-                    연결되지 않은 흐름 · 모든 단계를 한 줄로 연결하세요.
-                  </strong>
+                  </div>
                 )}
-                <div
-                  className={styles.graph}
-                  ref={graph}
-                  aria-label="작업 흐름 노드"
-                  onKeyDownCapture={(event) => {
-                    const edge = (event.target as Element).closest(
-                      '.react-flow__edge',
-                    );
-                    const id = edge?.getAttribute('data-id');
-                    if (
-                      id &&
-                      ((event.shiftKey && event.key === 'F10') ||
-                        event.key === 'ContextMenu')
-                    ) {
-                      event.preventDefault();
-                      setSelectedWire(id);
-                      setWireMenu({ id, position: anchorMenu(edge!) });
-                      return;
-                    }
-                    if (
-                      id &&
-                      (event.key === 'Delete' || event.key === 'Backspace')
-                    ) {
-                      event.preventDefault();
-                      disconnect(id);
-                    }
-                  }}
-                >
-                  <ReactFlow
-                    key={canvasSession}
-                    onInit={(instance) => {
-                      flow.current = instance;
-                    }}
-                    nodes={nodes}
-                    edges={edges}
-                    onNodesChange={(changes) => {
-                      for (const change of changes) {
-                        if (change.type !== 'dimensions' || !change.dimensions)
-                          continue;
-                        const { id, dimensions } = change;
-                        setNodeSizes((sizes) => {
-                          const prior = sizes[id];
-                          return prior?.width === dimensions.width &&
-                            prior.height === dimensions.height
-                            ? sizes
-                            : { ...sizes, [id]: dimensions };
-                        });
+              </section>
+            </>
+          )}
+          {surface === 'design' && !waitingForDesign && (
+            <>
+              {library && (
+                <div className={styles.library}>
+                  {button(
+                    'New flow',
+                    () => {
+                      reset(blank, null);
+                      location.hash = designUrl();
+                    },
+                    busy || dirty,
+                  )}
+                  {button(
+                    'Create flow from goal',
+                    () => setProposalMode('create'),
+                    busy || dirty || !connected || !codexAvailable,
+                  )}
+                  <label>
+                    저장한 플로우
+                    <select
+                      value={choice}
+                      onChange={(event) => setChoice(event.target.value)}
+                      disabled={busy}
+                    >
+                      <option value="">선택하세요</option>
+                      {list.map((record) => (
+                        <option value={record.id} key={record.id}>
+                          {record.name} · v{record.version}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {button(
+                    'Open flow',
+                    () => openWorkflow(choice),
+                    !choice || dirty || busy,
+                  )}
+                </div>
+              )}
+              <section
+                className={styles.editor}
+                data-panel={properties}
+                aria-label="와이어 편집기"
+              >
+                <div id="workflow-wire-canvas" className={styles.canvas}>
+                  <div className={styles.canvasTitle}>
+                    <div>
+                      <small>플로우 설계</small>
+                      <h2>와이어 편집기</h2>
+                    </div>
+                    {chosenWire && (
+                      <ActionMenuButton
+                        label="Wire menu"
+                        expanded={wireMenu?.id === chosenWire.id}
+                        change={(position) =>
+                          setWireMenu(
+                            position ? { id: chosenWire.id, position } : null,
+                          )
+                        }
+                      />
+                    )}
+                    {wireMenu && edges.some((e) => e.id === wireMenu.id) && (
+                      <ActionMenu
+                        position={wireMenu.position}
+                        close={() => setWireMenu(null)}
+                        label="와이어 작업"
+                        items={[
+                          ...(
+                            ['router', 'ai-review', 'task', 'review'] as const
+                          ).map((kind) => ({
+                            label:
+                              'Insert ' +
+                              {
+                                router: 'improvement router',
+                                'ai-review': 'AI review',
+                                task: 'task',
+                                review: 'user review',
+                              }[kind],
+                            disabled: busy || !joined || steps.length >= 32,
+                            action: () =>
+                              add(
+                                kind,
+                                edges.find((e) => e.id === wireMenu.id)?.source,
+                              ),
+                          })),
+                          {
+                            label: 'Disconnect',
+                            divider: true,
+                            disabled: busy,
+                            action: () => disconnect(wireMenu.id),
+                          },
+                        ]}
+                      />
+                    )}
+                    {chosenWire && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => disconnect(chosenWire.id)}
+                      >
+                        <Scissors size={16} aria-hidden="true" /> Disconnect
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setProperties(!properties)}
+                      aria-expanded={properties}
+                    >
+                      <PanelRight size={16} aria-hidden="true" />{' '}
+                      {properties ? 'Hide properties' : 'Show properties'}
+                    </button>
+                  </div>
+                  {!joined && (
+                    <strong>
+                      연결되지 않은 흐름 · 모든 단계를 한 줄로 연결하세요.
+                    </strong>
+                  )}
+                  <div
+                    className={styles.graph}
+                    ref={graph}
+                    aria-label="작업 흐름 노드"
+                    onKeyDownCapture={(event) => {
+                      const edge = (event.target as Element).closest(
+                        '.react-flow__edge',
+                      );
+                      const id = edge?.getAttribute('data-id');
+                      if (
+                        id &&
+                        ((event.shiftKey && event.key === 'F10') ||
+                          event.key === 'ContextMenu')
+                      ) {
+                        event.preventDefault();
+                        setSelectedWire(id);
+                        setWireMenu({ id, position: anchorMenu(edge!) });
+                        return;
+                      }
+                      if (
+                        id &&
+                        (event.key === 'Delete' || event.key === 'Backspace')
+                      ) {
+                        event.preventDefault();
+                        disconnect(id);
                       }
                     }}
-                    onEdgeContextMenu={(event, edge) => {
-                      event.preventDefault();
-                      select(edge.source);
-                      setSelectedWire(edge.id);
-                      setWireMenu({
-                        id: edge.id,
-                        position: { x: event.clientX, y: event.clientY },
-                      });
-                    }}
-                    onEdgeClick={(_event, edge) => {
-                      select(edge.source);
-                      setProperties(true);
-                      setFlowSettings(false);
-                      setSelectedWire(edge.id);
-                    }}
-                    autoPanOnConnect={false}
-                    reconnectRadius={7}
-                    edgesReconnectable={!busy}
-                    onReconnect={(edge, connection) =>
-                      wire(connection.source, connection.target, edge)
-                    }
-                    nodesConnectable={!busy}
-                    onConnect={({ source, target }) => wire(source, target)}
-                    nodesFocusable={false}
-                    deleteKeyCode={null}
-                    defaultViewport={openingViewport}
-                    onMoveEnd={(_event, next) => {
-                      if (saved) rememberCanvas(saved.id, next);
-                    }}
-                    fitView={!openingViewport}
-                    fitViewOptions={{ maxZoom: 1.25, padding: 0.18 }}
-                    minZoom={0.2}
-                    onNodeClick={(_event, node) => inspect(node.id)}
-                    onPaneClick={() => {
-                      setSelectedWire('');
-                      setProperties(true);
-                      setFlowSettings(true);
-                    }}
-                    onNodeDragStart={(event, node) => {
-                      mouseNodeDrag.current = event instanceof MouseEvent;
-                      select(node.id);
-                      setFlowSettings(false);
-                      setSelectedWire('');
-                    }}
-                    onNodeDrag={(_event, node) =>
-                      setDragging({ id: node.id, position: node.position })
-                    }
-                    onNodeDragStop={(_event, node) => {
-                      mouseNodeDrag.current = false;
-                      setDragging(null);
-                      const item = steps.find(({ id }) => id === node.id);
-                      if (
-                        item &&
-                        (item.position.x !== node.position.x ||
-                          item.position.y !== node.position.y)
-                      )
-                        replaceStep({ ...item, position: node.position });
-                    }}
-                    nodesDraggable={!busy}
                   >
-                    {editorPreferences.grid && (
-                      <Background color="var(--border)" gap={24} />
-                    )}
-                    <Controls showInteractive={false} />
-                  </ReactFlow>
-                </div>
-                <div className={styles.mobileSteps} aria-label="작업 순서">
-                  {paths.map((path) => (
-                    <div className={styles.mobilePath} key={path[0]!.id}>
-                      {!joined && (
-                        <small>
-                          {path.length === 1 ? '연결 없음' : '연결된 단계'}
-                        </small>
+                    <ReactFlow
+                      key={canvasSession}
+                      onInit={(instance) => {
+                        flow.current = instance;
+                      }}
+                      nodes={nodes}
+                      edges={edges}
+                      onNodesChange={(changes) => {
+                        for (const change of changes) {
+                          if (
+                            change.type !== 'dimensions' ||
+                            !change.dimensions
+                          )
+                            continue;
+                          const { id, dimensions } = change;
+                          setNodeSizes((sizes) => {
+                            const prior = sizes[id];
+                            return prior?.width === dimensions.width &&
+                              prior.height === dimensions.height
+                              ? sizes
+                              : { ...sizes, [id]: dimensions };
+                          });
+                        }
+                      }}
+                      onEdgeContextMenu={(event, edge) => {
+                        event.preventDefault();
+                        select(edge.source);
+                        setSelectedWire(edge.id);
+                        setWireMenu({
+                          id: edge.id,
+                          position: { x: event.clientX, y: event.clientY },
+                        });
+                      }}
+                      onEdgeClick={(_event, edge) => {
+                        select(edge.source);
+                        setProperties(true);
+                        setFlowSettings(false);
+                        setSelectedWire(edge.id);
+                      }}
+                      autoPanOnConnect={false}
+                      reconnectRadius={7}
+                      edgesReconnectable={!busy}
+                      onReconnect={(edge, connection) =>
+                        wire(connection.source, connection.target, edge)
+                      }
+                      nodesConnectable={!busy}
+                      onConnect={({ source, target }) => wire(source, target)}
+                      nodesFocusable={false}
+                      deleteKeyCode={null}
+                      defaultViewport={openingViewport}
+                      onMoveEnd={(_event, next) => {
+                        if (saved) rememberCanvas(saved.id, next);
+                      }}
+                      fitView={!openingViewport}
+                      fitViewOptions={{ maxZoom: 1.25, padding: 0.18 }}
+                      minZoom={0.2}
+                      onNodeClick={(_event, node) => inspect(node.id)}
+                      onPaneClick={() => {
+                        setSelectedWire('');
+                        setProperties(true);
+                        setFlowSettings(true);
+                      }}
+                      onNodeDragStart={(event, node) => {
+                        mouseNodeDrag.current = event instanceof MouseEvent;
+                        select(node.id);
+                        setFlowSettings(false);
+                        setSelectedWire('');
+                      }}
+                      onNodeDrag={(_event, node) =>
+                        setDragging({ id: node.id, position: node.position })
+                      }
+                      onNodeDragStop={(_event, node) => {
+                        mouseNodeDrag.current = false;
+                        setDragging(null);
+                        const item = steps.find(({ id }) => id === node.id);
+                        if (
+                          item &&
+                          (item.position.x !== node.position.x ||
+                            item.position.y !== node.position.y)
+                        )
+                          replaceStep({ ...item, position: node.position });
+                      }}
+                      nodesDraggable={!busy}
+                    >
+                      {editorPreferences.grid && (
+                        <Background color="var(--border)" gap={24} />
                       )}
-                      {path.map((item, i) => (
-                        <div key={item.id} style={{ minWidth: 0 }}>
-                          <button
-                            aria-pressed={!flowSettings && item.id === step?.id}
-                            style={{
-                              maxWidth: '100%',
-                              whiteSpace: 'normal',
-                              overflowWrap: 'anywhere',
-                              textAlign: 'start',
-                            }}
-                            onClick={() => {
-                              inspect(item.id);
-                              stepPanel.current?.scrollTo({ top: 0 });
-                            }}
-                          >
-                            <span>
-                              {i + 1}. {item.title || 'Untitled'}
-                              {item.kind === 'task' && (
-                                <small>
-                                  Role · {instructionPreview(item.instructions)}
-                                </small>
-                              )}
-                              {item.kind === 'review' && (
-                                <small style={{ display: 'block' }}>
-                                  User review
-                                </small>
-                              )}
-                            </span>
-                          </button>
-                          {item.kind === 'task' && documentButton(item)}
-                          {i < path.length - 1 && (
-                            <div
-                              className={styles.pathArrow}
-                              aria-label={
-                                item.title + ' → ' + path[i + 1]!.title
-                              }
-                            >
-                              ↓ {item.kind === 'review' && '승인 후'}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>{' '}
-                <details className={styles.plan}>
-                  <summary>Flow brief</summary>
-                  <div className={styles.planBody}>
-                    <label>
-                      업무 목표
-                      <textarea
-                        value={draft.goal ?? ''}
-                        rows={2}
-                        maxLength={1000}
-                        disabled={busy}
-                        onChange={(event) =>
-                          change({ ...draft, goal: event.target.value })
-                        }
-                      />
-                    </label>
-                    <label>
-                      완료 기준
-                      <textarea
-                        value={draft.doneWhen ?? ''}
-                        rows={2}
-                        maxLength={2000}
-                        disabled={busy}
-                        onChange={(event) =>
-                          change({ ...draft, doneWhen: event.target.value })
-                        }
-                      />
-                    </label>
-                    {!joined ? (
-                      <p>
-                        단계를 모두 연결하면 실행 순서와 문서 전달 경로가
-                        표시됩니다.
-                      </p>
-                    ) : (
-                      <ol aria-label="단계별 결과 전달">
-                        {plan.steps.map((item) => (
-                          <li key={item.id}>
-                            <strong>{item.title || 'Untitled'}</strong>
-                            <p>
-                              {item.kind === 'task'
-                                ? '입력: 원본 자료'
-                                : '검토: 사용자 승인'}
-                              {item.inputs.length > 0 &&
-                                ' · ' + item.inputs.map(titleFor).join(', ')}
-                              {item.output && ' → ' + item.output}
-                            </p>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
+                      <Controls showInteractive={false} />
+                    </ReactFlow>
                   </div>
-                </details>
-                <WorkflowProposal
-                  key={editSession}
-                  base={draft}
-                  chatDisabled={busy || !connected || !codexAvailable}
-                  reviewFlow={(text) =>
-                    askEditor(undefined, undefined, undefined, text)
-                  }
-                  selectedStep={
-                    !flowSettings &&
-                    !chosenWire &&
-                    step?.kind === 'task' &&
-                    !step.workflowRef
-                      ? {
-                          title: step.title,
-                          submit: (text) =>
-                            askEditor(step, undefined, undefined, text),
-                        }
-                      : undefined
-                  }
-                  disabled={
-                    busy ||
-                    !connected ||
-                    !codexAvailable ||
-                    !workflowDefinitionSchema.safeParse(draft).success
-                  }
-                  close={() => setEditSession((n) => n + 1)}
-                  propose={async (
-                    request,
-                    signal,
-                    clarifications,
-                    skill,
-                    previous,
-                  ) =>
-                    (
-                      await localRequest(
-                        '/workflow-proposals',
-                        'POST',
-                        {
-                          request,
-                          definition: previous ?? draft,
-                          ...(skill && { designSkill: skill }),
-                          ...(clarifications.length && { clarifications }),
-                        },
-                        signal,
-                      )
-                    ).json()
-                  }
-                  apply={(next) => {
-                    change(next);
-                    setEditSession((n) => n + 1);
-                  }}
-                />
-              </div>
-              {properties && (
-                <RunDivider panel="editor" key={panelWidthRevision} />
-              )}
-              {properties && (
-                <aside
-                  ref={stepPanel}
-                  className={`${styles.inspector} ${styles.editorInspector}`}
-                  aria-label="Editor properties"
-                  data-prompt-size={editorPreferences.prompt}
-                >
-                  <div className={styles.switches}>
-                    <button
-                      aria-pressed={!flowSettings}
-                      onClick={() => setFlowSettings(false)}
-                    >
-                      <SlidersHorizontal size={16} aria-hidden="true" /> Step
-                      properties
-                    </button>
-                    <button
-                      aria-pressed={flowSettings}
-                      onClick={() => setFlowSettings(true)}
-                    >
-                      <Workflow size={16} aria-hidden="true" /> Flow settings
-                    </button>
-                  </div>{' '}
-                  <fieldset className={styles.settings} disabled={busy}>
-                    <legend
-                      className={styles.scopeHeading}
-                      data-scope={flowSettings ? 'workflow' : 'step'}
-                    >
-                      {flowSettings ? (
-                        <Workflow size={18} aria-hidden="true" />
-                      ) : (
-                        <Settings2 size={18} aria-hidden="true" />
-                      )}{' '}
-                      {flowSettings
-                        ? '플로우 정보'
-                        : step?.title || 'Step properties'}
-                    </legend>
-                    {flowSettings && (
-                      <>
-                        <section aria-label="프로젝트 폴더">
-                          <strong>프로젝트 폴더</strong>
-                          <p>
-                            {draft.projectFolder
-                              ? draft.projectFolder.service +
-                                ' · ' +
-                                draft.projectFolder.folder +
-                                ' · 연결 당시 ' +
-                                draft.projectFolder.branch
-                              : '개발 작업에 사용할 기본 Git 폴더를 선택하세요.'}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setConnectingProject(true)}
-                          >
-                            {draft.projectFolder
-                              ? 'Change folder'
-                              : 'Connect folder'}
-                          </button>
-                          {draft.projectFolder && (
+                  <div className={styles.mobileSteps} aria-label="작업 순서">
+                    {paths.map((path) => (
+                      <div className={styles.mobilePath} key={path[0]!.id}>
+                        {!joined && (
+                          <small>
+                            {path.length === 1 ? '연결 없음' : '연결된 단계'}
+                          </small>
+                        )}
+                        {path.map((item, i) => (
+                          <div key={item.id} style={{ minWidth: 0 }}>
                             <button
-                              type="button"
-                              onClick={() =>
-                                change({ ...draft, projectFolder: undefined })
+                              aria-pressed={
+                                !flowSettings && item.id === step?.id
                               }
+                              style={{
+                                maxWidth: '100%',
+                                whiteSpace: 'normal',
+                                overflowWrap: 'anywhere',
+                                textAlign: 'start',
+                              }}
+                              onClick={() => {
+                                inspect(item.id);
+                                stepPanel.current?.scrollTo({ top: 0 });
+                              }}
                             >
-                              Disconnect
-                            </button>
-                          )}
-                        </section>
-                        <section aria-label="세션 반복">
-                          <strong>세션 반복</strong>
-                          <p>
-                            {sessionGate
-                              ? '마지막 인계 문서를 승인하면 같은 버전의 첫 단계부터 다음 회차가 시작됩니다.'
-                              : '현재는 마지막 단계에서 실행이 끝납니다.'}
-                          </p>
-                          {sessionGate ? (
-                            <button
-                              type="button"
-                              onClick={() => inspect(sessionGate.id)}
-                            >
-                              View loop step
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={!joined || steps.length > 30}
-                              onClick={addSessionLoop}
-                            >
-                              Add handoff and loop approval
-                            </button>
-                          )}
-                          {!sessionGate && (!joined || steps.length > 30) && (
-                            <p>
-                              {!joined
-                                ? '먼저 모든 단계를 하나의 흐름으로 연결하세요.'
-                                : '인계와 승인을 추가하려면 두 단계의 여유가 필요합니다.'}
-                            </p>
-                          )}
-                        </section>
-                        <label>
-                          플로우 이름
-                          <input
-                            value={draft.name}
-                            maxLength={100}
-                            onChange={(event) =>
-                              change({ ...draft, name: event.target.value })
-                            }
-                          />
-                        </label>
-                        <WorkflowClassification
-                          key={saved?.id ?? canvasSession}
-                          project={draft.project}
-                          tags={draft.tags}
-                          update={(fields) => change({ ...draft, ...fields })}
-                        />
-                        <label>
-                          새 실행 필수 항목 (쉼표로 구분)
-                          <input
-                            key={JSON.stringify(requiredInputFields(draft))}
-                            defaultValue={requiredInputFields(draft).join(', ')}
-                            placeholder="이번 업무에 필요한 항목을 입력하세요"
-                            onBlur={(e) => {
-                              const fields = [
-                                ...new Set(
-                                  e.target.value
-                                    .split(',')
-                                    .map((f) => f.trim())
-                                    .filter(Boolean),
-                                ),
-                              ];
-                              if (
-                                JSON.stringify(fields) !==
-                                JSON.stringify(requiredInputFields(draft))
-                              )
-                                change({ ...draft, inputFields: fields });
-                            }}
-                          />
-                        </label>
-                        <label>
-                          입력 자료
-                          <textarea
-                            value={draft.input ?? ''}
-                            maxLength={8000}
-                            rows={3}
-                            onChange={(event) =>
-                              change({ ...draft, input: event.target.value })
-                            }
-                          />
-                        </label>
-                      </>
-                    )}
-                    {!flowSettings && (
-                      <label>
-                        편집할 단계
-                        <select
-                          value={step?.id ?? ''}
-                          onChange={(event) => inspect(event.target.value)}
-                        >
-                          {steps.map((item, i) => (
-                            <option value={item.id} key={item.id}>
-                              {joined ? i + 1 + '. ' : ''}
-                              {item.title || 'Untitled'}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    {step && !flowSettings && (
-                      <StepProperties
-                        key={step.id}
-                        roleContent={
-                          <>
-                            {step.kind === 'task' && !step.workflowRef && (
-                              <NodeInstructions
-                                draftKey={(saved?.id ?? 'new') + ':' + step.id}
-                                key={canvasSession + ':' + step.id}
-                                title={step.title}
-                                context={JSON.stringify({
-                                  workflow: draft.name,
-                                  goal: draft.goal,
-                                  doneWhen: draft.doneWhen,
-                                  inputs: step.inputFrom?.map(titleFor),
-                                  connections: draft.links
-                                    .filter(
-                                      ({ from, to }) =>
-                                        from === step.id || to === step.id,
-                                    )
-                                    .map(({ from, to }) => [
-                                      titleFor(from),
-                                      titleFor(to),
-                                    ]),
-                                  nextRole: steps.find(
-                                    (item) =>
-                                      item.id ===
-                                      draft.links.find(
-                                        (link) => link.from === step.id,
-                                      )?.to,
-                                  )?.kind,
-                                })}
-                                value={step.instructions}
-                                change={(instructions) =>
-                                  replaceStep({ ...step, instructions })
-                                }
-                                available={connected && codexAvailable}
-                                actions={
-                                  <QuestionSetEditor
-                                    fields={step.questionSet ?? []}
-                                    save={(questionSet) =>
-                                      replaceStep({
-                                        ...step,
-                                        questionSet: questionSet.length
-                                          ? questionSet
-                                          : undefined,
-                                      })
-                                    }
-                                  />
-                                }
-                              />
-                            )}
-                            <label>
-                              단계 제목
-                              <input
-                                value={step.title}
-                                maxLength={100}
-                                onChange={(event) =>
-                                  replaceStep({
-                                    ...step,
-                                    title: event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-                            {step.kind === 'task' && step.improvementRoutes && (
-                              <fieldset>
-                                <legend>개선 경로 선택 조건과 역할</legend>
-                                {(['screen', 'feature'] as const).map(
-                                  (route) => (
-                                    <label key={route}>
-                                      {route === 'screen'
-                                        ? '화면 개선'
-                                        : '기능 개선'}
-                                      <textarea
-                                        value={step.improvementRoutes![route]}
-                                        maxLength={2000}
-                                        onChange={(e) =>
-                                          replaceStep({
-                                            ...step,
-                                            improvementRoutes: {
-                                              ...step.improvementRoutes!,
-                                              [route]: e.target.value,
-                                            },
-                                          })
-                                        }
-                                      />
-                                    </label>
-                                  ),
+                              <span>
+                                {i + 1}. {item.title || 'Untitled'}
+                                {item.kind === 'task' && (
+                                  <small>
+                                    Role ·{' '}
+                                    {instructionPreview(item.instructions)}
+                                  </small>
                                 )}
-                              </fieldset>
-                            )}
-                            {step.kind === 'task' && (
-                              <>
-                                {saved && (
-                                  <section aria-label="실행 결과">
-                                    <strong>실행 결과</strong>
-                                    {documentButton(step)}
-                                  </section>
+                                {item.kind === 'review' && (
+                                  <small style={{ display: 'block' }}>
+                                    User review
+                                  </small>
                                 )}
-                                {!saved && (
-                                  <p>
-                                    흐름을 저장하고 실행하면 이곳에서 결과
-                                    문서를 읽을 수 있습니다.
-                                  </p>
-                                )}
-                              </>
-                            )}
-                          </>
-                        }
-                        connections={
-                          <>
-                            <label>
-                              다음 단계 연결
-                              <select
-                                value={
-                                  draft.links.find(
-                                    (link) => link.from === step.id,
-                                  )?.to ?? ''
-                                }
-                                onChange={(event) =>
-                                  wire(step.id, event.target.value)
+                              </span>
+                            </button>
+                            {item.kind === 'task' && documentButton(item)}
+                            {i < path.length - 1 && (
+                              <div
+                                className={styles.pathArrow}
+                                aria-label={
+                                  item.title + ' → ' + path[i + 1]!.title
                                 }
                               >
-                                <option value="">연결 없음</option>
-                                {steps
-                                  .filter((item) => item.id !== step.id)
-                                  .map((item) => (
-                                    <option key={item.id} value={item.id}>
-                                      {item.title || 'Untitled'}
-                                    </option>
-                                  ))}
-                              </select>
-                            </label>
-                            {step.kind === 'review' &&
-                              !draft.links.some(
-                                (link) => link.from === step.id,
-                              ) && (
-                                <label>
-                                  <input
-                                    type="checkbox"
-                                    checked={!!step.startNextSession}
-                                    onChange={(event) =>
-                                      replaceStep({
-                                        ...step,
-                                        startNextSession: event.target.checked
-                                          ? true
-                                          : undefined,
-                                      })
-                                    }
-                                  />
-                                  승인한 인계 문서로 다음 세션 시작
-                                </label>
+                                ↓ {item.kind === 'review' && '승인 후'}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>{' '}
+                  <details className={styles.plan}>
+                    <summary>Flow brief</summary>
+                    <div className={styles.planBody}>
+                      <label>
+                        업무 목표
+                        <textarea
+                          value={draft.goal ?? ''}
+                          rows={2}
+                          maxLength={1000}
+                          disabled={busy}
+                          onChange={(event) =>
+                            change({ ...draft, goal: event.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        완료 기준
+                        <textarea
+                          value={draft.doneWhen ?? ''}
+                          rows={2}
+                          maxLength={2000}
+                          disabled={busy}
+                          onChange={(event) =>
+                            change({ ...draft, doneWhen: event.target.value })
+                          }
+                        />
+                      </label>
+                      {!joined ? (
+                        <p>
+                          단계를 모두 연결하면 실행 순서와 문서 전달 경로가
+                          표시됩니다.
+                        </p>
+                      ) : (
+                        <ol aria-label="단계별 결과 전달">
+                          {plan.steps.map((item) => (
+                            <li key={item.id}>
+                              <strong>{item.title || 'Untitled'}</strong>
+                              <p>
+                                {item.kind === 'task'
+                                  ? '입력: 원본 자료'
+                                  : '검토: 사용자 승인'}
+                                {item.inputs.length > 0 &&
+                                  ' · ' + item.inputs.map(titleFor).join(', ')}
+                                {item.output && ' → ' + item.output}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  </details>
+                  <WorkflowProposal
+                    key={editSession}
+                    base={draft}
+                    chatDisabled={busy || !connected || !codexAvailable}
+                    reviewFlow={(text) =>
+                      askEditor(undefined, undefined, undefined, text)
+                    }
+                    selectedStep={
+                      !flowSettings &&
+                      !chosenWire &&
+                      step?.kind === 'task' &&
+                      !step.workflowRef
+                        ? {
+                            title: step.title,
+                            submit: (text) =>
+                              askEditor(step, undefined, undefined, text),
+                          }
+                        : undefined
+                    }
+                    disabled={
+                      busy ||
+                      !connected ||
+                      !codexAvailable ||
+                      !workflowDefinitionSchema.safeParse(draft).success
+                    }
+                    close={() => setEditSession((n) => n + 1)}
+                    propose={async (
+                      request,
+                      signal,
+                      clarifications,
+                      skill,
+                      previous,
+                    ) =>
+                      (
+                        await localRequest(
+                          '/workflow-proposals',
+                          'POST',
+                          {
+                            request,
+                            definition: previous ?? draft,
+                            ...(skill && { designSkill: skill }),
+                            ...(clarifications.length && { clarifications }),
+                          },
+                          signal,
+                        )
+                      ).json()
+                    }
+                    apply={(next) => {
+                      change(next);
+                      setEditSession((n) => n + 1);
+                    }}
+                  />
+                </div>
+                {properties && (
+                  <RunDivider panel="editor" key={panelWidthRevision} />
+                )}
+                {properties && (
+                  <aside
+                    ref={stepPanel}
+                    className={`${styles.inspector} ${styles.editorInspector}`}
+                    aria-label="Editor properties"
+                    data-prompt-size={editorPreferences.prompt}
+                  >
+                    <div className={styles.switches}>
+                      <button
+                        aria-pressed={!flowSettings}
+                        onClick={() => setFlowSettings(false)}
+                      >
+                        <SlidersHorizontal size={16} aria-hidden="true" /> Step
+                        properties
+                      </button>
+                      <button
+                        aria-pressed={flowSettings}
+                        onClick={() => setFlowSettings(true)}
+                      >
+                        <Workflow size={16} aria-hidden="true" /> Flow settings
+                      </button>
+                    </div>{' '}
+                    <fieldset className={styles.settings} disabled={busy}>
+                      <legend
+                        className={styles.scopeHeading}
+                        data-scope={flowSettings ? 'workflow' : 'step'}
+                      >
+                        {flowSettings ? (
+                          <Workflow size={18} aria-hidden="true" />
+                        ) : (
+                          <Settings2 size={18} aria-hidden="true" />
+                        )}{' '}
+                        {flowSettings
+                          ? '플로우 정보'
+                          : step?.title || 'Step properties'}
+                      </legend>
+                      {flowSettings && (
+                        <>
+                          <section aria-label="프로젝트 폴더">
+                            <strong>프로젝트 폴더</strong>
+                            <p>
+                              {draft.projectFolder
+                                ? draft.projectFolder.service +
+                                  ' · ' +
+                                  draft.projectFolder.folder +
+                                  ' · 연결 당시 ' +
+                                  draft.projectFolder.branch
+                                : '개발 작업에 사용할 기본 Git 폴더를 선택하세요.'}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setConnectingProject(true)}
+                            >
+                              {draft.projectFolder
+                                ? 'Change folder'
+                                : 'Connect folder'}
+                            </button>
+                            {draft.projectFolder && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  change({ ...draft, projectFolder: undefined })
+                                }
+                              >
+                                Disconnect
+                              </button>
+                            )}
+                          </section>
+                          <section aria-label="세션 반복">
+                            <strong>세션 반복</strong>
+                            <p>
+                              {sessionGate
+                                ? '마지막 인계 문서를 승인하면 같은 버전의 첫 단계부터 다음 회차가 시작됩니다.'
+                                : '현재는 마지막 단계에서 실행이 끝납니다.'}
+                            </p>
+                            {sessionGate ? (
+                              <button
+                                type="button"
+                                onClick={() => inspect(sessionGate.id)}
+                              >
+                                View loop step
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!joined || steps.length > 30}
+                                onClick={addSessionLoop}
+                              >
+                                Add handoff and loop approval
+                              </button>
+                            )}
+                            {!sessionGate && (!joined || steps.length > 30) && (
+                              <p>
+                                {!joined
+                                  ? '먼저 모든 단계를 하나의 흐름으로 연결하세요.'
+                                  : '인계와 승인을 추가하려면 두 단계의 여유가 필요합니다.'}
+                              </p>
+                            )}
+                          </section>
+                          <label>
+                            플로우 이름
+                            <input
+                              value={draft.name}
+                              maxLength={100}
+                              onChange={(event) =>
+                                change({ ...draft, name: event.target.value })
+                              }
+                            />
+                          </label>
+                          <WorkflowClassification
+                            key={saved?.id ?? canvasSession}
+                            project={draft.project}
+                            tags={draft.tags}
+                            update={(fields) => change({ ...draft, ...fields })}
+                          />
+                          <label>
+                            새 실행 필수 항목 (쉼표로 구분)
+                            <input
+                              key={JSON.stringify(requiredInputFields(draft))}
+                              defaultValue={requiredInputFields(draft).join(
+                                ', ',
                               )}
-                            {step.kind === 'task' && (
-                              <>
-                                <p role="status" aria-label="선행 문서 연결">
-                                  <strong>
-                                    {selectedInputs === undefined
-                                      ? '자동 연결'
-                                      : '직접 선택'}
-                                  </strong>
-                                  {' · '}
-                                  {connectedInputs.length
-                                    ? connectedInputs.map(titleFor).join(' → ')
-                                    : '연결된 선행 문서 없음'}
-                                </p>
-                                <details className={styles.inputs}>
-                                  <summary>Input documents</summary>
-                                  <label>
-                                    <input
-                                      type="checkbox"
-                                      checked={selectedInputs === undefined}
-                                      onChange={(event) =>
+                              placeholder="이번 업무에 필요한 항목을 입력하세요"
+                              onBlur={(e) => {
+                                const fields = [
+                                  ...new Set(
+                                    e.target.value
+                                      .split(',')
+                                      .map((f) => f.trim())
+                                      .filter(Boolean),
+                                  ),
+                                ];
+                                if (
+                                  JSON.stringify(fields) !==
+                                  JSON.stringify(requiredInputFields(draft))
+                                )
+                                  change({ ...draft, inputFields: fields });
+                              }}
+                            />
+                          </label>
+                          <label>
+                            입력 자료
+                            <textarea
+                              value={draft.input ?? ''}
+                              maxLength={8000}
+                              rows={3}
+                              onChange={(event) =>
+                                change({ ...draft, input: event.target.value })
+                              }
+                            />
+                          </label>
+                        </>
+                      )}
+                      {!flowSettings && (
+                        <label>
+                          편집할 단계
+                          <select
+                            value={step?.id ?? ''}
+                            onChange={(event) => inspect(event.target.value)}
+                          >
+                            {steps.map((item, i) => (
+                              <option value={item.id} key={item.id}>
+                                {joined ? i + 1 + '. ' : ''}
+                                {item.title || 'Untitled'}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {step && !flowSettings && (
+                        <StepProperties
+                          key={step.id}
+                          roleContent={
+                            <>
+                              {step.kind === 'task' && !step.workflowRef && (
+                                <NodeInstructions
+                                  draftKey={
+                                    (saved?.id ?? 'new') + ':' + step.id
+                                  }
+                                  key={canvasSession + ':' + step.id}
+                                  title={step.title}
+                                  context={JSON.stringify({
+                                    workflow: draft.name,
+                                    goal: draft.goal,
+                                    doneWhen: draft.doneWhen,
+                                    inputs: step.inputFrom?.map(titleFor),
+                                    connections: draft.links
+                                      .filter(
+                                        ({ from, to }) =>
+                                          from === step.id || to === step.id,
+                                      )
+                                      .map(({ from, to }) => [
+                                        titleFor(from),
+                                        titleFor(to),
+                                      ]),
+                                    nextRole: steps.find(
+                                      (item) =>
+                                        item.id ===
+                                        draft.links.find(
+                                          (link) => link.from === step.id,
+                                        )?.to,
+                                    )?.kind,
+                                  })}
+                                  value={step.instructions}
+                                  change={(instructions) =>
+                                    replaceStep({ ...step, instructions })
+                                  }
+                                  available={connected && codexAvailable}
+                                  actions={
+                                    <QuestionSetEditor
+                                      fields={step.questionSet ?? []}
+                                      save={(questionSet) =>
                                         replaceStep({
                                           ...step,
-                                          inputFrom: event.target.checked
-                                            ? undefined
-                                            : plannedInputs,
+                                          questionSet: questionSet.length
+                                            ? questionSet
+                                            : undefined,
                                         })
                                       }
                                     />
-                                    직전 작업 문서 자동 연결
-                                  </label>
-                                  {selectedInputs !== undefined &&
-                                    [
-                                      ...precedingTasks.map((item) => item.id),
-                                      ...invalidInputs,
-                                    ].map((id) => (
-                                      <label key={id}>
-                                        <input
-                                          type="checkbox"
-                                          checked={selectedInputs.includes(id)}
-                                          disabled={
-                                            !selectedInputs.includes(id) &&
-                                            selectedInputs.length >= 4
-                                          }
-                                          onChange={(event) =>
-                                            replaceStep({
-                                              ...step,
-                                              inputFrom: event.target.checked
-                                                ? [...selectedInputs, id]
-                                                : selectedInputs.filter(
-                                                    (source) => source !== id,
-                                                  ),
-                                            })
-                                          }
-                                        />
-                                        {titleFor(id)}
-                                        {invalidInputs.includes(id)
-                                          ? ' · 연결할 수 없음'
-                                          : ''}
-                                      </label>
-                                    ))}
-                                </details>
-                                {invalidInputs.length > 0 && (
-                                  <p className={styles.error}>
-                                    전달받을 문서에 앞서 실행되지 않는 단계가
-                                    있습니다.
-                                  </p>
-                                )}
-                                <WorkflowLinkPicker
-                                  parent={saved?.id ?? null}
-                                  draft={draft}
-                                  step={step}
-                                  pinnedName={
-                                    linkedRecord?.id === link?.id
-                                      ? linkedRecord?.definition.name
-                                      : undefined
                                   }
-                                  change={replaceStep}
                                 />
-                                {link &&
-                                  linkedRecord?.id === link.id &&
-                                  linkedRecord.version === link.version && (
-                                    <details key={link.id + link.version} open>
-                                      <summary>
-                                        {linkedRecord.definition.name} · v
-                                        {link.version}
-                                      </summary>
-                                      <ol>
-                                        {orderedSteps(
-                                          linkedRecord.definition,
-                                        ).map((s) => (
-                                          <li key={s.id}>{s.title}</li>
-                                        ))}
-                                      </ol>
-                                      {saved && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            openDocument({
-                                              workflow: saved.id,
-                                              step: step.id,
-                                              version: saved.version,
-                                            })
-                                          }
-                                        >
-                                          Open document and child instructions
-                                        </button>
-                                      )}
-                                    </details>
-                                  )}
-                              </>
-                            )}
-                            <div className={styles.buttons}>
-                              {button(
-                                'Move earlier',
-                                () => move(-1),
-                                !joined || index < 1,
                               )}
-                              {button(
-                                'Move later',
-                                () => move(1),
-                                !joined || index >= steps.length - 1,
-                              )}
-                              {button(
-                                'Delete step',
-                                () => {
-                                  const next = removeWorkflowStep(steps, index);
-                                  const neighbor =
-                                    next[Math.min(index, next.length - 1)]!;
-                                  changeOrder(next);
-                                  inspect(neighbor.id);
-                                  reveal.current = neighbor.id;
-                                },
-                                !canDeleteStep,
-                              )}
-                            </div>
-                            {canDeleteStep && !busy && (
-                              <details className={styles.inputs}>
-                                <summary>Deletion impact</summary>
-                                {previousStep && nextStep && (
-                                  <p>
-                                    앞 단계 ‘{titleFor(previousStep.id)}’와 뒤
-                                    단계 ‘{titleFor(nextStep.id)}’가 서로
-                                    재연결됩니다.
-                                  </p>
-                                )}
-                                {!previousStep && nextStep && (
-                                  <p>
-                                    ‘{titleFor(nextStep.id)}’가 새 시작 단계가
-                                    됩니다.
-                                  </p>
-                                )}
-                                {previousStep && !nextStep && (
-                                  <p>
-                                    ‘{titleFor(previousStep.id)}’가 새 끝 단계가
-                                    됩니다.
-                                  </p>
-                                )}
-                                {step.kind === 'review' && (
-                                  <p>
-                                    이 단계의 사용자 승인 대기가 사라집니다.
-                                  </p>
-                                )}
-                                {affectedTasks.length > 0 && (
-                                  <>
-                                    <p>
-                                      아래 작업의 ‘전달받을 문서’에서 이 단계의
-                                      결과가 빠집니다.
-                                    </p>
-                                    <ul>
-                                      {affectedTasks.map((item) => (
-                                        <li key={item.id}>
-                                          {titleFor(item.id)}
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </>
-                                )}
-                              </details>
-                            )}
-                          </>
-                        }
-                        execution={
-                          step.kind === 'task' && !link ? (
-                            <>
+                              <label>
+                                단계 제목
+                                <input
+                                  value={step.title}
+                                  maxLength={100}
+                                  onChange={(event) =>
+                                    replaceStep({
+                                      ...step,
+                                      title: event.target.value,
+                                    })
+                                  }
+                                />
+                              </label>
                               {step.kind === 'task' &&
-                                !link &&
-                                !step.improvementRoutes &&
-                                step.tool !== 'verified-commit' &&
-                                step.tool !== 'market-calendar' && (
-                                  <section aria-label="개발 실행 권한">
-                                    <label>
-                                      Git 작업 폴더 권한
-                                      <select
-                                        value={step.workspaceAccess ?? ''}
-                                        onChange={(e) =>
-                                          replaceStep({
-                                            ...step,
-                                            workspaceAccess:
-                                              e.target.value === 'read-only'
-                                                ? 'read-only'
-                                                : e.target.value === 'write'
-                                                  ? 'write'
-                                                  : undefined,
-                                          })
-                                        }
-                                      >
-                                        <option value="">자동</option>
-                                        <option value="read-only">
-                                          읽기 전용
-                                        </option>
-                                        <option value="write">
-                                          파일 수정 허용
-                                        </option>
-                                      </select>
-                                    </label>
-                                    <p>
-                                      Git 개발 실행 시 ·{' '}
-                                      {writableStep(step, steps)
-                                        ? '파일 수정 허용'
-                                        : '읽기 전용'}
-                                    </p>
-                                    {step.workspaceAccess === 'write' && (
-                                      <p>
-                                        변경할 파일과 검증 방법을 지침에
-                                        적으세요. Git 반영이 필요하면 커밋할
-                                        브랜치와 푸시 여부도 명시하세요.
-                                      </p>
-                                    )}
-                                    {!writableStep(step, steps) &&
-                                      /개발|구현|코드 수정|커밋|git 반영/i.test(
-                                        step.title + ' ' + step.instructions,
-                                      ) && (
-                                        <>
-                                          <p>
-                                            이 단계에서 실제 파일을 수정해야
-                                            한다면 쓰기를 허용하세요.
-                                          </p>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
+                                step.improvementRoutes && (
+                                  <fieldset>
+                                    <legend>개선 경로 선택 조건과 역할</legend>
+                                    {(['screen', 'feature'] as const).map(
+                                      (route) => (
+                                        <label key={route}>
+                                          {route === 'screen'
+                                            ? '화면 개선'
+                                            : '기능 개선'}
+                                          <textarea
+                                            value={
+                                              step.improvementRoutes![route]
+                                            }
+                                            maxLength={2000}
+                                            onChange={(e) =>
                                               replaceStep({
                                                 ...step,
-                                                workspaceAccess: 'write',
+                                                improvementRoutes: {
+                                                  ...step.improvementRoutes!,
+                                                  [route]: e.target.value,
+                                                },
                                               })
                                             }
-                                          >
-                                            Allow file edits
-                                          </button>
-                                        </>
-                                      )}
-                                  </section>
+                                          />
+                                        </label>
+                                      ),
+                                    )}
+                                  </fieldset>
                                 )}
-                              {!link && (
+                              {step.kind === 'task' && (
                                 <>
-                                  <label>
-                                    담당 도구
-                                    <select
-                                      value={step.agent ?? 'codex'}
-                                      onChange={(event) =>
-                                        replaceStep({
-                                          ...step,
-                                          agent:
-                                            event.target.value === 'codex'
-                                              ? 'codex'
-                                              : 'unassigned',
-                                        })
-                                      }
-                                    >
-                                      <option value="codex">
-                                        Codex
-                                        {codexAvailable ? '' : ' · 설치 미확인'}
-                                      </option>
-                                      <option value="unassigned">미지정</option>
-                                      <option disabled>
-                                        Claude Code · 실행 미연결
-                                      </option>
-                                    </select>
-                                  </label>
-                                  {draft.projectFolder && (
-                                    <ProjectSkills
-                                      key={draft.projectFolder.folderKey}
-                                      folder={draft.projectFolder}
-                                      steps={[step]}
-                                      selected={step.id}
-                                      attach={(_id, skill) =>
-                                        replaceStep({
-                                          ...step,
-                                          agent: 'codex',
-                                          codexSkill: skill,
-                                        })
-                                      }
-                                    />
+                                  {saved && (
+                                    <section aria-label="실행 결과">
+                                      <strong>실행 결과</strong>
+                                      {documentButton(step)}
+                                    </section>
                                   )}
-                                  {step.codexSkill && (
-                                    <div>
-                                      실행 스킬 · ${step.codexSkill.title}
-                                      {draft.projectFolder &&
-                                      (!step.codexSkill.folderKey ||
-                                        step.codexSkill.folderKey ===
-                                          draft.projectFolder.folderKey) ? (
-                                        <ProjectStructure
-                                          key={
-                                            step.id +
-                                            ':' +
-                                            step.codexSkill.id +
-                                            ':' +
-                                            (step.codexSkill.reference?.file ??
-                                              '')
-                                          }
-                                          folder={draft.projectFolder}
-                                          binding={step.codexSkill}
-                                          navigationBlocked={dirty}
-                                          openStep={openWorkflow}
-                                        />
-                                      ) : (
-                                        step.codexSkill.reference &&
-                                        ' · ' + step.codexSkill.reference.file
-                                      )}{' '}
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          replaceStep({
-                                            ...step,
-                                            codexSkill: undefined,
-                                          })
-                                        }
-                                      >
-                                        Disconnect
-                                      </button>
-                                    </div>
+                                  {!saved && (
+                                    <p>
+                                      흐름을 저장하고 실행하면 이곳에서 결과
+                                      문서를 읽을 수 있습니다.
+                                    </p>
                                   )}
-                                  <label>
-                                    작업 스킬
-                                    <select
-                                      value={step.skill ?? 'none'}
-                                      onChange={(event) =>
-                                        replaceStep({
-                                          ...step,
-                                          skill:
-                                            event.target.value ===
-                                            'source-check'
-                                              ? 'source-check'
-                                              : 'none',
-                                        })
-                                      }
-                                    >
-                                      <option value="none">없음</option>
-                                      <option value="source-check">
-                                        자료 사실 확인
-                                      </option>
-                                    </select>
-                                  </label>
-
-                                  <label>
-                                    사용 도구
-                                    <select
-                                      value={step.tool ?? ''}
-                                      onChange={(event) =>
-                                        replaceStep({
-                                          ...step,
-                                          tool:
-                                            event.target.value ===
-                                            'market-calendar'
-                                              ? 'market-calendar'
-                                              : event.target.value ===
-                                                  'workplot-ui'
-                                                ? 'workplot-ui'
-                                                : event.target.value ===
-                                                    'verified-commit'
-                                                  ? 'verified-commit'
-                                                  : undefined,
-                                        })
-                                      }
-                                    >
-                                      <option value="">없음</option>
-                                      <option value="workplot-ui">
-                                        Workplot 화면 구현·검증
-                                      </option>
-                                      <option value="verified-commit">
-                                        검증 후 Git 커밋
-                                      </option>
-                                      <option value="market-calendar">
-                                        공식 웹 조회 · 츠키지 달력
-                                      </option>
-                                    </select>
-                                  </label>
                                 </>
                               )}
                             </>
-                          ) : undefined
+                          }
+                          connections={
+                            <>
+                              <label>
+                                다음 단계 연결
+                                <select
+                                  value={
+                                    draft.links.find(
+                                      (link) => link.from === step.id,
+                                    )?.to ?? ''
+                                  }
+                                  onChange={(event) =>
+                                    wire(step.id, event.target.value)
+                                  }
+                                >
+                                  <option value="">연결 없음</option>
+                                  {steps
+                                    .filter((item) => item.id !== step.id)
+                                    .map((item) => (
+                                      <option key={item.id} value={item.id}>
+                                        {item.title || 'Untitled'}
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                              {step.kind === 'review' &&
+                                !draft.links.some(
+                                  (link) => link.from === step.id,
+                                ) && (
+                                  <label>
+                                    <input
+                                      type="checkbox"
+                                      checked={!!step.startNextSession}
+                                      onChange={(event) =>
+                                        replaceStep({
+                                          ...step,
+                                          startNextSession: event.target.checked
+                                            ? true
+                                            : undefined,
+                                        })
+                                      }
+                                    />
+                                    승인한 인계 문서로 다음 세션 시작
+                                  </label>
+                                )}
+                              {step.kind === 'task' && (
+                                <>
+                                  <p role="status" aria-label="선행 문서 연결">
+                                    <strong>
+                                      {selectedInputs === undefined
+                                        ? '자동 연결'
+                                        : '직접 선택'}
+                                    </strong>
+                                    {' · '}
+                                    {connectedInputs.length
+                                      ? connectedInputs
+                                          .map(titleFor)
+                                          .join(' → ')
+                                      : '연결된 선행 문서 없음'}
+                                  </p>
+                                  <details className={styles.inputs}>
+                                    <summary>Input documents</summary>
+                                    <label>
+                                      <input
+                                        type="checkbox"
+                                        checked={selectedInputs === undefined}
+                                        onChange={(event) =>
+                                          replaceStep({
+                                            ...step,
+                                            inputFrom: event.target.checked
+                                              ? undefined
+                                              : plannedInputs,
+                                          })
+                                        }
+                                      />
+                                      직전 작업 문서 자동 연결
+                                    </label>
+                                    {selectedInputs !== undefined &&
+                                      [
+                                        ...precedingTasks.map(
+                                          (item) => item.id,
+                                        ),
+                                        ...invalidInputs,
+                                      ].map((id) => (
+                                        <label key={id}>
+                                          <input
+                                            type="checkbox"
+                                            checked={selectedInputs.includes(
+                                              id,
+                                            )}
+                                            disabled={
+                                              !selectedInputs.includes(id) &&
+                                              selectedInputs.length >= 4
+                                            }
+                                            onChange={(event) =>
+                                              replaceStep({
+                                                ...step,
+                                                inputFrom: event.target.checked
+                                                  ? [...selectedInputs, id]
+                                                  : selectedInputs.filter(
+                                                      (source) => source !== id,
+                                                    ),
+                                              })
+                                            }
+                                          />
+                                          {titleFor(id)}
+                                          {invalidInputs.includes(id)
+                                            ? ' · 연결할 수 없음'
+                                            : ''}
+                                        </label>
+                                      ))}
+                                  </details>
+                                  {invalidInputs.length > 0 && (
+                                    <p className={styles.error}>
+                                      전달받을 문서에 앞서 실행되지 않는 단계가
+                                      있습니다.
+                                    </p>
+                                  )}
+                                  <WorkflowLinkPicker
+                                    parent={saved?.id ?? null}
+                                    draft={draft}
+                                    step={step}
+                                    pinnedName={
+                                      linkedRecord?.id === link?.id
+                                        ? linkedRecord?.definition.name
+                                        : undefined
+                                    }
+                                    change={replaceStep}
+                                  />
+                                  {link &&
+                                    linkedRecord?.id === link.id &&
+                                    linkedRecord.version === link.version && (
+                                      <details
+                                        key={link.id + link.version}
+                                        open
+                                      >
+                                        <summary>
+                                          {linkedRecord.definition.name} · v
+                                          {link.version}
+                                        </summary>
+                                        <ol>
+                                          {orderedSteps(
+                                            linkedRecord.definition,
+                                          ).map((s) => (
+                                            <li key={s.id}>{s.title}</li>
+                                          ))}
+                                        </ol>
+                                        {saved && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openDocument({
+                                                workflow: saved.id,
+                                                step: step.id,
+                                                version: saved.version,
+                                              })
+                                            }
+                                          >
+                                            Open document and child instructions
+                                          </button>
+                                        )}
+                                      </details>
+                                    )}
+                                </>
+                              )}
+                              <div className={styles.buttons}>
+                                {button(
+                                  'Move earlier',
+                                  () => move(-1),
+                                  !joined || index < 1,
+                                )}
+                                {button(
+                                  'Move later',
+                                  () => move(1),
+                                  !joined || index >= steps.length - 1,
+                                )}
+                                {button(
+                                  'Delete step',
+                                  () => {
+                                    const next = removeWorkflowStep(
+                                      steps,
+                                      index,
+                                    );
+                                    const neighbor =
+                                      next[Math.min(index, next.length - 1)]!;
+                                    changeOrder(next);
+                                    inspect(neighbor.id);
+                                    reveal.current = neighbor.id;
+                                  },
+                                  !canDeleteStep,
+                                )}
+                              </div>
+                              {canDeleteStep && !busy && (
+                                <details className={styles.inputs}>
+                                  <summary>Deletion impact</summary>
+                                  {previousStep && nextStep && (
+                                    <p>
+                                      앞 단계 ‘{titleFor(previousStep.id)}’와 뒤
+                                      단계 ‘{titleFor(nextStep.id)}’가 서로
+                                      재연결됩니다.
+                                    </p>
+                                  )}
+                                  {!previousStep && nextStep && (
+                                    <p>
+                                      ‘{titleFor(nextStep.id)}’가 새 시작 단계가
+                                      됩니다.
+                                    </p>
+                                  )}
+                                  {previousStep && !nextStep && (
+                                    <p>
+                                      ‘{titleFor(previousStep.id)}’가 새 끝
+                                      단계가 됩니다.
+                                    </p>
+                                  )}
+                                  {step.kind === 'review' && (
+                                    <p>
+                                      이 단계의 사용자 승인 대기가 사라집니다.
+                                    </p>
+                                  )}
+                                  {affectedTasks.length > 0 && (
+                                    <>
+                                      <p>
+                                        아래 작업의 ‘전달받을 문서’에서 이
+                                        단계의 결과가 빠집니다.
+                                      </p>
+                                      <ul>
+                                        {affectedTasks.map((item) => (
+                                          <li key={item.id}>
+                                            {titleFor(item.id)}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </>
+                                  )}
+                                </details>
+                              )}
+                            </>
+                          }
+                          execution={
+                            step.kind === 'task' && !link ? (
+                              <>
+                                {step.kind === 'task' &&
+                                  !link &&
+                                  !step.improvementRoutes &&
+                                  step.tool !== 'verified-commit' &&
+                                  step.tool !== 'market-calendar' && (
+                                    <section aria-label="개발 실행 권한">
+                                      <label>
+                                        Git 작업 폴더 권한
+                                        <select
+                                          value={step.workspaceAccess ?? ''}
+                                          onChange={(e) =>
+                                            replaceStep({
+                                              ...step,
+                                              workspaceAccess:
+                                                e.target.value === 'read-only'
+                                                  ? 'read-only'
+                                                  : e.target.value === 'write'
+                                                    ? 'write'
+                                                    : undefined,
+                                            })
+                                          }
+                                        >
+                                          <option value="">자동</option>
+                                          <option value="read-only">
+                                            읽기 전용
+                                          </option>
+                                          <option value="write">
+                                            파일 수정 허용
+                                          </option>
+                                        </select>
+                                      </label>
+                                      <p>
+                                        Git 개발 실행 시 ·{' '}
+                                        {writableStep(step, steps)
+                                          ? '파일 수정 허용'
+                                          : '읽기 전용'}
+                                      </p>
+                                      {step.workspaceAccess === 'write' && (
+                                        <p>
+                                          변경할 파일과 검증 방법을 지침에
+                                          적으세요. Git 반영이 필요하면 커밋할
+                                          브랜치와 푸시 여부도 명시하세요.
+                                        </p>
+                                      )}
+                                      {!writableStep(step, steps) &&
+                                        /개발|구현|코드 수정|커밋|git 반영/i.test(
+                                          step.title + ' ' + step.instructions,
+                                        ) && (
+                                          <>
+                                            <p>
+                                              이 단계에서 실제 파일을 수정해야
+                                              한다면 쓰기를 허용하세요.
+                                            </p>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                replaceStep({
+                                                  ...step,
+                                                  workspaceAccess: 'write',
+                                                })
+                                              }
+                                            >
+                                              Allow file edits
+                                            </button>
+                                          </>
+                                        )}
+                                    </section>
+                                  )}
+                                {!link && (
+                                  <>
+                                    <label>
+                                      담당 도구
+                                      <select
+                                        value={step.agent ?? 'codex'}
+                                        onChange={(event) =>
+                                          replaceStep({
+                                            ...step,
+                                            agent:
+                                              event.target.value === 'codex'
+                                                ? 'codex'
+                                                : 'unassigned',
+                                          })
+                                        }
+                                      >
+                                        <option value="codex">
+                                          Codex
+                                          {codexAvailable
+                                            ? ''
+                                            : ' · 설치 미확인'}
+                                        </option>
+                                        <option value="unassigned">
+                                          미지정
+                                        </option>
+                                        <option disabled>
+                                          Claude Code · 실행 미연결
+                                        </option>
+                                      </select>
+                                    </label>
+                                    {draft.projectFolder && (
+                                      <ProjectSkills
+                                        key={draft.projectFolder.folderKey}
+                                        folder={draft.projectFolder}
+                                        steps={[step]}
+                                        selected={step.id}
+                                        attach={(_id, skill) =>
+                                          replaceStep({
+                                            ...step,
+                                            agent: 'codex',
+                                            codexSkill: skill,
+                                          })
+                                        }
+                                      />
+                                    )}
+                                    {step.codexSkill && (
+                                      <div>
+                                        실행 스킬 · ${step.codexSkill.title}
+                                        {draft.projectFolder &&
+                                        (!step.codexSkill.folderKey ||
+                                          step.codexSkill.folderKey ===
+                                            draft.projectFolder.folderKey) ? (
+                                          <ProjectStructure
+                                            key={
+                                              step.id +
+                                              ':' +
+                                              step.codexSkill.id +
+                                              ':' +
+                                              (step.codexSkill.reference
+                                                ?.file ?? '')
+                                            }
+                                            folder={draft.projectFolder}
+                                            binding={step.codexSkill}
+                                            navigationBlocked={dirty}
+                                            openStep={openWorkflow}
+                                          />
+                                        ) : (
+                                          step.codexSkill.reference &&
+                                          ' · ' + step.codexSkill.reference.file
+                                        )}{' '}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            replaceStep({
+                                              ...step,
+                                              codexSkill: undefined,
+                                            })
+                                          }
+                                        >
+                                          Disconnect
+                                        </button>
+                                      </div>
+                                    )}
+                                    <label>
+                                      작업 스킬
+                                      <select
+                                        value={step.skill ?? 'none'}
+                                        onChange={(event) =>
+                                          replaceStep({
+                                            ...step,
+                                            skill:
+                                              event.target.value ===
+                                              'source-check'
+                                                ? 'source-check'
+                                                : 'none',
+                                          })
+                                        }
+                                      >
+                                        <option value="none">없음</option>
+                                        <option value="source-check">
+                                          자료 사실 확인
+                                        </option>
+                                      </select>
+                                    </label>
+
+                                    <label>
+                                      사용 도구
+                                      <select
+                                        value={step.tool ?? ''}
+                                        onChange={(event) =>
+                                          replaceStep({
+                                            ...step,
+                                            tool:
+                                              event.target.value ===
+                                              'market-calendar'
+                                                ? 'market-calendar'
+                                                : event.target.value ===
+                                                    'workplot-ui'
+                                                  ? 'workplot-ui'
+                                                  : event.target.value ===
+                                                      'verified-commit'
+                                                    ? 'verified-commit'
+                                                    : undefined,
+                                          })
+                                        }
+                                      >
+                                        <option value="">없음</option>
+                                        <option value="workplot-ui">
+                                          Workplot 화면 구현·검증
+                                        </option>
+                                        <option value="verified-commit">
+                                          검증 후 Git 커밋
+                                        </option>
+                                        <option value="market-calendar">
+                                          공식 웹 조회 · 츠키지 달력
+                                        </option>
+                                      </select>
+                                    </label>
+                                  </>
+                                )}
+                              </>
+                            ) : undefined
+                          }
+                        />
+                      )}
+                      {!flowSettings && step && (
+                        <div className={styles.buttons}>
+                          {button(
+                            'Save to my nodes',
+                            () => setShelf('save'),
+                            !joined,
+                          )}
+                          {button(
+                            'My nodes',
+                            () => setShelf('browse'),
+                            !joined,
+                          )}
+                        </div>
+                      )}
+                      {!flowSettings && (
+                        <div className={styles.addRow}>
+                          {newKind === 'review' ? (
+                            <UserCheck size={18} aria-hidden="true" />
+                          ) : newKind === 'ai-review' ? (
+                            <Bot size={18} aria-hidden="true" />
+                          ) : (
+                            <FilePlus size={18} aria-hidden="true" />
+                          )}
+                          <select
+                            aria-label="추가할 단계 유형"
+                            value={newKind}
+                            onChange={(event) =>
+                              setNewKind(event.target.value as typeof newKind)
+                            }
+                          >
+                            <option value="task">작업 단계</option>
+                            <option value="ai-review">AI 검토</option>
+                            <option value="shelf">내 노드함 · 흐름 맞춤</option>
+                            <option value="review">사용자 검토</option>
+                          </select>
+                          <button
+                            type="button"
+                            className={styles.primary}
+                            disabled={!joined || steps.length >= 32}
+                            onClick={() =>
+                              newKind === 'shelf'
+                                ? setShelf('browse')
+                                : add(newKind)
+                            }
+                          >
+                            <Plus size={16} aria-hidden="true" /> Add
+                          </button>
+                        </div>
+                      )}
+                    </fieldset>
+                  </aside>
+                )}
+              </section>
+            </>
+          )}
+          {inbox && (
+            <nav className={styles.inboxQueue} aria-label="Pending items">
+              <h2>Pending{pending ? ' · ' + pending.length : ''}</h2>
+              {pending?.length ? (
+                <ul role="list">
+                  {pending.map((row) => {
+                    const GateIcon =
+                      row.gateKind === 'review'
+                        ? ClipboardCheck
+                        : MessageSquare;
+                    return (
+                      <li key={row.id}>
+                        <a
+                          href={'#/inbox/' + row.id + '/review'}
+                          aria-current={
+                            surface === 'detail' && runId === row.id
+                              ? 'page'
+                              : undefined
+                          }
+                        >
+                          <GateIcon size={17} aria-hidden="true" />
+                          <span>
+                            <strong>{row.name}</strong>
+                            <small>
+                              {pendingStatus(row)} · v{row.workflowVersion}
+                            </small>
+                          </span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p role="status">
+                  {!connected
+                    ? '서버에 연결되면 대기 건을 확인할 수 있습니다.'
+                    : dashboardError
+                      ? '대기 건을 확인할 수 없습니다.'
+                      : pending
+                        ? '답변하거나 검토할 항목이 없습니다.'
+                        : '대기 건 확인 중…'}
+                </p>
+              )}
+            </nav>
+          )}
+          {surface === 'inbox' && !!pending?.length && (
+            <p className={styles.inboxPlaceholder}>확인할 항목을 선택하세요.</p>
+          )}
+          {surface === 'detail' && missingRun === runId && (
+            <section>
+              <h2>Run not found</h2>
+            </section>
+          )}
+          {surface === 'detail' && missingRun !== runId && (
+            <section
+              className={styles.execution}
+              aria-label="실행 상세"
+              data-task-focus={taskFocus}
+              data-form-active={Boolean(worksheet || hasForm)}
+              data-details-open={showRunDetails}
+            >
+              <div className={styles.paper} id="run-documents">
+                {failed && run && (
+                  <section
+                    className={styles.recoveryPanel}
+                    aria-label="Run recovery"
+                  >
+                    <small>실행 실패 · v{run.summary.workflowVersion}</small>
+                    <h2>
+                      {stageTitle
+                        ? '실패 단계 ' + stageTitle
+                        : '실행이 중단됐습니다'}
+                    </h2>
+                    {run.note && <p>{run.note}</p>}
+                    <p className={styles.recoveryScope}>
+                      {run.results.length
+                        ? '보존된 결과 문서 ' + run.results.length + '개'
+                        : '생성된 결과 문서 없음'}
+                      {run.failureId && ' · 중단된 단계부터 재시도'}
+                    </p>
+                    <div className={styles.recoveryActions}>
+                      {' '}
+                      {run?.summary.status === 'failed' &&
+                        run.failureId &&
+                        button(
+                          failedCommit
+                            ? 'Retry commit step'
+                            : 'Retry failed step',
+                          () =>
+                            perform(async () => {
+                              const response = await localRequest(
+                                '/runs/' + run.summary.id + '/retry',
+                                'POST',
+                                { failureId: run.failureId },
+                              );
+                              setRun(
+                                runViewSchema.parse(await response.json()),
+                              );
+                              setPreview(null);
+
+                              setPreviewedGate('');
+                            }),
+                          busy || !connected || !codexAvailable,
+                        )}
+                      {!run.retention?.expired && (
+                        <a href={'#/runs/' + run.summary.id + '/log'}>
+                          View log
+                        </a>
+                      )}
+                    </div>
+                    {permissionRecovery}
+                    {failedCommit && run && (
+                      <CommitRecovery
+                        key={run.summary.id + run.failureId}
+                        run={run}
+                      />
+                    )}
+                  </section>
+                )}
+                {inProgress && (
+                  <section
+                    className={styles.progressPanel}
+                    aria-label="Run progress"
+                  >
+                    <small>
+                      {run.quotaRetryAt
+                        ? '한도 대기'
+                        : runLabels[run.summary.status]}{' '}
+                      · v{run.summary.workflowVersion}
+                    </small>
+                    <h2>{stageTitle ?? '실행 준비 중'}</h2>
+                    {run.quotaRetryAt && (
+                      <p>
+                        재시도 가능 시각{' '}
+                        {new Date(run.quotaRetryAt).toLocaleString('ko-KR')}
+                      </p>
+                    )}
+                    {run.note && <p>{run.note}</p>}
+                  </section>
+                )}
+                {!worksheet && !hasForm && taskFocus && run && !run.gate && (
+                  <p className={styles.taskContext} role="status">
+                    {executionSteps.find((s) => s.id === run.stepId)?.title ??
+                      runLabels[run.summary.status]}{' '}
+                    진행 중
+                  </p>
+                )}
+                {taskFocus &&
+                  run?.gate?.kind === 'question' &&
+                  !run.gate.form &&
+                  gateControls}
+                {hasForm && run && (
+                  <RunQuestionForm
+                    key={run.summary.id + run.stepId}
+                    title={formStep ? formStep.title : '인터뷰'}
+                    run={run}
+                    busy={busy || !connected}
+                    submit={(gateId, answer) =>
+                      decide({ gateId, decision: 'answer', answer })
+                    }
+                  />
+                )}
+                <div
+                  className={styles.documentWorkspace}
+                  data-documents={showDocumentBrowser}
+                >
+                  {!taskFocus && !interviewOnly && run && (
+                    <div
+                      className={styles.documentSidebar}
+                      id="run-document-browser"
+                      ref={documentBrowser}
+                      hidden={hasDocumentBrowser && !showDocumentBrowser}
+                    >
+                      {documentNavigation}
+                    </div>
+                  )}
+                  {showDocumentBrowser && <RunDivider panel="documents" />}
+                  <div className={styles.documentReader}>
+                    {!worksheet &&
+                      !interviewOnly &&
+                      !preview &&
+                      !failed &&
+                      !inProgress &&
+                      !(taskFocus && run?.gate?.kind === 'question') && (
+                        <div className={styles.docTitle}>
+                          <div>
+                            {!taskFocus && <small>실행 결과</small>}
+                            <h2 ref={documentHeading} tabIndex={-1}>
+                              {run?.gate?.kind === 'review'
+                                ? '문서 검토'
+                                : '결과 문서'}
+                            </h2>
+                          </div>
+                          {canCompareResults && (
+                            <a
+                              className={styles.compareLink}
+                              href={'#/runs/' + run.summary.id + '/compare'}
+                            >
+                              <GitCompareArrows size={16} aria-hidden="true" />{' '}
+                              Compare results
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    {worksheet && preview && run?.gate && (
+                      <DocumentWorksheet
+                        key={run.gate.id}
+                        sheet={worksheet}
+                        text={preview.text}
+                        instructions={run.gate.text}
+                        gateId={run.gate.id}
+                        busy={busy || !connected}
+                        submit={(text, done) =>
+                          decide(
+                            { gateId: run.gate!.id, decision: 'accept' },
+                            {
+                              file: preview.name,
+                              text,
+                              original: preview.text,
+                            },
+                            done,
+                          )
+                        }
+                        edit={() =>
+                          setEditing({
+                            gate: run.gate!.id,
+                            text: preview.text,
+                            original: preview.text,
+                          })
+                        }
+                        decline={() =>
+                          decide({ gateId: run.gate!.id, decision: 'decline' })
                         }
                       />
                     )}
-                    {!flowSettings && step && (
-                      <div className={styles.buttons}>
-                        {button(
-                          'Save to my nodes',
-                          () => setShelf('save'),
-                          !joined,
-                        )}
-                        {button('My nodes', () => setShelf('browse'), !joined)}
-                      </div>
-                    )}
-                    {!flowSettings && (
-                      <div className={styles.addRow}>
-                        {newKind === 'review' ? (
-                          <UserCheck size={18} aria-hidden="true" />
-                        ) : newKind === 'ai-review' ? (
-                          <Bot size={18} aria-hidden="true" />
-                        ) : (
-                          <FilePlus size={18} aria-hidden="true" />
-                        )}
-                        <select
-                          aria-label="추가할 단계 유형"
-                          value={newKind}
-                          onChange={(event) =>
-                            setNewKind(event.target.value as typeof newKind)
-                          }
-                        >
-                          <option value="task">작업 단계</option>
-                          <option value="ai-review">AI 검토</option>
-                          <option value="shelf">내 노드함 · 흐름 맞춤</option>
-                          <option value="review">사용자 검토</option>
-                        </select>
-                        <button
-                          type="button"
-                          className={styles.primary}
-                          disabled={!joined || steps.length >= 32}
-                          onClick={() =>
-                            newKind === 'shelf'
-                              ? setShelf('browse')
-                              : add(newKind)
-                          }
-                        >
-                          <Plus size={16} aria-hidden="true" /> Add
-                        </button>
-                      </div>
-                    )}
-                  </fieldset>
-                </aside>
-              )}
-            </section>
-          </>
-        )}
-        {inbox && (
-          <nav className={styles.inboxQueue} aria-label="Pending items">
-            <h2>Pending{pending ? ' · ' + pending.length : ''}</h2>
-            {pending?.length ? (
-              <ul role="list">
-                {pending.map((row) => {
-                  const GateIcon =
-                    row.gateKind === 'review' ? ClipboardCheck : MessageSquare;
-                  return (
-                    <li key={row.id}>
-                      <a
-                        href={'#/inbox/' + row.id + '/review'}
-                        aria-current={
-                          surface === 'detail' && runId === row.id
-                            ? 'page'
+                    {!worksheet && preview && (
+                      <RunDocumentReader
+                        key={(run?.summary.id ?? '') + '/' + preview.name}
+                        runId={run?.summary.id}
+                        file={preview.name}
+                        text={preview.text}
+                        heading={documentHeading}
+                        searchMatch={preview.searchMatch}
+                        tools={documentTools}
+                        onReview={
+                          run?.gate?.kind === 'review' &&
+                          ((preview.searchMatch &&
+                            preview.name === reviewFile &&
+                            readWorksheet(preview.text)) ||
+                            !reviewAction ||
+                            visibleReviewAction !== reviewAction)
+                            ? goToReview
                             : undefined
                         }
-                      >
-                        <GateIcon size={17} aria-hidden="true" />
-                        <span>
-                          <strong>{row.name}</strong>
-                          <small>
-                            {pendingStatus(row)} · v{row.workflowVersion}
-                          </small>
-                        </span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p role="status">
-                {!connected
-                  ? '서버에 연결되면 대기 건을 확인할 수 있습니다.'
-                  : dashboardError
-                    ? '대기 건을 확인할 수 없습니다.'
-                    : pending
-                      ? '답변하거나 검토할 항목이 없습니다.'
-                      : '대기 건 확인 중…'}
-              </p>
-            )}
-          </nav>
-        )}
-        {surface === 'inbox' && !!pending?.length && (
-          <p className={styles.inboxPlaceholder}>확인할 항목을 선택하세요.</p>
-        )}
-        {surface === 'detail' && missingRun === runId && (
-          <section>
-            <h2>Run not found</h2>
-          </section>
-        )}
-        {surface === 'detail' && missingRun !== runId && (
-          <section
-            className={styles.execution}
-            aria-label="실행 상세"
-            data-task-focus={taskFocus}
-            data-form-active={Boolean(worksheet || hasForm)}
-            data-details-open={showRunDetails}
-          >
-            <div className={styles.paper} id="run-documents">
-              {failed && run && (
-                <section
-                  className={styles.recoveryPanel}
-                  aria-label="Run recovery"
-                >
-                  <small>실행 실패 · v{run.summary.workflowVersion}</small>
-                  <h2>
-                    {stageTitle
-                      ? '실패 단계 ' + stageTitle
-                      : '실행이 중단됐습니다'}
-                  </h2>
-                  {run.note && <p>{run.note}</p>}
-                  <p className={styles.recoveryScope}>
-                    {run.results.length
-                      ? '보존된 결과 문서 ' + run.results.length + '개'
-                      : '생성된 결과 문서 없음'}
-                    {run.failureId && ' · 중단된 단계부터 재시도'}
-                  </p>
-                  <div className={styles.recoveryActions}>
-                    {' '}
-                    {run?.summary.status === 'failed' &&
-                      run.failureId &&
-                      button(
-                        failedCommit
-                          ? 'Retry commit step'
-                          : 'Retry failed step',
-                        () =>
-                          perform(async () => {
-                            const response = await localRequest(
-                              '/runs/' + run.summary.id + '/retry',
-                              'POST',
-                              { failureId: run.failureId },
-                            );
-                            setRun(runViewSchema.parse(await response.json()));
-                            setPreview(null);
-
-                            setPreviewedGate('');
-                          }),
-                        busy || !connected || !codexAvailable,
-                      )}
-                    {!run.retention?.expired && (
-                      <a href={'#/runs/' + run.summary.id + '/log'}>View log</a>
-                    )}
-                  </div>
-                  {permissionRecovery}
-                  {failedCommit && run && (
-                    <CommitRecovery
-                      key={run.summary.id + run.failureId}
-                      run={run}
-                    />
-                  )}
-                </section>
-              )}
-              {inProgress && (
-                <section
-                  className={styles.progressPanel}
-                  aria-label="Run progress"
-                >
-                  <small>
-                    {run.quotaRetryAt
-                      ? '한도 대기'
-                      : runLabels[run.summary.status]}{' '}
-                    · v{run.summary.workflowVersion}
-                  </small>
-                  <h2>{stageTitle ?? '실행 준비 중'}</h2>
-                  {run.quotaRetryAt && (
-                    <p>
-                      재시도 가능 시각{' '}
-                      {new Date(run.quotaRetryAt).toLocaleString('ko-KR')}
-                    </p>
-                  )}
-                  {run.note && <p>{run.note}</p>}
-                </section>
-              )}
-              {!worksheet && !hasForm && taskFocus && run && !run.gate && (
-                <p className={styles.taskContext} role="status">
-                  {executionSteps.find((s) => s.id === run.stepId)?.title ??
-                    runLabels[run.summary.status]}{' '}
-                  진행 중
-                </p>
-              )}
-              {taskFocus &&
-                run?.gate?.kind === 'question' &&
-                !run.gate.form &&
-                gateControls}
-              {hasForm && run && (
-                <RunQuestionForm
-                  key={run.summary.id + run.stepId}
-                  title={formStep ? formStep.title : '인터뷰'}
-                  run={run}
-                  busy={busy || !connected}
-                  submit={(gateId, answer) =>
-                    decide({ gateId, decision: 'answer', answer })
-                  }
-                />
-              )}
-              <div
-                className={styles.documentWorkspace}
-                data-documents={showDocumentBrowser}
-              >
-                {!taskFocus && !interviewOnly && run && (
-                  <div
-                    className={styles.documentSidebar}
-                    id="run-document-browser"
-                    ref={documentBrowser}
-                    hidden={hasDocumentBrowser && !showDocumentBrowser}
-                  >
-                    {documentNavigation}
-                  </div>
-                )}
-                {showDocumentBrowser && <RunDivider panel="documents" />}
-                <div className={styles.documentReader}>
-                  {!worksheet &&
-                    !interviewOnly &&
-                    !preview &&
-                    !failed &&
-                    !inProgress &&
-                    !(taskFocus && run?.gate?.kind === 'question') && (
-                      <div className={styles.docTitle}>
-                        <div>
-                          {!taskFocus && <small>실행 결과</small>}
-                          <h2 ref={documentHeading} tabIndex={-1}>
-                            {run?.gate?.kind === 'review'
-                              ? '문서 검토'
-                              : '결과 문서'}
-                          </h2>
-                        </div>
-                        {canCompareResults && (
-                          <a
-                            className={styles.compareLink}
-                            href={'#/runs/' + run.summary.id + '/compare'}
-                          >
-                            <GitCompareArrows size={16} aria-hidden="true" />{' '}
-                            Compare results
-                          </a>
-                        )}
-                      </div>
-                    )}
-                  {worksheet && preview && run?.gate && (
-                    <DocumentWorksheet
-                      key={run.gate.id}
-                      sheet={worksheet}
-                      text={preview.text}
-                      instructions={run.gate.text}
-                      gateId={run.gate.id}
-                      busy={busy || !connected}
-                      submit={(text, done) =>
-                        decide(
-                          { gateId: run.gate!.id, decision: 'accept' },
-                          { file: preview.name, text, original: preview.text },
-                          done,
-                        )
-                      }
-                      edit={() =>
-                        setEditing({
-                          gate: run.gate!.id,
-                          text: preview.text,
-                          original: preview.text,
-                        })
-                      }
-                      decline={() =>
-                        decide({ gateId: run.gate!.id, decision: 'decline' })
-                      }
-                    />
-                  )}
-                  {!worksheet && preview && (
-                    <RunDocumentReader
-                      key={(run?.summary.id ?? '') + '/' + preview.name}
-                      runId={run?.summary.id}
-                      file={preview.name}
-                      text={preview.text}
-                      heading={documentHeading}
-                      searchMatch={preview.searchMatch}
-                      tools={documentTools}
-                      onReview={
-                        run?.gate?.kind === 'review' &&
-                        ((preview.searchMatch &&
-                          preview.name === reviewFile &&
-                          readWorksheet(preview.text)) ||
-                          !reviewAction ||
-                          visibleReviewAction !== reviewAction)
-                          ? goToReview
-                          : undefined
-                      }
-                      handoff={
-                        run?.summary.status === 'completed' &&
-                        !run.retention?.expired &&
-                        /인계|handoff/i.test(
-                          preview.name + ' ' + preview.text.split('\n', 1)[0],
-                        ) && (
-                          <div>
-                            <label>
-                              개발 흐름{' '}
-                              <select
-                                value={handoffFlow}
-                                onChange={(e) => setHandoffFlow(e.target.value)}
-                              >
-                                <option value="">흐름 선택</option>
-                                {list.map((flow) => (
-                                  <option key={flow.id} value={flow.id}>
-                                    {flow.name} · v{flow.version}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <button
-                              disabled={busy || !handoffFlow}
-                              onClick={() =>
-                                perform(async () => {
-                                  const version = await localJson(
-                                    workflowVersionSchema,
-                                    '/workflows/' + handoffFlow,
-                                  );
-                                  prepareGit(
-                                    version,
-                                    '인계 문서의 과제와 합격 기준에 따라 개발하고 검증한다.',
-                                    {
-                                      references: [],
-                                      workspace:
-                                        run.summary.requestFiles?.workspace,
-                                      handoff: {
-                                        runId: run.summary.id,
-                                        file: preview.name,
+                        handoff={
+                          run?.summary.status === 'completed' &&
+                          !run.retention?.expired &&
+                          /인계|handoff/i.test(
+                            preview.name + ' ' + preview.text.split('\n', 1)[0],
+                          ) && (
+                            <div>
+                              <label>
+                                개발 흐름{' '}
+                                <select
+                                  value={handoffFlow}
+                                  onChange={(e) =>
+                                    setHandoffFlow(e.target.value)
+                                  }
+                                >
+                                  <option value="">흐름 선택</option>
+                                  {list.map((flow) => (
+                                    <option key={flow.id} value={flow.id}>
+                                      {flow.name} · v{flow.version}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <button
+                                disabled={busy || !handoffFlow}
+                                onClick={() =>
+                                  perform(async () => {
+                                    const version = await localJson(
+                                      workflowVersionSchema,
+                                      '/workflows/' + handoffFlow,
+                                    );
+                                    prepareGit(
+                                      version,
+                                      '인계 문서의 과제와 합격 기준에 따라 개발하고 검증한다.',
+                                      {
+                                        references: [],
+                                        workspace:
+                                          run.summary.requestFiles?.workspace,
+                                        handoff: {
+                                          runId: run.summary.id,
+                                          file: preview.name,
+                                        },
                                       },
-                                    },
-                                    {
-                                      name: preview.name,
-                                      source: (
-                                        '개발 과제: ' +
-                                        preview.name +
-                                        ' 문서의 과제 및 합격 기준\n\n' +
-                                        preview.text
-                                      ).slice(0, 8000),
-                                    },
-                                  );
-                                })
-                              }
-                            >
-                              Start development task
-                            </button>
-                          </div>
-                        )
-                      }
-                    >
-                      {preview.evidenceQuote && (
-                        <blockquote aria-label="선택한 검사 근거">
-                          {preview.evidenceQuote}
-                        </blockquote>
-                      )}
-                      {run && !run.retention?.expired && (
-                        <EvidenceCaptures
-                          key={run.summary.id + preview.name}
-                          runId={run.summary.id}
-                          file={preview.name}
-                          text={preview.text}
-                        />
-                      )}
-                      {run?.editedFiles?.includes(preview.name) && (
-                        <ApprovalChanges
-                          key={run.summary.id + preview.name}
-                          run={run.summary.id}
-                          file={preview.name}
-                        />
-                      )}
-                    </RunDocumentReader>
-                  )}
-
-                  {!worksheet &&
-                    taskFocus &&
-                    run?.gate?.kind === 'review' &&
-                    gateControls}
-                  {readingResult &&
-                    chosenFile &&
-                    !availableFile(chosenFile) && (
-                      <p className={styles.fileHint}>
-                        지정한 파일이 현재 실행에 없습니다.
-                      </p>
-                    )}
-                  {!preview &&
-                    !failed &&
-                    !inProgress &&
-                    !interviewOnly &&
-                    !(taskFocus && run?.gate) && (
-                      <p className={styles.fileHint}>
-                        {run?.results.length ? (
-                          readingResult ? (
-                            '결과 문서를 여는 중…'
-                          ) : (
-                            '문서를 선택하면 이곳에서 내용을 읽을 수 있습니다.'
+                                      {
+                                        name: preview.name,
+                                        source: (
+                                          '개발 과제: ' +
+                                          preview.name +
+                                          ' 문서의 과제 및 합격 기준\n\n' +
+                                          preview.text
+                                        ).slice(0, 8000),
+                                      },
+                                    );
+                                  })
+                                }
+                              >
+                                Start worktree run
+                              </button>
+                            </div>
                           )
-                        ) : run &&
-                          ['stopped', 'failed'].includes(run.summary.status) ? (
-                          <>
-                            문서를 생성하기 전에 실행이 종료됐습니다.{' '}
-                            {
-                              executionSteps.find(
-                                (item) =>
-                                  item.id ===
-                                  (run.stepId ??
-                                    (endedStep?.runId === run.summary.id
-                                      ? endedStep.stepId
-                                      : null)),
-                              )?.title
-                            }{' '}
-                            <a href={'#/runs/' + run.summary.id + '/log'}>
-                              Open run log
-                            </a>
-                          </>
-                        ) : run?.retention?.expired ? (
-                          '보관한 문서가 없습니다.'
-                        ) : (
-                          '생성된 문서가 여기에 표시됩니다.'
+                        }
+                      >
+                        {preview.evidenceQuote && (
+                          <blockquote aria-label="선택한 검사 근거">
+                            {preview.evidenceQuote}
+                          </blockquote>
                         )}
-                      </p>
+                        {run && !run.retention?.expired && (
+                          <EvidenceCaptures
+                            key={run.summary.id + preview.name}
+                            runId={run.summary.id}
+                            file={preview.name}
+                            text={preview.text}
+                          />
+                        )}
+                        {run?.editedFiles?.includes(preview.name) && (
+                          <ApprovalChanges
+                            key={run.summary.id + preview.name}
+                            run={run.summary.id}
+                            file={preview.name}
+                          />
+                        )}
+                      </RunDocumentReader>
                     )}
+
+                    {!worksheet &&
+                      taskFocus &&
+                      run?.gate?.kind === 'review' &&
+                      gateControls}
+                    {readingResult &&
+                      chosenFile &&
+                      !availableFile(chosenFile) && (
+                        <p className={styles.fileHint}>
+                          지정한 파일이 현재 실행에 없습니다.
+                        </p>
+                      )}
+                    {!preview &&
+                      !failed &&
+                      !inProgress &&
+                      !interviewOnly &&
+                      !(taskFocus && run?.gate) && (
+                        <p className={styles.fileHint}>
+                          {run?.results.length ? (
+                            readingResult ? (
+                              '결과 문서를 여는 중…'
+                            ) : (
+                              '문서를 선택하면 이곳에서 내용을 읽을 수 있습니다.'
+                            )
+                          ) : run &&
+                            ['stopped', 'failed'].includes(
+                              run.summary.status,
+                            ) ? (
+                            <>
+                              문서를 생성하기 전에 실행이 종료됐습니다.{' '}
+                              {
+                                executionSteps.find(
+                                  (item) =>
+                                    item.id ===
+                                    (run.stepId ??
+                                      (endedStep?.runId === run.summary.id
+                                        ? endedStep.stepId
+                                        : null)),
+                                )?.title
+                              }{' '}
+                              <a href={'#/runs/' + run.summary.id + '/log'}>
+                                Open run log
+                              </a>
+                            </>
+                          ) : run?.retention?.expired ? (
+                            '보관한 문서가 없습니다.'
+                          ) : (
+                            '생성된 문서가 여기에 표시됩니다.'
+                          )}
+                        </p>
+                      )}
+                  </div>
                 </div>
               </div>
-            </div>
-            {showRunDetails && <RunDivider />}
-            <aside
-              id="run-inspector"
-              hidden={!showRunDetails}
-              className={`${styles.inspector} ${styles.runInspector}`}
-              aria-label="실행 상세 패널"
-            >
-              <div className={styles.runInspectorTop}>
-                <h2>실행 상세</h2>
-                {run && (
-                  <WorkflowSettingsDialog
-                    key={'settings-' + run.summary.id}
-                    run={run}
-                    record={record}
+              {showRunDetails && <RunDivider />}
+              <aside
+                id="run-inspector"
+                hidden={!showRunDetails}
+                className={`${styles.inspector} ${styles.runInspector}`}
+                aria-label="실행 상세 패널"
+              >
+                <div className={styles.runInspectorTop}>
+                  <h2>실행 상세</h2>
+                  {run && (
+                    <WorkflowSettingsDialog
+                      key={'settings-' + run.summary.id}
+                      run={run}
+                      record={record}
+                      steps={executionSteps}
+                    />
+                  )}
+                </div>
+                {!failed && !inProgress && (
+                  <header className={styles.runInspectorHeader}>
+                    <div
+                      className={styles.runInspectorStatus}
+                      data-state={
+                        run?.quotaRetryAt ? 'waiting' : run?.summary.status
+                      }
+                    >
+                      <p aria-live="polite">
+                        {run
+                          ? `버전 ${run.summary.workflowVersion} · ${run.quotaRetryAt ? '한도 대기' : run.gate ? waitingRunLabels[run.gate.kind].status : runLabels[run.summary.status]}`
+                          : checkingRun
+                            ? '실행 기록을 불러오는 중…'
+                            : '선택한 실행이 없습니다.'}
+                      </p>
+                    </div>
+                    {run &&
+                      ['running', 'waiting', 'failed'].includes(
+                        run.summary.status,
+                      ) && (
+                        <p className={styles.runInspectorStep}>
+                          {run.stepId && (
+                            <>
+                              <small>
+                                {run.summary.status === 'failed'
+                                  ? '실패 단계'
+                                  : '현재 단계'}{' '}
+                              </small>
+                              <strong>
+                                {executionSteps.find(
+                                  (item) => item.id === run.stepId,
+                                )?.title ?? run.stepId}
+                              </strong>
+                            </>
+                          )}
+                          {run.quotaRetryAt && (
+                            <span>
+                              재시도 가능 시각{' '}
+                              {new Date(run.quotaRetryAt).toLocaleString(
+                                'ko-KR',
+                              )}{' '}
+                              · 위임이 유효하면 자동 재개
+                            </span>
+                          )}
+                        </p>
+                      )}
+                    {run?.note && (
+                      <p
+                        className={styles.runInspectorNote}
+                        data-failed={run.summary.status === 'failed'}
+                      >
+                        {run.note}
+                      </p>
+                    )}
+                  </header>
+                )}
+                {!failed && permissionRecovery}
+                {run?.summary.master && (
+                  <a
+                    className={styles.runInspectorRelation}
+                    href={'#/masters/' + run.summary.master.runId}
+                  >
+                    ← 마스터 실행으로
+                  </a>
+                )}
+                {(run?.summary.previousSessionId ||
+                  run?.summary.nextSessionId) && (
+                  <nav className={styles.sessionLinks} aria-label="세션 이동">
+                    {run.summary.previousSessionId && (
+                      <a href={'#/runs/' + run.summary.previousSessionId}>
+                        <ArrowLeft size={15} aria-hidden="true" /> Previous
+                        session
+                      </a>
+                    )}
+                    {run.summary.nextSessionId && (
+                      <a href={'#/runs/' + run.summary.nextSessionId}>
+                        Next session <ArrowRight size={15} aria-hidden="true" />
+                      </a>
+                    )}
+                  </nav>
+                )}
+                {run?.recovery && (
+                  <p className={styles.runInspectorRelation}>
+                    실패 복구 · {run.recovery.state}{' '}
+                    {run.recovery.repair === run.summary.id ? (
+                      <a href={'#/runs/' + run.recovery.source}>
+                        Open original run
+                      </a>
+                    ) : (
+                      run.recovery.state !== '접수' && (
+                        <a href={'#/runs/' + run.recovery.repair}>
+                          Astra 복구 보고서
+                        </a>
+                      )
+                    )}
+                  </p>
+                )}
+                {run?.summary.requestFiles?.handoff && (
+                  <a
+                    className={styles.runInspectorRelation}
+                    href={'#/runs/' + run.summary.requestFiles.handoff.runId}
+                  >
+                    원본 인계 · {run.summary.requestFiles.handoff.file}
+                  </a>
+                )}
+                {rows
+                  ?.filter((r) => r.handoffRunId === runId && runId)
+                  .map((r) => (
+                    <a
+                      className={styles.runInspectorRelation}
+                      key={r.id}
+                      href={'#/runs/' + r.id}
+                    >
+                      인계한 개발 실행 · {r.name}
+                    </a>
+                  ))}
+                {run && (run.timedOut || run.hasTimeoutHistory) && (
+                  <TimeoutHistory
+                    key={'timeout-' + run.summary.id}
+                    id={run.summary.id}
+                    status={run.summary.status}
                     steps={executionSteps}
                   />
                 )}
-              </div>
-              {!failed && !inProgress && (
-                <header className={styles.runInspectorHeader}>
-                  <div
-                    className={styles.runInspectorStatus}
-                    data-state={
-                      run?.quotaRetryAt ? 'waiting' : run?.summary.status
+                {run?.portCheck && (
+                  <section aria-label="QA 포트 검사">
+                    <strong>QA 포트 검사</strong>
+                    <p role="status">{run.portCheck.reason}</p>
+                    {run.portCheck.status !== 'passed' &&
+                      button(
+                        'Retry port check',
+                        () =>
+                          perform(async () => {
+                            const id = run.summary.id;
+
+                            const checked = await localJson(
+                              portCheckSchema,
+                              '/runs/' + id + '/qa-port/retry',
+                              'POST',
+                              { token: run.portCheck!.token },
+                            );
+                            setRun((current) =>
+                              current?.summary.id === id
+                                ? { ...current, portCheck: checked }
+                                : current,
+                            );
+                          }),
+                        busy ||
+                          !connected ||
+                          run.portCheck.status === 'checking',
+                      )}
+                  </section>
+                )}
+                {run?.summary.lastReview && (
+                  <p role="status" aria-label="최근 검토 결과">
+                    {executionSteps.find(
+                      (s) => s.id === run.summary.lastReview!.stepId,
+                    )?.title ?? run.summary.lastReview.stepId}
+                    {' · '}
+                    {
+                      {
+                        accept: '승인 완료',
+                        decline: '거절됨',
+                        finish: '세션 마침',
+                      }[run.summary.lastReview.decision]
                     }
-                  >
-                    <p aria-live="polite">
-                      {run
-                        ? `버전 ${run.summary.workflowVersion} · ${run.quotaRetryAt ? '한도 대기' : run.gate ? waitingRunLabels[run.gate.kind].status : runLabels[run.summary.status]}`
-                        : checkingRun
-                          ? '실행 기록을 불러오는 중…'
-                          : '선택한 실행이 없습니다.'}
-                    </p>
-                  </div>
-                  {run &&
-                    ['running', 'waiting', 'failed'].includes(
-                      run.summary.status,
-                    ) && (
-                      <p className={styles.runInspectorStep}>
-                        {run.stepId && (
-                          <>
-                            <small>
-                              {run.summary.status === 'failed'
-                                ? '실패 단계'
-                                : '현재 단계'}{' '}
-                            </small>
-                            <strong>
-                              {executionSteps.find(
-                                (item) => item.id === run.stepId,
-                              )?.title ?? run.stepId}
-                            </strong>
-                          </>
-                        )}
-                        {run.quotaRetryAt && (
-                          <span>
-                            재시도 가능 시각{' '}
-                            {new Date(run.quotaRetryAt).toLocaleString('ko-KR')}{' '}
-                            · 위임이 유효하면 자동 재개
-                          </span>
-                        )}
+                    {run.summary.lastReview.savedWorkflowVersion &&
+                      ' · 흐름 v' +
+                        run.summary.lastReview.savedWorkflowVersion +
+                        '에 규칙 저장'}
+                  </p>
+                )}
+                {taskFocus && (
+                  <>
+                    {run?.gate && stopRunButton}
+                    {documentNavigation}
+                  </>
+                )}
+                {!taskFocus && gateControls}
+                <RunHistory
+                  onLastStep={setEndedStep}
+                  openEvidence={(file, quote) => showFile(file, true, quote)}
+                  record={record}
+                  executionSteps={executionSteps}
+                  key={logRoute ? location.hash : runId}
+                  openLog={logRoute}
+                  onCloseLog={() => setLogRoute(false)}
+                  run={run}
+                  disabled={busy || !connected || !codexAvailable}
+                  editDisabled={busy || dirty || !connected}
+                  editStep={(stepId) => {
+                    if (run && routeRun() === run.summary.id)
+                      openWorkflow(run.summary.workflowId, stepId);
+                  }}
+                  onInstructionsSaved={() => {
+                    void updateList().catch((error: unknown) =>
+                      setError(message(error)),
+                    );
+                  }}
+                  rerun={(stepId, instructions) => {
+                    if (!run) return;
+                    perform(async () => {
+                      const next = await localJson(
+                        runViewSchema,
+                        '/runs/' + run.summary.id + '/rerun',
+                        'POST',
+                        { stepId, instructions },
+                      );
+                      openRun(next.summary.id);
+                      await updateList();
+                    });
+                  }}
+                />
+                {run && (
+                  <div className={styles.buttons}>
+                    {button(
+                      'Edit saved flow',
+                      () => {
+                        const previous = run.summary.modelSettings;
+                        const id = previous?.model ?? '';
+                        const custom =
+                          !!id &&
+                          ![
+                            'gpt-6.2-sol',
+                            'gpt-6.2-astra',
+                            'gpt-6.1-terra',
+                          ].includes(id);
+                        setModelChoice(custom ? 'custom' : id);
+                        setCustomModel(custom ? id : '');
+                        setEffort(previous?.effort);
+                        openWorkflow(run.summary.workflowId, undefined, true);
+                      },
+                      busy || dirty || !connected,
+                    )}
+                    {reuseRunVersion}
+                    {dirty && (
+                      <p>
+                        단계 편집을 열려면 편집 중인 흐름을 저장하거나 변경을
+                        취소하세요.
                       </p>
                     )}
-                  {run?.note && (
-                    <p
-                      className={styles.runInspectorNote}
-                      data-failed={run.summary.status === 'failed'}
-                    >
-                      {run.note}
-                    </p>
-                  )}
-                </header>
-              )}
-              {!failed && permissionRecovery}
-              {run?.summary.master && (
-                <a
-                  className={styles.runInspectorRelation}
-                  href={'#/masters/' + run.summary.master.runId}
-                >
-                  ← 마스터 실행으로
-                </a>
-              )}
-              {(run?.summary.previousSessionId ||
-                run?.summary.nextSessionId) && (
-                <nav className={styles.sessionLinks} aria-label="세션 이동">
-                  {run.summary.previousSessionId && (
-                    <a href={'#/runs/' + run.summary.previousSessionId}>
-                      <ArrowLeft size={15} aria-hidden="true" /> Previous
-                      session
-                    </a>
-                  )}
-                  {run.summary.nextSessionId && (
-                    <a href={'#/runs/' + run.summary.nextSessionId}>
-                      Next session <ArrowRight size={15} aria-hidden="true" />
-                    </a>
-                  )}
-                </nav>
-              )}
-              {run?.recovery && (
-                <p className={styles.runInspectorRelation}>
-                  실패 복구 · {run.recovery.state}{' '}
-                  {run.recovery.repair === run.summary.id ? (
-                    <a href={'#/runs/' + run.recovery.source}>
-                      Open original run
-                    </a>
-                  ) : (
-                    run.recovery.state !== '접수' && (
-                      <a href={'#/runs/' + run.recovery.repair}>
-                        Astra 복구 보고서
-                      </a>
-                    )
-                  )}
-                </p>
-              )}
-              {run?.summary.requestFiles?.handoff && (
-                <a
-                  className={styles.runInspectorRelation}
-                  href={'#/runs/' + run.summary.requestFiles.handoff.runId}
-                >
-                  원본 인계 · {run.summary.requestFiles.handoff.file}
-                </a>
-              )}
-              {rows
-                ?.filter((r) => r.handoffRunId === runId && runId)
-                .map((r) => (
+                  </div>
+                )}
+                {checkingRun && error && (
                   <a
-                    className={styles.runInspectorRelation}
-                    key={r.id}
-                    href={'#/runs/' + r.id}
+                    href="#/runs"
+                    onClick={() => {
+                      sessionStorage.removeItem('studio-run');
+                      setRunId(null);
+                      setRun(null);
+                    }}
                   >
-                    인계한 개발 실행 · {r.name}
+                    실행 현황으로 돌아가기
                   </a>
-                ))}
-              {run && (run.timedOut || run.hasTimeoutHistory) && (
-                <TimeoutHistory
-                  key={'timeout-' + run.summary.id}
-                  id={run.summary.id}
-                  status={run.summary.status}
-                  steps={executionSteps}
-                />
-              )}
-              {run?.portCheck && (
-                <section aria-label="QA 포트 검사">
-                  <strong>QA 포트 검사</strong>
-                  <p role="status">{run.portCheck.reason}</p>
-                  {run.portCheck.status !== 'passed' &&
-                    button(
-                      'Retry port check',
-                      () =>
-                        perform(async () => {
-                          const id = run.summary.id;
-
-                          const checked = await localJson(
-                            portCheckSchema,
-                            '/runs/' + id + '/qa-port/retry',
-                            'POST',
-                            { token: run.portCheck!.token },
-                          );
-                          setRun((current) =>
-                            current?.summary.id === id
-                              ? { ...current, portCheck: checked }
-                              : current,
-                          );
-                        }),
-                      busy || !connected || run.portCheck.status === 'checking',
-                    )}
-                </section>
-              )}
-              {run?.summary.lastReview && (
-                <p role="status" aria-label="최근 검토 결과">
-                  {executionSteps.find(
-                    (s) => s.id === run.summary.lastReview!.stepId,
-                  )?.title ?? run.summary.lastReview.stepId}
-                  {' · '}
-                  {
-                    {
-                      accept: '승인 완료',
-                      decline: '거절됨',
-                      finish: '세션 마침',
-                    }[run.summary.lastReview.decision]
-                  }
-                  {run.summary.lastReview.savedWorkflowVersion &&
-                    ' · 흐름 v' +
-                      run.summary.lastReview.savedWorkflowVersion +
-                      '에 규칙 저장'}
-                </p>
-              )}
-              {taskFocus && (
-                <>
-                  {run?.gate && stopRunButton}
-                  {documentNavigation}
-                </>
-              )}
-              {!taskFocus && gateControls}
-              <RunHistory
-                onLastStep={setEndedStep}
-                openEvidence={(file, quote) => showFile(file, true, quote)}
-                record={record}
-                executionSteps={executionSteps}
-                key={logRoute ? location.hash : runId}
-                openLog={logRoute}
-                onCloseLog={() => setLogRoute(false)}
-                run={run}
-                disabled={busy || !connected || !codexAvailable}
-                editDisabled={busy || dirty || !connected}
-                editStep={(stepId) => {
-                  if (run && routeRun() === run.summary.id)
-                    openWorkflow(run.summary.workflowId, stepId);
-                }}
-                onInstructionsSaved={() => {
-                  void updateList().catch((error: unknown) =>
-                    setError(message(error)),
-                  );
-                }}
-                rerun={(stepId, instructions) => {
-                  if (!run) return;
-                  perform(async () => {
-                    const next = await localJson(
-                      runViewSchema,
-                      '/runs/' + run.summary.id + '/rerun',
-                      'POST',
-                      { stepId, instructions },
-                    );
-                    openRun(next.summary.id);
-                    await updateList();
-                  });
-                }}
-              />
-              {run && (
-                <div className={styles.buttons}>
-                  {button(
-                    'Edit saved flow',
-                    () => {
-                      const previous = run.summary.modelSettings;
-                      const id = previous?.model ?? '';
-                      const custom =
-                        !!id &&
-                        ![
-                          'gpt-6.2-sol',
-                          'gpt-6.2-astra',
-                          'gpt-6.1-terra',
-                        ].includes(id);
-                      setModelChoice(custom ? 'custom' : id);
-                      setCustomModel(custom ? id : '');
-                      setEffort(previous?.effort);
-                      openWorkflow(run.summary.workflowId, undefined, true);
-                    },
-                    busy || dirty || !connected,
-                  )}
-                  {reuseRunVersion}
-                  {dirty && (
-                    <p>
-                      단계 편집을 열려면 편집 중인 흐름을 저장하거나 변경을
-                      취소하세요.
-                    </p>
-                  )}
-                </div>
-              )}
-              {checkingRun && error && (
-                <a
-                  href="#/runs"
-                  onClick={() => {
-                    sessionStorage.removeItem('studio-run');
-                    setRunId(null);
-                    setRun(null);
-                  }}
-                >
-                  실행 현황으로 돌아가기
-                </a>
-              )}
-            </aside>
-          </section>
-        )}
+                )}
+              </aside>
+            </section>
+          )}
+        </div>
       </main>
     </>
   );

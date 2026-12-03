@@ -39,11 +39,13 @@ const errorText: Record<string, string> = {
   invalid_node: '단계 제목, 작업 지침과 흐름 연결을 확인하세요.',
   invalid_node_fit:
     '입력 자료에 맞는 제안을 만들지 못했습니다. 필요한 자료와 삽입 위치를 확인한 뒤 다시 시도하세요.',
-  invalid_match: '내 플로우를 탐색하지 못했습니다. 다시 시도하세요.',
+  invalid_match: '저장한 플로우를 찾지 못했습니다. 다시 시도하세요.',
   invalid_proposal:
     'Codex가 유효한 변경안을 만들지 못했습니다. 요청을 구체화해 다시 시도하세요.',
   rerun_conflict:
     '재실행할 수 없습니다. 다른 실행이 진행 중이거나 저장 버전 또는 선행 문서가 달라졌는지 확인하세요.',
+  run_workspace_busy:
+    '같은 작업 폴더를 사용 중인 실행이 있습니다. 해당 실행이 끝나면 다시 시도하세요.',
   retry_slot_busy:
     '함께 실행할 수 없는 작업이 있습니다. 실행 현황에서 확인한 뒤 실패 단계만 다시 시도하세요.',
   retry_conflict:

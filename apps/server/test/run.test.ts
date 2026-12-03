@@ -1319,6 +1319,73 @@ test('checks the confirmed Git binding before starting and keeps node calls acro
     },
   );
 });
+test('only overlapping work folders block runs, including while waiting and after restart', async () => {
+  await withStudio(
+    {
+      ready: async () => '0.166.0',
+      write: async () => ({ kind: 'document', text: '결과' }),
+    },
+    async ({ inject, path, restart }) => {
+      const shared = join(path, 'shared');
+      const nested = join(shared, 'nested');
+      const separate = shared + '-other';
+      await mkdir(nested, { recursive: true });
+      await mkdir(separate);
+      const flow = await setup(inject);
+      const otherFlow = await setup(inject);
+      const start = (workspace?: string, workflowId = flow.id) =>
+        inject('POST', '/runs', {
+          id: randomUUID(),
+          workflowId,
+          workflowVersion: flow.version,
+          requestFiles: workspace ? { workspace, references: [] } : undefined,
+        });
+      const sharedAndNested = await Promise.all([start(shared), start(nested)]);
+      expect(
+        sharedAndNested.map((response) => response.statusCode).sort(),
+      ).toEqual([200, 409]);
+      const first = runViewSchema.parse(
+        sharedAndNested.find((response) => response.statusCode === 200)!.json(),
+      ).summary.id;
+      const hold = await until(inject, first, 'waiting');
+      const freeRuns = await Promise.all([start(separate), start(), start()]);
+      expect(freeRuns.map((response) => response.statusCode)).toEqual([
+        200, 200, 200,
+      ]);
+      const independent = freeRuns.map(
+        (response) => runViewSchema.parse(response.json()).summary.id,
+      );
+      for (const id of independent) await until(inject, id, 'waiting');
+
+      expect((await start(shared, otherFlow.id)).json()).toEqual({
+        error: 'run_workspace_busy',
+      });
+      await restart();
+      const restored = await until(inject, first, 'waiting');
+      expect(restored.gate?.id).toBe(hold.gate?.id);
+      const list = (await inject('GET', '/runs')).json();
+      expect(list).toContainEqual(
+        expect.objectContaining({
+          id: first,
+          writeFolder: expect.stringMatching(/shared(\/nested)?$/),
+        }),
+      );
+      expect((await start(nested)).statusCode).toBe(409);
+      expect(
+        (
+          await inject('POST', '/runs/' + first + '/decision', {
+            gateId: restored.gate!.id,
+            decision: 'accept',
+          })
+        ).statusCode,
+      ).toBe(200);
+      await until(inject, first, 'completed');
+      expect((await start(shared)).statusCode).toBe(200);
+      for (const id of independent) await until(inject, id, 'waiting');
+    },
+  );
+});
+
 test('admits independent Git runs beyond a legacy slot limit and preserves workspace exclusion', async () => {
   await withStudio(
     {
@@ -1401,7 +1468,7 @@ test('admits independent Git runs beyond a legacy slot limit and preserves works
             workflowVersion: wf.version,
           })
         ).statusCode,
-      ).toBe(409);
+      ).toBe(200);
       await inject('POST', '/runs/' + runs[0]!.id + '/stop');
       await until(inject, runs[0]!.id, 'stopped');
       expect((await until(inject, runs[1]!.id, 'waiting')).gate?.id).toBe(

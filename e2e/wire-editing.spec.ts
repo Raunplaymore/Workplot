@@ -11,10 +11,26 @@ for (const width of [1440, 390]) {
     const rail = page.getByRole('navigation', { name: '작업공간' });
     await expect(rail.getByRole('link')).toHaveText([
       'Runs',
-      'Library',
+      'Flows',
       'Editor',
       'Inbox',
     ]);
+    for (const name of ['Runs', 'Flows', 'Editor', 'Inbox']) {
+      const link = rail.getByRole('link', { name, exact: true });
+      await expect(link.getByText(name, { exact: true })).toBeInViewport();
+    }
+    const [headerBox, navBox, footerBox] = await Promise.all([
+      page.locator('main > header').boundingBox(),
+      rail.boundingBox(),
+      page.getByRole('contentinfo').boundingBox(),
+    ]);
+    expect(headerBox).not.toBeNull();
+    expect(navBox).not.toBeNull();
+    expect(footerBox).not.toBeNull();
+    expect(navBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height);
+    expect(navBox!.y + navBox!.height).toBeLessThanOrEqual(footerBox!.y);
+    expect(headerBox!.width).toBe(width);
+    expect(footerBox!.width).toBe(width);
     const entry = rail.getByRole('link', { name: 'Editor' });
     await entry.press('Enter');
     await expect(entry).toHaveAttribute('aria-current', 'page');

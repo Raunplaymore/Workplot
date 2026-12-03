@@ -449,6 +449,7 @@ export const runListSchema = z.array(
       gateKind: z.enum(['review', 'question']).optional(),
       gateStartsNextSession: z.literal(true).optional(),
       occupiesSlot: z.boolean().optional(),
+      writeFolder: z.string().optional(),
       isolatedTask: z.uuid().nullish(),
       handoffRunId: z.uuid().nullish(),
       masterRunId: z.uuid().nullish(),
@@ -458,6 +459,16 @@ export const runListSchema = z.array(
     }),
 );
 export type RunList = z.infer<typeof runListSchema>;
+
+export function workFolderContains(parent: string, child: string) {
+  const folder = parent.replace(/\/+$/, '');
+  const path = child.replace(/\/+$/, '');
+  return path === folder || path.startsWith(folder + '/');
+}
+
+export function workFoldersOverlap(first: string, second: string) {
+  return workFolderContains(first, second) || workFolderContains(second, first);
+}
 
 export type WorkflowDefinition = z.infer<typeof workflowDefinitionSchema>;
 export type WorkflowVersion = z.infer<typeof workflowVersionSchema>;

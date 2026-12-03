@@ -432,7 +432,7 @@ for (const width of [390, 1280]) {
     const rail = page.getByRole('navigation', { name: '작업공간' });
     await expect(rail.getByRole('link')).toHaveText([
       'Runs',
-      'Library',
+      'Flows',
       'Editor',
       'Inbox',
     ]);
@@ -556,6 +556,111 @@ for (const width of [390, 1280]) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`Library expands one flow without hiding the list (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 650 });
+    const savedAt = '2026-12-01T00:00:00.000Z';
+    const flows = Array.from({ length: 32 }, (_, index) => ({
+      id: '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
+      name: 'QA flow ' + String(index + 1).padStart(2, '0'),
+      location: 'archived',
+      version: 1,
+      savedAt,
+      goal: '',
+      favorite: false,
+    }));
+    let detailReads = 0;
+    await page.route('**/api/library', (route) =>
+      route.fulfill({ json: flows }),
+    );
+    await page.route('**/api/workflows/*/versions/1', (route) => {
+      detailReads++;
+      const flow = flows.find((item) =>
+        route.request().url().includes(item.id),
+      )!;
+      return route.fulfill({
+        json: {
+          id: flow.id,
+          version: 1,
+          savedAt,
+          definition: {
+            name: flow.name,
+            input: 'Sample',
+            steps: [
+              {
+                id: 'draft',
+                kind: 'task',
+                title: 'Draft',
+                agent: 'codex',
+                instructions: 'Write a short draft.',
+                position: { x: 0, y: 0 },
+              },
+            ],
+            links: [],
+          },
+        },
+      });
+    });
+    await page.goto('/#/library?folder=archived');
+    await expect(
+      page.getByRole('link', { name: 'Flows', exact: true }),
+    ).toHaveAttribute('aria-current', 'page');
+    await expect(
+      page.getByRole('heading', { name: 'Flows', exact: true }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle('Flows · Workplot');
+    const search = page.getByRole('searchbox');
+    const list = search.locator('../../..');
+    const first = page.getByRole('button', { name: 'QA flow 01', exact: true });
+    const last = page.getByRole('button', { name: 'QA flow 32', exact: true });
+    const expanded = page.getByRole('article', { name: 'QA flow 32' });
+    await search.fill('QA flow');
+    await expect(last).toBeVisible();
+    expect(detailReads).toBe(0);
+    await expect(expanded).toHaveCount(0);
+    await last.scrollIntoViewIfNeeded();
+    const scroll = await list.evaluate((el) => el.scrollTop);
+    expect(scroll).toBeGreaterThan(0);
+    await last.press('Enter');
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
+    await expect(last).toBeFocused();
+    await expect(
+      expanded.getByRole('button', { name: 'Run selected input' }),
+    ).toBeEnabled();
+    await expect(search).toBeVisible();
+    await expect(first).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page).toHaveURL(new RegExp('#/library/' + flows.at(-1)!.id));
+    await expanded.getByRole('button', { name: 'Flow steps' }).click();
+    const steps = page.getByRole('dialog', { name: 'Flow steps' });
+    await expect(steps.getByText('Draft', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(
+      expanded.getByRole('button', { name: 'Flow steps' }),
+    ).toBeFocused();
+
+    await first.click();
+    await expect(first).toHaveAttribute('aria-expanded', 'true');
+    await expect(last).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await page.goBack();
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
+    await page.reload();
+    await expect(expanded).toBeVisible();
+    await expect(page).toHaveTitle('QA flow 32 · Flows · Workplot');
+    await expect(search).toHaveValue('QA flow');
+    await expect(
+      page.getByRole('combobox', { name: '플로우 위치' }),
+    ).toHaveValue('archived');
+    await last.press('Enter');
+    await expect(last).toHaveAttribute('aria-expanded', 'false');
+    await expect(last).toBeFocused();
+    await expect(expanded).toHaveCount(0);
+  });
+}
+
 test('an unavailable Library query can be retried without leaving the page', async ({
   page,
 }) => {
@@ -579,12 +684,14 @@ test('Library links Run blockers to the right action and ignores non-occupying r
   const reviewId = '9eaa5245-d6de-4a03-9810-42d164dab7de';
   const unknownId = '96f365a3-5e78-4c70-867d-ba6e96c7b8b4';
   const quotaId = '7f5bfc53-cac4-46bd-b51d-83edd707291e';
+  const workFolder = '/Users/example/shared';
   const savedAt = '2026-12-02T05:00:00.000Z';
   const baseRun = {
     workflowId,
     workflowVersion: 2,
     recordedAt: savedAt,
     occupiesSlot: true,
+    writeFolder: workFolder,
   };
   const inactive = {
     ...baseRun,
@@ -613,7 +720,12 @@ test('Library links Run blockers to the right action and ignores non-occupying r
     status: 'waiting',
     quotaRetryAt: 1796219258000,
   };
-  let active = [quota, inactive, unknown, review];
+  const other = {
+    ...unknown,
+    id: '30e92212-5802-49a1-b1b5-309b00d2371f',
+    writeFolder: '/Users/example/shared-independent',
+  };
+  let active = [inactive, unknown, review, quota];
   await page.route('**/api/runs', (route) => route.fulfill({ json: active }));
   await page.route('**/api/library', (route) =>
     route.fulfill({
@@ -658,10 +770,25 @@ test('Library links Run blockers to the right action and ignores non-occupying r
   const url = '/#/library/' + id;
   await page.goto(url);
   const run = page.getByRole('button', { name: 'Run selected input' });
+  const development = page.getByRole('button', {
+    name: 'Worktree run',
+  });
   const reason = page.getByRole('region', { name: 'Run blocked' });
   const follow = reason.getByRole('link');
+  const setFolder = async (path: string) => {
+    await page.getByRole('button', { name: 'Run options' }).click();
+    await page
+      .getByText('Attachments and work folder', { exact: true })
+      .click();
+    await page.getByPlaceholder('쓰기 허용할 폴더 경로').fill(path);
+  };
+  await expect(run).toBeEnabled();
+  await expect(reason).toHaveCount(0);
+  await setFolder(workFolder + '/nested');
   await expect(run).toBeDisabled();
-  await expect(run).toHaveAccessibleDescription(/검토 작업.*승인 대기/);
+  await expect(run).toHaveAccessibleDescription(
+    /같은 작업 폴더를 사용 중인 실행이 있습니다.*검토 작업.*승인 대기/,
+  );
   await expect(follow).toHaveAttribute(
     'href',
     '#/runs/' + reviewId + '/review',
@@ -682,8 +809,9 @@ test('Library links Run blockers to the right action and ignores non-occupying r
     reason.getByRole('button', { name: 'View all blocking runs' }),
   ).toBeFocused();
 
-  active = [unknown, inactive];
+  active = [unknown, inactive, other];
   await page.reload();
+  await setFolder(workFolder);
   await expect(run).toBeDisabled();
   await expect(follow).toHaveAttribute('href', '#/runs/' + unknownId);
   active = Array.from({ length: 10 }, () => {
@@ -691,10 +819,9 @@ test('Library links Run blockers to the right action and ignores non-occupying r
     return { ...review, id: task, isolatedTask: task };
   });
   await page.reload();
-  const development = page.getByRole('button', {
-    name: 'Run development task',
-  });
+  await expect(run).toBeEnabled();
   await expect(development).toBeEnabled();
+  await expect(development).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.getByRole('button', { name: 'Active runs · 10' }).click();
   const running = page.getByRole('dialog', { name: 'Active runs' });
   await expect(running.getByRole('link')).toHaveCount(10);
