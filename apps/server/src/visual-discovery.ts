@@ -24,6 +24,7 @@ export async function discoverUi(
   signal: AbortSignal,
   observe: Observer,
   project: string,
+  verificationChecks?: readonly string[],
 ) {
   const names = (await readdir(before)).filter((n) => shots.includes(n)).sort();
   if (!names.length) throw Error('No screenshots available for discovery');
@@ -54,6 +55,7 @@ export async function discoverUi(
     screen: z.enum(names),
     reason: z.string().max(1400),
     verification: z.string().max(700),
+    check: z.enum(['none', ...(verificationChecks ?? [])]).optional(),
   });
   return finding.parse(
     await runCodexJson(
@@ -61,6 +63,11 @@ export async function discoverUi(
         goal: mission,
         imagesInOrder: names,
         existingChecks: covered,
+        ...(verificationChecks && {
+          verificationChecks,
+          checkSelection:
+            '고른 문제의 동일한 화면과 동작을 재현하는 미달 검사가 있을 때만 check에 그 검사 이름을 쓴다. 목록에 없으면 none을 쓴다.',
+        }),
         existingTestTitles: specs,
         files: guide,
         instructions:
@@ -76,8 +83,17 @@ export async function discoverUi(
           screen: { type: 'string', enum: names },
           reason: { type: 'string' },
           verification: { type: 'string' },
+          ...(verificationChecks && {
+            check: { enum: ['none', ...verificationChecks] },
+          }),
         },
-        required: ['file', 'screen', 'reason', 'verification'],
+        required: [
+          'file',
+          'screen',
+          'reason',
+          'verification',
+          ...(verificationChecks ? ['check'] : []),
+        ],
       },
       undefined,
       undefined,

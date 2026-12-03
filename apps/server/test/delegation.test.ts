@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { type RunView } from '@studio/contracts';
 import { openStudioStore } from '../src/studio-store.js';
 import { createDelegation } from '../src/delegation.js';
+import type { createRunService } from '../src/run-service.js';
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const f of cleanups.splice(0)) await f();
@@ -70,6 +71,9 @@ function fixture(instructions = '검사') {
     '실제 검사: 빌드 통과\n브라우저 실측: 390px Enter B · 통과 · 본문 일치';
   const runs = {
     view: () => v,
+    uiHandoff: vi.fn<ReturnType<typeof createRunService>['uiHandoff']>(
+      async () => undefined,
+    ),
     artifact: async () => evidence,
     hasRetrySlot: vi.fn(() => true),
     retry: vi.fn(),
@@ -575,3 +579,22 @@ test.each([
   else expect(runs.decide).not.toHaveBeenCalled();
   expect(d.status(id).enabled).toBe(decision === 'accept');
 });
+
+test.each(['held', 'unchanged'] as const)(
+  'finishes automatic continuation when the UI checkpoint is %s',
+  async (status) => {
+    const { id, v, d, config, runs, generate } = fixture();
+    runs.uiHandoff.mockResolvedValue({
+      status,
+      baseline: { source: '/fixture/verified', digest: 'a'.repeat(64) },
+    });
+    d.enable(id, status === 'held' ? { ...config, handoffOnly: true } : config);
+    await d.tick();
+    expect(runs.decide).toHaveBeenCalledExactlyOnceWith(id, {
+      gateId: v.gate!.id,
+      decision: 'finish',
+    });
+    expect(d.status(id)).toMatchObject({ enabled: false, used: 0 });
+    expect(generate).not.toHaveBeenCalled();
+  },
+);

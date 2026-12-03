@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFile,
-  lstat,
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -153,9 +153,56 @@ export async function verifyUiWorkspace(work: string, signal: AbortSignal) {
   );
   return browserEvidence;
 }
+const uiWorkRecord = z.object({
+  fingerprint: z.string(),
+  text: z.string(),
+  handoff: z
+    .object({
+      status: z.enum(['verified', 'held', 'unchanged']),
+      digest: z.string().regex(/^[a-f0-9]{64}$/),
+    })
+    .optional(),
+});
+
+export async function readUiWorkRecord(directory: string) {
+  const file = join(directory, 'record.json');
+  try {
+    if ((await realpath(file)) !== file) throw new RunnerError('ui_edit');
+    return uiWorkRecord.parse(JSON.parse(await readFile(file, 'utf8')));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return undefined;
+  }
+}
+
+function browserChecks(text: string) {
+  return [...text.matchAll(/^브라우저 실측: (.+?) · (통과|미달) · /gm)].map(
+    ([, name, result]) => ({ name: name!, passed: result === '통과' }),
+  );
+}
+
+export function improvesBrowserChecks(
+  before: string,
+  after: string,
+  target?: string,
+) {
+  const baseline = browserChecks(before);
+  const candidate = browserChecks(after);
+  return (
+    baseline.length === candidate.length &&
+    baseline.every(
+      (check, index) =>
+        check.name === candidate[index]?.name &&
+        (!(check.passed || check.name === target) || candidate[index]?.passed),
+    ) &&
+    baseline.some((check) => !check.passed && check.name === target)
+  );
+}
+
 type Context = {
   directory: string;
-  previousDirectory?: string;
+  guardHandoff?: boolean;
+  baseline?: { source: string; digest: string };
   initialSources?: Record<string, string>;
   discoveryMission?: string;
   referenceImages?: readonly string[];
@@ -170,35 +217,20 @@ export async function runUiWork(
   const key = 'ui-' + ctx.stepId;
   const dest = join(ctx.directory, key);
   const fingerprint = digest(task);
-  const saved = await readFile(join(dest, 'record.json'), 'utf8').catch(
-    (e: NodeJS.ErrnoException) => {
-      if (e.code !== 'ENOENT') throw e;
-      return null;
-    },
-  );
+  const saved = await readUiWorkRecord(dest);
   if (saved) {
-    const record = JSON.parse(saved);
-    if (record.fingerprint !== fingerprint) throw new RunnerError('ui_edit');
-    return { kind: 'document' as const, text: String(record.text) };
+    if (saved.fingerprint !== fingerprint) throw new RunnerError('ui_edit');
+    return { kind: 'document' as const, text: saved.text };
   }
-  let source = join(web, 'src');
-  if (ctx.previousDirectory) {
-    const prior = join(ctx.previousDirectory, key, 'src');
-    const stat = await lstat(prior).catch((e: NodeJS.ErrnoException) => {
-      if (e.code !== 'ENOENT') throw e;
-      return null;
-    });
-    if (stat) {
-      if (!stat.isDirectory() || (await realpath(prior)) !== resolve(prior))
-        throw new RunnerError('ui_edit');
-      source = prior;
-    }
-  }
+  const sources =
+    ctx.initialSources ?? (await readUiSources(ctx.baseline?.source));
+  const baselineDigest = digest(JSON.stringify(sources));
+  if (ctx.baseline && ctx.baseline.digest !== baselineDigest)
+    throw new RunnerError('ui_edit');
   const work = await mkdtemp(join(ctx.directory, '.ui-work-'));
   try {
     const src = join(work, 'src');
     await mkdir(src);
-    const sources = ctx.initialSources ?? (await readUiSources(source));
     for (const [name, text] of Object.entries(sources))
       await writeFile(join(src, name), text);
     const files = Object.keys(sources).filter(
@@ -221,19 +253,19 @@ export async function runUiWork(
       }),
     );
     let baseline = '';
-    const previousDist = join(source, '..', 'dist');
-    if (
-      ctx.previousDirectory &&
-      source !== join(web, 'src') &&
-      (await realpath(previousDist).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return undefined;
-        throw error;
-      })) === resolve(previousDist)
-    ) {
+    if (ctx.guardHandoff) {
       const before = join(work, 'before');
       await mkdir(before);
-      baseline = await checkDocumentSwitching(before, signal, previousDist);
+      await cp(src, join(before, 'src'), { recursive: true });
+      baseline = await verifyUiWorkspace(before, signal);
     }
+    const pendingChecks = [
+      ...new Set(
+        browserChecks(baseline)
+          .filter((check) => !check.passed)
+          .map((check) => check.name),
+      ),
+    ];
     const finding = ctx.discoveryMission
       ? await discoverUi(
           join(work, 'before'),
@@ -244,6 +276,7 @@ export async function runUiWork(
           signal,
           observe,
           project,
+          ctx.guardHandoff ? pendingChecks : undefined,
         )
       : undefined;
     const selected =
@@ -252,6 +285,7 @@ export async function runUiWork(
         .object({
           file: z.enum(['none', ...files]),
           reason: z.string().max(1000),
+          check: z.enum(['none', ...pendingChecks]).optional(),
         })
         .parse(
           await runCodexJson(
@@ -259,6 +293,10 @@ export async function runUiWork(
               task,
               files: fileGuide,
               baseline,
+              ...(ctx.guardHandoff && {
+                checkSelection:
+                  '이번 과제의 같은 동작을 재현하는 미달 브라우저 검사 이름을 check에 그대로 쓴다. 직접 해당하는 항목이 없으면 none으로 쓴다.',
+              }),
               instruction:
                 '파일의 함수와 제목을 대조해 실제 해당 동작을 소유한 React 파일을 고른다. 문서 목록에서 파일을 여는 동작은 showFile 등 실제 처리 함수가 있는 파일을 우선한다. 편집 불필요·검증 전용 또는 이 범위로 구현이 불가능하면 none과 이유를 적는다. baseline은 인계 이후 작업본에서 새로 관찰한 결과다. Markdown 검사 미달이면 결과 문서가 제목·표·강조로 표시되는지 확인한다. 1920px 공간 배분에서 빈 폭이 크거나 경계를 옮길 수 없으면 실제 레이아웃 결함으로 취급한다. 문서 카드 폭, 그리드 열, 분할 경계의 키보드·포인터 조작 중 실측으로 확인한 문제를 소유하는 CSS나 컴포넌트를 고른다. 이미 통과한 동작을 다시 고치지 말고 위임된 다음 과제에 맞는 다른 컴포넌트나 실제 미달 동작을 고른다.',
             }),
@@ -269,8 +307,15 @@ export async function runUiWork(
               properties: {
                 file: { enum: [...files, 'none'] },
                 reason: { type: 'string' },
+                ...(ctx.guardHandoff && {
+                  check: { enum: ['none', ...pendingChecks] },
+                }),
               },
-              required: ['file', 'reason'],
+              required: [
+                'file',
+                'reason',
+                ...(ctx.guardHandoff ? ['check'] : []),
+              ],
               additionalProperties: false,
             },
             undefined,
@@ -279,6 +324,7 @@ export async function runUiWork(
           ),
         );
     let evidence = '변경 없음. ' + selected.reason;
+    let changed = false;
     if (selected.file !== 'none') {
       const name = selected.file,
         file = join(src, name),
@@ -327,6 +373,7 @@ export async function runUiWork(
       );
       const updated = applyUiEdits(original, proposal.edits);
       if (updated !== original) {
+        changed = true;
         const patch = createTwoFilesPatch(
           'a/apps/web/src/' + name,
           'b/apps/web/src/' + name,
@@ -348,11 +395,56 @@ export async function runUiWork(
       } else evidence = '변경 없음. ' + proposal.reason;
     }
     signal.throwIfAborted();
-    const browserEvidence = await verifyUiWorkspace(work, signal);
+    let browserEvidence = '';
+    let verificationFailure = '';
+    try {
+      browserEvidence = await verifyUiWorkspace(work, signal);
+    } catch (error) {
+      if (
+        !ctx.guardHandoff ||
+        !(error instanceof RunnerError) ||
+        (error.reason !== 'ui_check' && error.reason !== 'ui_browser')
+      )
+        throw error;
+      verificationFailure =
+        error.reason === 'ui_check'
+          ? '타입 검사 또는 빌드 실패.'
+          : '브라우저 검사를 완료하지 못했습니다.';
+    }
     const review =
-      finding && selected.file !== 'none'
-        ? await reviewUi(work, finding, signal, observe)
+      finding &&
+      selected.file !== 'none' &&
+      !verificationFailure &&
+      (!ctx.guardHandoff || changed)
+        ? await reviewUi(work, finding, signal, observe).catch(
+            (error: unknown) => {
+              signal.throwIfAborted();
+              if (!ctx.guardHandoff) throw error;
+              return {
+                status: 'unverified' as const,
+                observation: '전후 캡처 대조를 완료하지 못했습니다.',
+              };
+            },
+          )
         : undefined;
+    const verified =
+      ctx.guardHandoff &&
+      changed &&
+      review?.status !== 'regressed' &&
+      review?.status !== 'unverified' &&
+      improvesBrowserChecks(baseline, browserEvidence, selected.check);
+    const handoff = ctx.guardHandoff
+      ? {
+          status: verified
+            ? 'verified'
+            : changed || verificationFailure
+              ? 'held'
+              : 'unchanged',
+          digest: verified
+            ? digest(JSON.stringify(await readUiSources(src)))
+            : baselineDigest,
+        }
+      : undefined;
     if (finding)
       await writeFile(
         join(work, 'discovery.json'),
@@ -382,15 +474,31 @@ export async function runUiWork(
         ...(baseline
           ? ['수정 전 검사 (캡처는 before/):', baseline, '수정 후 검사:']
           : []),
-        '실제 검사: TypeScript --noEmit 통과, Vite 프로덕션 빌드 통과.',
+        '실제 검사: ' +
+          (verificationFailure ||
+            'TypeScript --noEmit 통과, Vite 프로덕션 빌드 통과.'),
         browserEvidence,
+        ...(handoff
+          ? [
+              '과제 검증 항목: ' +
+                (selected.check && selected.check !== 'none'
+                  ? selected.check
+                  : '연결된 재현 검사가 없습니다.'),
+              '다음 회차 기준: ' +
+                (handoff.status === 'verified'
+                  ? '브라우저 검사 개선 및 회귀 없음 · 수정 작업본 인계'
+                  : handoff.status === 'held'
+                    ? '검증 보류 · 시도한 후보 보존, 기존 기준 작업본 유지'
+                    : '변경 없음 · 기존 기준 작업본 유지'),
+            ]
+          : []),
         '작업본: ' + dest,
         '범위: 실행별 화면 소스 작업본. Chromium 합성 문서 전환 검사. 실사용자 검증과 운영 반영은 별도입니다.',
       ].join('\n'),
     );
     await writeFile(
       join(work, 'record.json'),
-      JSON.stringify({ fingerprint, text }),
+      JSON.stringify({ fingerprint, text, handoff }),
     );
     signal.throwIfAborted();
     await rename(work, dest);

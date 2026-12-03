@@ -71,6 +71,7 @@ export function createDelegation(
   runs: Pick<
     ReturnType<typeof createRunService>,
     | 'view'
+    | 'uiHandoff'
     | 'artifact'
     | 'reviewedArtifact'
     | 'decide'
@@ -405,6 +406,30 @@ export function createDelegation(
       else finish('종료 시각에 도달했습니다.');
       return;
     }
+    const { work, def } = scope(id);
+    if (!v.summary.requestFiles?.workspace && !v.summary.isolatedGit) {
+      const outcomes = (
+        await Promise.all(
+          work
+            .filter((step) => v.results.includes(step.id + '.md'))
+            .map((step) => runs.uiHandoff(id, step.id)),
+        )
+      ).filter((candidate) => candidate !== undefined);
+      const held = outcomes.some((candidate) => candidate.status === 'held');
+      if (
+        held ||
+        (outcomes.length &&
+          outcomes.every((candidate) => candidate.status === 'unchanged'))
+      ) {
+        if (!allowed() || runs.view(id).gate?.id !== gateId) return;
+        finish(
+          held
+            ? '검증 미달 · 후보를 보존하고 기존 기준 작업본을 유지했습니다.'
+            : '검증된 새 변경이 없어 자동승인을 마쳤습니다.',
+        );
+        return;
+      }
+    }
     const file = v.results.at(-1);
     const handoffStep = store
       .executionDefinition(v.summary.workflowId, v.summary.workflowVersion)
@@ -452,7 +477,6 @@ export function createDelegation(
     }
     const waiting = assessmentWait(id);
     if (waiting?.gate === gateId && Date.now() < waiting.retry_at) return;
-    const { work, def } = scope(id);
     const evidence: string[] = [];
     const evidenceFiles: string[] = [];
     let lastFinding = '';

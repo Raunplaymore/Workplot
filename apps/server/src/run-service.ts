@@ -57,7 +57,12 @@ import {
 import { repeatsUnchangedChecks } from './repeated-checks.js';
 import { discoveryBrief, shots } from './visual-discovery.js';
 import { integrateUiSources } from './master-integration.js';
-import { readUiSources, runUiWork, selectUiTask } from './ui-work.js';
+import {
+  readUiSources,
+  readUiWorkRecord,
+  runUiWork,
+  selectUiTask,
+} from './ui-work.js';
 import {
   boundProjectSkill,
   readDesignSkill,
@@ -535,6 +540,23 @@ export function createRunService(
       reason: last?.reason ?? failure.reason,
     };
   }
+  async function uiHandoff(id: string, step: string) {
+    if (expired(id)) return;
+    const directory = join(await folder(id), 'ui-' + step);
+    const record = (await readUiWorkRecord(directory))?.handoff;
+    if (!record) return;
+    return {
+      status: record.status,
+      baseline: {
+        source: join(
+          directory,
+          record.status === 'verified' ? 'src' : 'before/src',
+        ),
+        digest: record.digest,
+      },
+    };
+  }
+
   async function captureDirectory(id: string, file: string) {
     const { summary, results } = view(id);
     if (expired(id) || !results.includes(file)) throw new StoreNotFound();
@@ -789,11 +811,10 @@ export function createRunService(
     const produced = resume?.documents ?? new Map<string, Document>();
     try {
       const material = store.run(id).material;
-      const mission = definition.steps.some(
+      const sessionLoop = definition.steps.some(
         (step) => step.kind === 'review' && step.startNextSession,
-      )
-        ? store.sessionMission(id)
-        : '';
+      );
+      const mission = sessionLoop ? store.sessionMission(id) : '';
       const parent = state.summary.master;
       const masterPlan = parent && store.masterPlan(parent.planId);
       const masterContext =
@@ -1523,8 +1544,14 @@ export function createRunService(
                           ? [mission, material.source].join('\n\n')
                           : undefined,
                       stepId: step.id,
-                      previousDirectory: state.summary.previousSessionId
-                        ? await folder(state.summary.previousSessionId)
+                      guardHandoff: sessionLoop,
+                      baseline: state.summary.previousSessionId
+                        ? (
+                            await uiHandoff(
+                              state.summary.previousSessionId,
+                              step.id,
+                            )
+                          )?.baseline
                         : undefined,
                     },
                   )
@@ -2183,6 +2210,7 @@ export function createRunService(
           .map((line) => JSON.parse(line)),
       );
     },
+    uiHandoff,
     async start(
       id: string,
       workflowId: string,
