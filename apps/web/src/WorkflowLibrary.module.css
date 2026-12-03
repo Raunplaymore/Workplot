@@ -762,6 +762,18 @@
   gap: 4px;
 }
 
+.libraryActions > button {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.libraryActions > button:hover {
+  background: var(--wash);
+}
+
 .blockers {
   display: grid;
   gap: 0.25rem;

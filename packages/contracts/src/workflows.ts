@@ -443,6 +443,8 @@ export const runListSchema = z.array(
     })
     .extend({
       name: z.string(),
+      projectName: z.string().nullish(),
+      projectBranch: z.string().nullish(),
       quotaRetryAt: z.number().int().positive().nullish(),
       gateKind: z.enum(['review', 'question']).optional(),
       gateStartsNextSession: z.literal(true).optional(),

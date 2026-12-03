@@ -236,8 +236,10 @@ for (const scenario of scenarios) {
         ) {
           const other = await context.newPage();
           tabs.push(other);
-          await other.goto('/');
-          await row(other).getByRole('button', { name: 'Open review' }).click();
+          await other.goto('/#/runs');
+          await row(other)
+            .locator('a[href="#/runs/' + id + '"]')
+            .click();
         }
         for (const tab of tabs) {
           await expect(tab.locator('[data-markdown-source]')).toHaveText(
@@ -303,9 +305,7 @@ for (const scenario of scenarios) {
         await tab.reload();
         await expect(row(tab)).toContainText(completed ? '완료' : '중단됨');
         await row(tab)
-          .getByRole('button', {
-            name: completed ? 'View results' : 'View run details',
-          })
+          .locator('a[href="#/runs/' + id + '"]')
           .click();
         if (
           scenario.first !== undefined &&
@@ -1261,7 +1261,8 @@ for (const [code, title, detail, status, field] of [
         .getByRole('row')
         .filter({ hasText: '비교 실습 · ' + title })
         .filter({ hasText: 'v2' });
-      await row.getByRole('link', { name: 'Compare documents' }).click();
+      await row.locator('a[href="#/runs/' + id + '"]').click();
+      await page.getByRole('link', { name: 'Compare results' }).click();
       const box = page.getByRole('region', { name: '원안과 수정안 비교' });
       const docs = box.locator('article');
       await expect(docs).toHaveCount(2);

@@ -137,17 +137,13 @@
   align-items: center;
   gap: 0.45rem;
 }
-button.runListJump[data-action-emphasis] {
-  display: none;
-}
 .runFilters {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 .runFilters button,
-.runTable,
-.activeGrid {
+.runTable {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -198,6 +194,34 @@ button.runListJump[data-action-emphasis] {
   font-size: var(--type-ui);
   overflow-wrap: anywhere;
 }
+@media (min-width: 900px) {
+  .runTable table {
+    table-layout: fixed;
+  }
+
+  .runTable th.runProject,
+  .runTable th.runStartedAt {
+    width: 25%;
+  }
+
+  .runTable th.runStatusCell {
+    width: 17%;
+  }
+}
+
+.runProject small {
+  display: block;
+  margin-block-start: 0.15rem;
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+@media (max-width: 899px) {
+  .runTable .runProject {
+    display: none;
+  }
+}
+
 .runTable button {
   border: 0;
   background: transparent;
@@ -210,27 +234,30 @@ button.runListJump[data-action-emphasis] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.runRowTools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.runRowTools a {
-  display: inline-grid;
-  place-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  border-radius: 6px;
+.runTitleLink {
+  display: inline-block;
+  padding-block: 0.25rem;
+  border-radius: 3px;
   color: var(--focus);
+  text-decoration: none;
 }
-.runRowTools a:hover {
-  background: var(--selection);
+
+.runTitleLink small {
+  color: var(--muted);
 }
+
+.runTitleLink strong {
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.runTitleLink:is(:hover, :focus-visible) strong {
+  text-decoration-color: currentColor;
+}
+
 @media (max-width: 600px) {
-  button.runListJump[data-action-emphasis] {
-    display: inline-flex;
-  }
   .codexNotice {
     flex-direction: column;
     align-items: flex-start;
@@ -261,15 +288,19 @@ button.runListJump[data-action-emphasis] {
     padding: 0;
     border: 0;
   }
-  .runTable td:nth-child(even) {
+  .runTable .runStatusCell {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     justify-self: end;
+  }
+
+  .runTitleLink {
+    min-block-size: 32px;
+    align-content: center;
   }
   .runTable time {
     font-size: var(--type-caption);
     color: var(--muted);
-  }
-  .runTable button > svg {
-    display: none;
   }
   .runTable :is(.badge, button) {
     white-space: nowrap;
@@ -742,6 +773,12 @@ button.runListJump[data-action-emphasis] {
 .promptEditor,
 .refinePanel:not([hidden]) {
   display: grid;
+  gap: 8px;
+}
+.promptActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .inspector h2 {
@@ -1760,21 +1797,6 @@ button.runListJump[data-action-emphasis] {
   padding: 3px;
 }
 
-.sessionSummary {
-  margin: 0.3em 0;
-  max-width: 52ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.9em;
-}
-@media (max-width: 640px) {
-  .sessionSummary {
-    max-width: 28ch;
-    white-space: normal;
-  }
-}
-
 .historyPanel {
   margin-top: 0.25rem;
   max-width: 70rem;
@@ -1840,6 +1862,11 @@ button.runListJump[data-action-emphasis] {
   overflow-wrap: anywhere;
 }
 
+.runList {
+  max-inline-size: 68rem;
+  margin-inline: auto;
+}
+
 .runListHeader {
   display: flex;
   align-items: center;
@@ -1847,11 +1874,6 @@ button.runListJump[data-action-emphasis] {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 8px;
-}
-.monitor .runListHeader h2 {
-  flex-basis: 100%;
-  margin-bottom: 4px;
-  scroll-margin-top: 8px;
 }
 .pagination {
   display: flex;
@@ -1876,6 +1898,17 @@ button.runListJump[data-action-emphasis] {
 }
 .runTable + .pagination {
   margin-top: 0.5rem;
+}
+
+@media (max-width: 360px) {
+  .runListHeader .pagination {
+    gap: 4px;
+  }
+
+  .runListHeader .pagination button {
+    min-inline-size: 44px;
+    padding-inline: 6px;
+  }
 }
 
 .workspace button.nodeFile {
@@ -2046,125 +2079,6 @@ button.runListJump[data-action-emphasis] {
 .slotInfo a {
   color: var(--text);
   overflow-wrap: anywhere;
-}
-
-.activeGroups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
-  gap: 1rem 1.5rem;
-  margin-block-end: 1.5rem;
-}
-.monitor .activeGroup h2 {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin: 0 0 0.5rem;
-}
-.activeGroup h2 span {
-  font-weight: 500;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.activeCard {
-  position: relative;
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto 44px;
-  gap: 0 0.5rem;
-  min-width: 0;
-  padding: 0.4rem 0.45rem 0.4rem 0.75rem;
-  overflow-wrap: anywhere;
-}
-.activeCard + .activeCard {
-  border-top: 1px solid var(--border);
-}
-.activeCard header {
-  min-inline-size: 0;
-  display: grid;
-  gap: 0.16rem;
-}
-.activeCard h4,
-.activeCard p {
-  margin: 0;
-}
-.activeCard h4 {
-  font-size: 0.95rem;
-}
-.activeCard small,
-.activeCard strong {
-  color: var(--muted);
-}
-.activeCard strong {
-  font-size: var(--type-caption);
-  font-weight: 500;
-}
-.activeCard[data-needs-input='true'] strong {
-  color: var(--attention);
-}
-.activeAction {
-  color: var(--focus);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 44px;
-  padding-inline: 0.3rem;
-  text-decoration: none;
-}
-.activeAction:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.activeAction svg {
-  flex: none;
-}
-.cardDetails {
-  grid-column: 1 / -1;
-}
-.cardDetails > summary {
-  position: absolute;
-  inset: 0.4rem 0.45rem auto auto;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 6px;
-  list-style: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.cardDetails > summary::-webkit-details-marker {
-  display: none;
-}
-.cardDetails > summary:hover {
-  background: var(--wash);
-}
-.cardDetails[open] > summary svg {
-  transform: rotate(180deg);
-}
-.cardDetails[open] {
-  margin-top: 0.4rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--border);
-}
-.cardDetails :is(p, details, li + li) {
-  margin-top: 0.4rem;
-}
-.cardDetails summary {
-  cursor: pointer;
-}
-
-@media (max-width: 480px) {
-  .activeCard {
-    grid-template-columns: minmax(0, 1fr) 44px;
-  }
-  .activeCard header,
-  .activeAction {
-    grid-column: 1;
-  }
-  .activeAction {
-    padding-inline: 0;
-    font-size: var(--type-caption);
-  }
 }
 
 .routerPaths {

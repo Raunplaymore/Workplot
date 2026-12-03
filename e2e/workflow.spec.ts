@@ -344,7 +344,12 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await page.getByRole('link', { name: 'Back to Runs', exact: true }).click();
     const pending = page.getByRole('button', { name: 'Awaiting input 1' });
     await pending.click();
-    await page.getByRole('button', { name: 'Open review' }).click();
+    await page
+      .getByRole('region', { name: 'Run list' })
+      .locator('tbody')
+      .getByRole('link')
+      .first()
+      .click();
     const reviewDocument = page.locator('#run-documents');
     await expect(
       reviewDocument.getByRole('button', { name: 'Approve and continue' }),

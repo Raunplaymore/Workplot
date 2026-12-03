@@ -22,7 +22,6 @@ import {
 } from './QuestionForm';
 import { StepProperties } from './StepProperties';
 import { ApprovalChanges } from './ApprovalChanges';
-import { ActiveSessionCard } from './ActiveSessionCard';
 import { RunDetailDialog } from './RunDetailDialog';
 import { WorkflowSettingsDialog } from './WorkflowSettingsDialog';
 import { ProjectStructure } from './ProjectStructure';
@@ -42,7 +41,7 @@ import { DesignDocument } from './DesignDocument';
 import { MasterRun, MasterLinks, routeMaster } from './MasterRun';
 import { RunWireComparison, useSavedVersion } from './RunWireComparison';
 import { RunPromptComparison } from './RunPromptComparison';
-import { SessionTrail, sessionHeadline } from './SessionTrail';
+import { SessionTrail } from './SessionTrail';
 import { EvidenceCaptures } from './EvidenceCaptures';
 import { RunDocumentReader } from './RunDocumentReader';
 import { RunDivider } from './RunDivider';
@@ -182,12 +181,6 @@ function pendingStatus(row: RunList[number]) {
   if (row.gateKind === 'review')
     return row.gateStartsNextSession ? '다음 회차 승인 대기' : '문서 승인 대기';
   return waitingRunLabels[row.gateKind ?? 'unspecified'].status;
-}
-function runAction(row: RunList[number]) {
-  if (row.status === 'waiting')
-    return waitingRunLabels[row.gateKind ?? 'unspecified'].action;
-  if (row.status === 'failed') return 'View failure details';
-  return row.status === 'stopped' ? 'View run details' : 'View results';
 }
 
 function chain(steps: Step[]) {
@@ -552,7 +545,7 @@ export function WorkflowStudio({
   >(null);
   const documentBrowser = useRef<HTMLDivElement>(null);
   const documentHeading = useRef<HTMLHeadingElement>(null);
-  const runListHeading = useRef<HTMLHeadingElement>(null);
+  const runList = useRef<HTMLDivElement>(null);
   const reviewPrompt = useRef<HTMLElement>(null);
   const [reviewAction, setReviewAction] = useState<HTMLButtonElement | null>(
     null,
@@ -1866,22 +1859,6 @@ export function WorkflowStudio({
   const activeRows =
     rows?.filter((row) => row.occupiesSlot ?? activeStatuses.has(row.status)) ??
     [];
-  const runNeedsInput = (row: RunList[number]) =>
-    row.status === 'waiting' && !row.quotaRetryAt;
-  const activeGroups =
-    surface === 'monitor'
-      ? [
-          {
-            title: '확인 필요',
-            items: (latestRows ?? []).filter(runNeedsInput),
-          },
-          {
-            title: '실행 및 대기',
-            items: activeRows.filter((row) => !runNeedsInput(row)),
-          },
-        ]
-      : [];
-  const hasCurrentRuns = activeGroups.some(({ items }) => items.length > 0);
   const occupyingRun = activeRows[0] ?? (active ? run?.summary : undefined);
   const runListReady = connected && rows !== null && !dashboardError;
   const gitRunAvailable =
@@ -2733,7 +2710,7 @@ export function WorkflowStudio({
               ) : surface === 'inbox' ? (
                 'Inbox'
               ) : surface === 'monitor' ? (
-                '플로우 대시보드'
+                'Runs'
               ) : surface === 'compare' ? (
                 '문서 비교'
               ) : surface === 'master' ? (
@@ -2947,22 +2924,6 @@ export function WorkflowStudio({
                   />
                 </div>
               </div>
-            </>
-          )}
-          {surface === 'monitor' && (
-            <>
-              {connected && !dashboardError && hasCurrentRuns && (
-                <ActionButton
-                  className={styles.runListJump}
-                  aria-controls="run-list"
-                  onClick={() => {
-                    runListHeading.current?.focus({ preventScroll: true });
-                    runListHeading.current?.scrollIntoView({ block: 'start' });
-                  }}
-                >
-                  Run list
-                </ActionButton>
-              )}
             </>
           )}
           {surface === 'compare' && reuseRunVersion}
@@ -3324,75 +3285,16 @@ export function WorkflowStudio({
                   수 있습니다.
                 </p>
               )}
-              {connected && !dashboardError && hasCurrentRuns && (
-                <section
-                  className={styles.activeGroups}
-                  aria-label="진행 중인 워크플롯"
-                >
-                  {activeGroups.map(
-                    ({ title, items }) =>
-                      items.length > 0 && (
-                        <div key={title} className={styles.activeGroup}>
-                          <h2>
-                            {title} <span>{items.length}</span>
-                          </h2>
-                          <div className={styles.activeGrid}>
-                            {items.map((row) => {
-                              const waiting =
-                                waitingRunLabels[row.gateKind ?? 'unspecified'];
-                              const needsInput = runNeedsInput(row);
-                              return (
-                                <ActiveSessionCard
-                                  key={row.id}
-                                  row={row}
-                                  history={earlierSessions(row)}
-                                  needsInput={needsInput}
-                                  status={
-                                    row.quotaRetryAt
-                                      ? '한도 대기'
-                                      : needsInput
-                                        ? waiting.status
-                                        : runLabels[row.status]
-                                  }
-                                  action={
-                                    needsInput
-                                      ? row.gateKind === 'review'
-                                        ? 'Review document'
-                                        : waiting.action
-                                      : 'View run details'
-                                  }
-                                />
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ),
-                  )}
-                </section>
-              )}
-              {connected && !codexAvailable && (
-                <div className={`${styles.buttons} ${styles.codexNotice}`}>
-                  <p>
-                    시작하려면 ‘Agent tools’에서 Codex 설치 상태를 확인하세요.
-                  </p>
-                  <button
-                    type="button"
-                    aria-controls="agent-tools-panel"
-                    onClick={onShowTools}
-                  >
-                    Check Codex setup
-                  </button>
-                </div>
-              )}
               <section
                 id="run-list"
                 className={styles.runList}
-                aria-labelledby="run-list-title"
+                aria-label="Run list"
               >
-                <div className={styles.runListHeader}>
-                  <h2 id="run-list-title" ref={runListHeading} tabIndex={-1}>
-                    Run list
-                  </h2>
+                <div
+                  ref={runList}
+                  className={styles.runListHeader}
+                  tabIndex={-1}
+                >
                   <div className={styles.runFilters}>
                     {(
                       [
@@ -3490,23 +3392,29 @@ export function WorkflowStudio({
                       <table>
                         <thead>
                           <tr>
-                            <th>작업 흐름</th>
-                            <th>상태</th>
-                            <th>시작 시각</th>
-                            <th>상세</th>
+                            <th scope="col">작업 흐름</th>
+                            <th scope="col" className={styles.runProject}>
+                              Project
+                            </th>
+                            <th scope="col" className={styles.runStatusCell}>
+                              상태
+                            </th>
+                            <th scope="col" className={styles.runStartedAt}>
+                              시작 시각
+                            </th>
                           </tr>
                         </thead>
                         <tbody>
                           {pageRows.map((row) => (
                             <tr key={row.id}>
                               <td>
-                                <strong>{row.name}</strong>{' '}
-                                <small>v{row.workflowVersion}</small>
-                                {row.sessionSummary && (
-                                  <p className={styles.sessionSummary}>
-                                    {sessionHeadline(row.sessionSummary)}
-                                  </p>
-                                )}
+                                <a
+                                  className={styles.runTitleLink}
+                                  href={'#/runs/' + row.id}
+                                >
+                                  <strong>{row.name}</strong>{' '}
+                                  <small>v{row.workflowVersion}</small>
+                                </a>
                                 {row.previousSessionId && (
                                   <SessionTrail
                                     rows={earlierSessions(row)}
@@ -3514,7 +3422,19 @@ export function WorkflowStudio({
                                   />
                                 )}
                               </td>
-                              <td>
+                              <td className={styles.runProject}>
+                                {row.projectName ? (
+                                  <>
+                                    <span>{row.projectName}</span>
+                                    {row.projectBranch && (
+                                      <small>{row.projectBranch}</small>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span aria-label="연결 프로젝트 없음">—</span>
+                                )}
+                              </td>
+                              <td className={styles.runStatusCell}>
                                 <span
                                   className={styles.badge}
                                   data-state={row.status}
@@ -3527,9 +3447,7 @@ export function WorkflowStudio({
                                   {row.quotaRetryAt
                                     ? '한도 대기'
                                     : row.status === 'waiting'
-                                      ? waitingRunLabels[
-                                          row.gateKind ?? 'unspecified'
-                                        ].status
+                                      ? pendingStatus(row)
                                       : runLabels[row.status]}
                                 </span>
                               </td>
@@ -3539,38 +3457,6 @@ export function WorkflowStudio({
                                     'ko-KR',
                                   )}
                                 </time>
-                              </td>
-                              <td>
-                                <div className={styles.runRowTools}>
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    aria-label={[
-                                      runAction(row),
-                                      row.name,
-                                      new Date(row.recordedAt).toLocaleString(
-                                        'ko-KR',
-                                      ),
-                                    ].join(' · ')}
-                                    onClick={() => openRun(row.id)}
-                                  >
-                                    {runAction(row)}
-                                    <ArrowRight size={15} aria-hidden="true" />
-                                  </button>
-                                  {row.status === 'completed' &&
-                                    !!row.comparable && (
-                                      <a
-                                        href={'#/runs/' + row.id + '/compare'}
-                                        aria-label="Compare documents"
-                                        title="Compare documents"
-                                      >
-                                        <GitCompareArrows
-                                          size={17}
-                                          aria-hidden="true"
-                                        />
-                                      </a>
-                                    )}
-                                </div>
                               </td>
                             </tr>
                           ))}
@@ -3598,7 +3484,7 @@ export function WorkflowStudio({
                         disabled={currentPage === 1}
                         onClick={() => {
                           setPage(currentPage - 1);
-                          runListHeading.current?.focus();
+                          runList.current?.focus();
                         }}
                       >
                         Previous
@@ -3610,7 +3496,7 @@ export function WorkflowStudio({
                         disabled={currentPage === pageCount}
                         onClick={() => {
                           setPage(currentPage + 1);
-                          runListHeading.current?.focus();
+                          runList.current?.focus();
                         }}
                       >
                         Next
@@ -3620,6 +3506,20 @@ export function WorkflowStudio({
                   <MasterLinks rows={pageRows} />
                 </div>
               </section>
+              {connected && !codexAvailable && (
+                <div className={`${styles.buttons} ${styles.codexNotice}`}>
+                  <p>
+                    시작하려면 ‘Agent tools’에서 Codex 설치 상태를 확인하세요.
+                  </p>
+                  <button
+                    type="button"
+                    aria-controls="agent-tools-panel"
+                    onClick={onShowTools}
+                  >
+                    Check Codex setup
+                  </button>
+                </div>
+              )}
             </section>
           </>
         )}
@@ -4218,18 +4118,18 @@ export function WorkflowStudio({
                                   replaceStep({ ...step, instructions })
                                 }
                                 available={connected && codexAvailable}
-                              />
-                            )}
-                            {step.kind === 'task' && !step.workflowRef && (
-                              <QuestionSetEditor
-                                fields={step.questionSet ?? []}
-                                save={(questionSet) =>
-                                  replaceStep({
-                                    ...step,
-                                    questionSet: questionSet.length
-                                      ? questionSet
-                                      : undefined,
-                                  })
+                                actions={
+                                  <QuestionSetEditor
+                                    fields={step.questionSet ?? []}
+                                    save={(questionSet) =>
+                                      replaceStep({
+                                        ...step,
+                                        questionSet: questionSet.length
+                                          ? questionSet
+                                          : undefined,
+                                      })
+                                    }
+                                  />
                                 }
                               />
                             )}

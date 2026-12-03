@@ -690,7 +690,7 @@ test('opens a saved flow from Library, saves and runs it from Editor, then revie
         const id = new URL(page.url()).hash.split('/')[2]!;
         await page.getByRole('link', { name: 'Runs', exact: true }).click();
         await page
-          .getByRole('link', { name: 'Review document ' + name, exact: true })
+          .getByRole('link', { name: name + ' v2', exact: true })
           .press('Enter');
         await expect(page.locator('[data-markdown-body]')).toHaveText(
           'Verified team result',

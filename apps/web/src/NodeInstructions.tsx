@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { ActionButton } from './ActionButton';
 import { localRequest } from './local-request';
 import styles from './WorkflowStudio.module.css';
 
@@ -9,6 +10,7 @@ export function NodeInstructions({
   value,
   change,
   available,
+  actions,
 }: {
   title: string;
   context: string;
@@ -16,6 +18,7 @@ export function NodeInstructions({
   value: string;
   change: (text: string) => void;
   available: boolean;
+  actions: ReactNode;
 }) {
   const [refining, setRefining] = useState(false);
   const refineId = useId();
@@ -79,15 +82,15 @@ export function NodeInstructions({
           onChange={(e) => change(e.target.value)}
         />
       </label>
-      <div className={styles.buttons}>
-        <button
-          type="button"
+      <div className={styles.promptActions}>
+        <ActionButton
           aria-expanded={refining}
           aria-controls={refineId}
           onClick={() => setRefining(!refining)}
         >
           Refine
-        </button>
+        </ActionButton>
+        {actions}
       </div>
       <div id={refineId} className={styles.refinePanel} hidden={!refining}>
         {proposal && (

@@ -190,6 +190,8 @@ export function openStudioStore(db: Database.Database) {
   const listRuns = db.prepare(`
     SELECT r.id, r.workflow_id AS workflowId, r.workflow_version AS workflowVersion,
       coalesce(nullif(json_extract(r.record,'$.material.name'),''),json_extract(w.definition, '$.name')) AS name,
+      coalesce(json_extract(r.record,'$.summary.requestFiles.gitTarget.service'),json_extract(w.definition,'$.projectFolder.service')) AS projectName,
+      coalesce(json_extract(r.record,'$.summary.requestFiles.gitTarget.branch'),json_extract(w.definition,'$.projectFolder.branch')) AS projectBranch,
       json_extract(r.record, '$.summary.recordedAt') AS recordedAt,
       json_extract(r.record, '$.summary.status') AS status,
       json_extract(r.record,'$.retry.quotaRetryAt') AS quotaRetryAt,

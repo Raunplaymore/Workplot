@@ -63,6 +63,86 @@ async function session(server: Awaited<ReturnType<typeof buildApp>>) {
   return { ...browser, cookie: cookie.slice(0, cookie.indexOf(';')) };
 }
 
+test('reports the run target before the project from its saved flow version', () => {
+  const db = new Database(path);
+  try {
+    const store = openStudioStore(db);
+    const folder = {
+      serviceId: randomUUID(),
+      checkoutId: '1'.repeat(64),
+      folderKey: '2'.repeat(64),
+      service: 'Saved app',
+      folder: 'checkout',
+      branch: 'release',
+    };
+    const version = store.createWorkflow({
+      ...definition,
+      projectFolder: folder,
+    });
+    const withoutProject = store.createWorkflow(definition);
+    const input = {
+      workflowId: version.id,
+      workflowVersion: 1,
+      status: 'completed' as const,
+      cliVersion: '0.166.0',
+      sessionId: null,
+      process: null,
+      results: [],
+    };
+    const savedRun = store.recordRun(input);
+    const override = store.recordRun({
+      ...input,
+      requestFiles: {
+        references: [],
+        gitTarget: {
+          serviceId: randomUUID(),
+          service: 'Run target',
+          branch: 'feature/example',
+          path: '/tmp/private-checkout',
+          root: '/tmp/private-checkout',
+          repository: 'example',
+          repositoryId: '3'.repeat(64),
+          checkoutId: '4'.repeat(64),
+          subpath: '',
+          sha: '5'.repeat(40),
+          dirty: false,
+        },
+      },
+    });
+    const unlinked = store.recordRun({
+      ...input,
+      workflowId: withoutProject.id,
+    });
+    store.updateWorkflow(version.id, 1, {
+      ...definition,
+      projectFolder: { ...folder, service: 'Later app', branch: 'new-branch' },
+    });
+    const rows = store.listRuns();
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: savedRun.id,
+          projectName: 'Saved app',
+          projectBranch: 'release',
+        }),
+        expect.objectContaining({
+          id: override.id,
+          projectName: 'Run target',
+          projectBranch: 'feature/example',
+        }),
+        expect.objectContaining({
+          id: unlinked.id,
+          projectName: null,
+          projectBranch: null,
+        }),
+      ]),
+    );
+    expect(JSON.stringify(rows)).not.toContain('/tmp/private-checkout');
+  } finally {
+    db.close();
+  }
+});
+
 test('migrates v1 and restores distinct workflow versions and pinned runtime metadata in a new process', async () => {
   const previous = new Database(path);
   previous.exec(`

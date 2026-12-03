@@ -88,7 +88,6 @@ export function WorkflowImport({
   return (
     <>
       <IconButton
-        className={styles.trigger}
         icon={FileUp}
         label="Import flow…"
         touchLabel="Import"

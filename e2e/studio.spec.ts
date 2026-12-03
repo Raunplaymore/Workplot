@@ -101,7 +101,7 @@ test('the built workspace connects to the local server without pretending to run
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/#/runs');
   await expect(
-    page.getByRole('heading', { name: '플로우 대시보드' }),
+    page.getByRole('heading', { name: 'Runs', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('status').filter({ hasText: '로컬 서버' }),
@@ -153,9 +153,7 @@ test('the status bar reconnects without discarding the editor draft or reloading
   ).toBe(true);
 });
 
-test('390px 실행 목록에서 완료 상태와 결과 열기가 한 줄로 표시된다', async ({
-  page,
-}) => {
+test('390px 실행 목록에서 제목 링크로 완료한 실행을 연다', async ({ page }) => {
   const id = '00000000-0000-4000-8000-000000000001';
   await page.route('**/api/runs', (route) =>
     route.fulfill({
@@ -173,11 +171,13 @@ test('390px 실행 목록에서 완료 상태와 결과 열기가 한 줄로 표
   );
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/#/runs');
-  const result = page.getByRole('button', {
-    name: /^View results · 문서 전환 검증/,
-  });
+  const result = page.getByRole('link', { name: '문서 전환 검증 v1' });
+  await expect(result).toHaveAttribute('href', '#/runs/' + id);
   const row = page.getByRole('row').filter({ has: result });
-  for (const label of [row.getByText('완료', { exact: true }), result]) {
+  for (const label of [
+    row.getByText('완료', { exact: true }),
+    result.locator('strong'),
+  ]) {
     await expect(label).toBeVisible();
     const lines = await label.evaluate((el) => {
       const range = document.createRange();
@@ -198,6 +198,8 @@ test('390px 실행 목록에서 완료 상태와 결과 열기가 한 줄로 표
     );
   });
   expect(fits).toBe(true);
+  await result.press('Enter');
+  await expect(page).toHaveURL(new RegExp('#/runs/' + id + '$'));
 });
 
 test('실행 목록에서 세션 묶음을 유지한 채 페이지와 표시 개수를 변경한다', async ({
@@ -224,10 +226,9 @@ test('실행 목록에서 세션 묶음을 유지한 채 페이지와 표시 개
   await expect(table).toHaveCount(30);
   await expect(prev).toBeDisabled();
   await table.first().getByText('Previous sessions').click();
-  await expect(table.first().getByRole('link')).toHaveAttribute(
-    'href',
-    '#/runs/' + uuid(104),
-  );
+  await expect(
+    table.first().getByRole('link', { name: /완료/ }),
+  ).toHaveAttribute('href', '#/runs/' + uuid(104));
   await next.click();
   await expect(table.first()).toContainText('기록 30');
   await size.selectOption('50');
@@ -266,7 +267,7 @@ test('실행 목록에서 세션 묶음을 유지한 채 페이지와 표시 개
 });
 
 for (const width of [390, 1280]) {
-  test(`${width}px 활성 세션과 실행 목록에서 대기 유형을 확인하고 해당 상세를 연다`, async ({
+  test(`${width}px Runs에서 실행 목록이 먼저 보이고 Inbox와 상세를 연다`, async ({
     page,
   }) => {
     const rows = [
@@ -274,22 +275,24 @@ for (const width of [390, 1280]) {
         name: '기록 1',
         gateKind: 'question',
         expectedStatus: '답변 대기',
-        action: 'Open question',
       },
       {
         name: '기록 2',
         gateKind: 'review',
-        expectedStatus: '승인 대기',
-        action: 'Open review',
+        expectedStatus: '문서 승인 대기',
+      },
+      {
+        name: '다음 회차 기록',
+        gateKind: 'review',
+        gateStartsNextSession: true,
+        expectedStatus: '다음 회차 승인 대기',
       },
       {
         name: '기록 3',
         expectedStatus: '사용자 확인 대기',
-        action: 'View pending step',
       },
-    ].map(({ expectedStatus, action, ...row }, index) => ({
+    ].map(({ expectedStatus, ...row }, index) => ({
       expectedStatus,
-      action,
       row: {
         ...row,
         id: '00000000-0000-4000-8000-00000000000' + (index + 1),
@@ -309,6 +312,8 @@ for (const width of [390, 1280]) {
             ...responses[0],
             name: '실행 중인 작업',
             status: 'running',
+            projectName: '검사용 프로젝트',
+            projectBranch: 'feature/run',
             occupiesSlot: true,
             gateKind: undefined,
             id: '00000000-0000-4000-8000-000000000009',
@@ -335,7 +340,12 @@ for (const width of [390, 1280]) {
             note: null,
             results: [],
             gate: gateKind
-              ? { id: summary.id, kind: gateKind, text: name + '의 대기 내용' }
+              ? {
+                  id: summary.id,
+                  kind: gateKind,
+                  text: name + '의 대기 내용',
+                  startNextSession: summary.gateStartsNextSession,
+                }
               : null,
           },
         });
@@ -421,89 +431,64 @@ for (const width of [390, 1280]) {
       'aria-current',
       'page',
     );
-    await expect(
-      rail.getByRole('link', { name: 'Inbox', exact: true }),
-    ).toHaveAccessibleDescription('확인 필요 2건');
-    const cards = page
-      .getByRole('region', { name: '진행 중인 워크플롯' })
-      .getByRole('article');
-    await expect(cards).toHaveCount(4);
-    await expect(
-      page.getByRole('heading', { name: '확인 필요 3' }),
-    ).toBeInViewport();
-    await expect(
-      page.getByRole('heading', { name: '실행 및 대기 1' }),
-    ).toBeVisible();
-    const jump = page.getByRole('button', { name: 'Run list', exact: true });
-    if (width === 390) {
-      await expect(jump).toBeInViewport({ ratio: 1 });
-      await rail.getByRole('link', { name: 'Inbox', exact: true }).focus();
-      await page.keyboard.press('Tab');
-      await expect(jump).toBeFocused();
-      await expect(jump).toHaveCSS('outline-style', 'solid');
-      await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(/#\/runs$/);
-      const list = page.getByRole('region', { name: 'Run list' });
-      const title = list.getByRole('heading', { name: 'Run list' });
-      const waiting = list.getByRole('button', { name: /Awaiting input/ });
-      await expect(title).toBeFocused();
-      await expect(title).toBeInViewport({ ratio: 1 });
-      await expect(waiting).toBeInViewport({ ratio: 1 });
-      await expect(waiting).toHaveAttribute('aria-pressed', 'false');
-      await page.keyboard.press('Tab');
-      await expect(
-        list.getByRole('button', { name: /All runs/ }),
-      ).toBeFocused();
-    } else {
-      await expect(jump).toBeHidden();
-    }
-    await expect(cards.last().getByRole('heading')).toHaveText(
-      '실행 중인 작업',
+    const list = page.getByRole('region', { name: 'Run list' });
+    await expect(list.getByRole('columnheader', { name: '상세' })).toHaveCount(
+      0,
     );
-    const cardFor = (name: string) =>
-      cards.filter({ has: page.getByRole('heading', { name, exact: true }) });
-    const cardAction = (name: string, action: string) =>
-      cardFor(name).getByRole('link', {
-        name:
-          (action === 'Open review' ? 'Review document' : action) + ' ' + name,
-        exact: true,
-      });
-    for (const {
-      row: { name },
-      expectedStatus,
-      action,
-    } of rows) {
-      const card = cardFor(name);
-      await expect(card.getByRole('link')).toHaveCount(1);
+    const pendingLink = rail.getByRole('link', { name: 'Inbox' });
+    await expect(pendingLink).toHaveAccessibleDescription('확인 필요 3건');
+    await expect(pendingLink).toBeInViewport({ ratio: 1 });
+    await expect(list.getByRole('button', { name: /All runs/ })).toBeInViewport(
+      { ratio: 1 },
+    );
+    await expect(
+      list.getByRole('link', { name: '실행 중인 작업 v1' }),
+    ).toBeInViewport();
+    const project = list.getByText('검사용 프로젝트', { exact: true });
+    if (width === 390) {
+      await expect(project).toBeHidden();
+    } else {
       await expect(
-        card.getByText(expectedStatus + ' · 자료 확인', { exact: true }),
+        list.getByRole('columnheader', { name: 'Project' }),
       ).toBeVisible();
-      const link = cardAction(name, action);
-      await expect(link).toBeVisible();
-      await expect(link).toHaveAccessibleDescription(
-        expectedStatus + ' · 자료 확인',
-      );
+      await expect(project).toBeVisible();
+      await expect(
+        list.getByText('feature/run', { exact: true }),
+      ).toBeVisible();
     }
+    await expect(
+      page.getByRole('button', { name: 'Run list', exact: true }),
+    ).toHaveCount(0);
+    expect(detailReads).toBe(0);
+    await pendingLink.press('Enter');
+    await expect(page).toHaveURL(/#\/inbox$/);
+    await expect(
+      page.getByRole('navigation', { name: 'Pending items' }).getByRole('link'),
+    ).toHaveCount(3);
+    await page.goto('/#/runs');
+
     for (const {
-      row: { id, name, gateKind },
-      action,
+      row: { id, name, gateKind, gateStartsNextSession },
+      expectedStatus,
     } of rows) {
-      const link = cardAction(name, action);
-      if (gateKind === 'review') {
-        await cardAction('기록 1', 'Open question').focus();
+      const filter = list.getByRole('button', { name: /Awaiting input/ });
+      if (gateKind === 'question') {
+        await list.getByRole('button', { name: /Running/ }).focus();
         await page.keyboard.press('Tab');
-        if (
-          await cardFor('기록 1')
-            .getByLabel('Session details', { exact: true })
-            .evaluate((el) => el === document.activeElement)
-        )
-          await page.keyboard.press('Tab');
-        await expect(link).toBeFocused();
-        await expect(link).toHaveCSS('outline-style', 'solid');
+        await expect(filter).toBeFocused();
         await page.keyboard.press('Enter');
       } else {
-        await link.click();
+        await filter.click();
       }
+      await expect(filter).toHaveAttribute('aria-pressed', 'true');
+      await expect(list.locator('tbody').getByRole('row')).toHaveCount(4);
+      const row = list.getByRole('row').filter({ hasText: name });
+      await expect(
+        row.getByText(expectedStatus, { exact: true }),
+      ).toBeVisible();
+      const open = row.getByRole('link', { name: name + ' v1' });
+      await expect(open).toHaveAttribute('href', '#/runs/' + id);
+      await open.press('Enter');
       await expect(page).toHaveURL(new RegExp('#/runs/' + id + '$'));
       if (id === responses[0]!.id) {
         const initialReads = detailReads;
@@ -540,65 +525,16 @@ for (const width of [390, 1280]) {
         });
         await details.press('Enter');
       }
-      if (gateKind) {
+      if (gateStartsNextSession) {
         await expect(
-          page.getByText(name + '의 대기 내용', { exact: true }),
+          page.getByRole('button', { name: 'Approve and start next session' }),
         ).toBeVisible();
-        await expect(
-          page.getByText(
-            gateKind === 'question'
-              ? 'Codex가 확인을 요청했습니다'
-              : '검토 후 계속할까요?',
-            { exact: true },
-          ),
-        ).toBeVisible();
-      }
-      await page.goto('/#/runs');
-    }
-
-    for (const {
-      row: { id, name, gateKind },
-      expectedStatus,
-      action,
-    } of rows) {
-      await page.goto('/#/runs');
-      const region = page.getByRole('region', { name: 'Run list' });
-      const filter = region.getByRole('button', { name: /Awaiting input/ });
-      const list = region.locator('tbody');
-      await expect(cards).toHaveCount(4);
-      if (gateKind === 'question') {
-        await region.getByRole('button', { name: /Running/ }).focus();
-        await page.keyboard.press('Tab');
-        await expect(filter).toBeFocused();
-        await expect(filter).toHaveCSS('outline-style', 'solid');
-        await page.keyboard.press('Enter');
-      } else {
-        await filter.click();
-      }
-      await expect(filter).toHaveAttribute('aria-pressed', 'true');
-      await expect(cards).toHaveCount(4);
-      await expect(list.getByRole('row')).toHaveCount(3);
-      const row = list.getByRole('row').filter({ hasText: name });
-      await expect(
-        row.getByText(expectedStatus, { exact: true }),
-      ).toBeVisible();
-      const open = row.getByRole('button', {
-        name: new RegExp('^' + action + ' · ' + name),
-      });
-      if (gateKind === 'question') {
-        await page.keyboard.press('Tab');
-        await expect(open).toBeFocused();
-        await expect(open).toHaveCSS('outline-style', 'solid');
-        await page.keyboard.press('Enter');
-      } else {
-        await open.click();
-      }
-      await expect(page).toHaveURL(new RegExp('#/runs/' + id + '$'));
-      if (gateKind) {
+      } else if (gateKind) {
         await expect(
           page.getByText(name + '의 대기 내용', { exact: true }),
         ).toBeVisible();
       }
+      await page.goto('/#/runs');
     }
   });
 }

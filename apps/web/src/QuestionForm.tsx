@@ -1,6 +1,7 @@
 import { ArrowRight, Check, ListChecks } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { QuestionField, RunView } from '@studio/contracts';
+import { ActionButton } from './ActionButton';
 import styles from './QuestionForm.module.css';
 
 const blank = (): QuestionField => ({
@@ -23,14 +24,16 @@ export function QuestionSetEditor({
   }
   return (
     <>
-      <button
+      <ActionButton
+        aria-haspopup="dialog"
         onClick={() => {
           setRows(fields.length ? fields : [blank()]);
           dialog.current?.showModal();
         }}
       >
+        <ListChecks size={16} aria-hidden="true" />
         Edit form{fields.length ? ' · ' + fields.length : ''}
-      </button>
+      </ActionButton>
       <dialog className={styles.modal} aria-label="Question set" ref={dialog}>
         <h2>Question set</h2>
         {rows.map((f, i) => (

@@ -1,4 +1,3 @@
-.trigger,
 .dialog button {
   display: inline-flex;
   align-items: center;
@@ -11,9 +10,6 @@
   background: var(--surface);
   color: var(--text);
   font: inherit;
-}
-.trigger {
-  margin: 0 0 12px;
 }
 .dialog {
   box-sizing: border-box;
