@@ -50,15 +50,15 @@
 }
 
 .sheet {
-  --form-paper: light-dark(#ffffff, #25282b);
-  --form-heading: light-dark(#f2f6f4, #292e32);
-  --form-ink: light-dark(#182d2b, #edf3f1);
-  --form-muted: light-dark(#546460, #b2c1bc);
-  --form-rule: light-dark(#d6dfda, #41494a);
-  --form-field: light-dark(#fcfdfc, #202427);
-  --form-edge: light-dark(#99aaa3, #65716e);
-  --form-accent: light-dark(#206452, #99d8c4);
-  --form-on-accent: light-dark(#fff, #152a23);
+  --form-paper: light-dark(#ffffff, var(--page));
+  --form-heading: light-dark(#f2f6f4, var(--surface));
+  --form-ink: light-dark(#182d2b, var(--text));
+  --form-muted: light-dark(#546460, var(--muted));
+  --form-rule: light-dark(#d6dfda, var(--border));
+  --form-field: light-dark(#fcfdfc, var(--page));
+  --form-edge: light-dark(#99aaa3, var(--field-border));
+  --form-accent: light-dark(#206452, var(--focus));
+  --form-on-accent: light-dark(#fff, var(--on-accent));
   --inset: clamp(1rem, 4vw, 2rem);
   box-sizing: border-box;
   min-width: 0;

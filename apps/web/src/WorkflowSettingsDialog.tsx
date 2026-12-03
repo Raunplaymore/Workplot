@@ -94,7 +94,7 @@ export function WorkflowSettingsDialog({
             </section>
             {target && (
               <section>
-                <h3>Development task</h3>
+                <h3>Worktree run</h3>
                 <dl>
                   <Field label="실행">{summary.id}</Field>
                   <Field label="작업">{summary.developmentTaskId}</Field>

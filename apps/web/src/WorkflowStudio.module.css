@@ -74,9 +74,9 @@
   width: 100%;
   min-width: 0;
   padding: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 5px;
-  background: light-dark(white, var(--surface));
+  background: light-dark(white, var(--page));
   color: var(--text);
   font: inherit;
 }
@@ -175,6 +175,7 @@
   font-size: var(--type-ui);
 }
 .runTable {
+  background: light-dark(var(--surface), var(--page));
   overflow: auto;
 }
 .runTable table {
@@ -416,7 +417,7 @@
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  background: light-dark(#fafcf8, var(--surface));
+  background: light-dark(#fafcf8, var(--page));
   overflow: hidden;
 }
 .workspaceContent {
@@ -829,7 +830,7 @@
   min-width: 0;
   overflow: auto;
   padding: clamp(14px, 2vw, 32px);
-  background: var(--surface);
+  background: light-dark(var(--surface), var(--page));
   container: run-paper / inline-size;
 }
 .execution[data-task-focus='false'][data-form-active='false'] .paper {
@@ -2131,8 +2132,8 @@
     :is(.header, .canvasTitle, .buttons, .gate, .rerunFields)
     button:not(:where([data-action-emphasis])),
   .workspace button.primary {
-    --button-face: #302d35;
-    --button-edge: #68616f;
+    --button-face: var(--surface);
+    --button-edge: var(--muted);
     --button-ink: var(--text);
     background: var(--button-face);
     border: 1px solid var(--button-edge);
@@ -2164,9 +2165,9 @@
     :is(.header, .canvasTitle, .buttons, .gate, .rerunFields)
     button:not(:where([data-action-emphasis])):disabled,
   .workspace button.primary:disabled {
-    background: #28262c;
-    border-color: #454149;
-    color: #aaa3b1;
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--muted);
     opacity: 1;
   }
 }
@@ -2190,16 +2191,13 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .inspector.editorInspector {
-    background: #202329;
-  }
+  .inspector.editorInspector,
   .editorInspector .switches {
-    background: #181b20;
+    background: var(--page);
   }
   .editorInspector .switches button[aria-pressed='true'] {
-    background: #35444a;
-    border-color: #718b90;
-    box-shadow: inset 0 -2px #8dc9cd;
+    background: var(--selection);
+    border-color: var(--focus);
   }
 }
 .stepNavigation {

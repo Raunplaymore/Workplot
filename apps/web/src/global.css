@@ -11,6 +11,7 @@
   --text: #26382f;
   --muted: #536359;
   --border: #acbcb0;
+  --field-border: var(--border);
   --wash: #edf1ea;
   --focus: #365e46;
   --selected-outline: var(--focus);
@@ -114,23 +115,27 @@ button:disabled {
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #18171c;
-    --surface: #232127;
-    --wash: #302d35;
-    --text: #f2eef3;
-    --muted: #bdb6c3;
-    --border: #696371;
-    --focus: #e4e1df;
-    --selected-outline: #c6adff;
-    --selection: #403e42;
-    --on-accent: #242326;
+    --page: #1c1c1c;
+    --surface: #262626;
+    --wash: var(--surface);
+    --text: #e3e3e3;
+    --muted: #a6a6a6;
+    --border: #333333;
+    --field-border: var(--text);
+    --focus: var(--text);
+    --selection: color-mix(in srgb, var(--surface) 84%, var(--text));
+    --on-accent: var(--page);
     --attention: #ffd28c;
     --attention-bg: #483921;
     --danger: #ffada5;
     --danger-bg: #492e31;
     --success: #a2d7bb;
-    --wire: #a29baa;
+    --wire: var(--muted);
     --document-wire: #8dc9cd;
+  }
+  :is(input, textarea)::placeholder {
+    color: var(--muted);
+    opacity: 1;
   }
   .react-flow {
     --xy-controls-button-background-color: var(--wash);

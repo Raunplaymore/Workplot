@@ -1,5 +1,5 @@
 button.button[data-action-emphasis] {
-  --action-fill: light-dark(white, #302d35);
+  --action-fill: light-dark(white, var(--surface));
   --action-edge: var(--border);
   --action-ink: var(--text);
   display: inline-flex;
