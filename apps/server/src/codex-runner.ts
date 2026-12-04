@@ -112,6 +112,10 @@ export const codexRunner: DocumentRunner = {
       workspace
         ? JSON.stringify({
             ...JSON.parse(prompt),
+            ...(process.platform === 'darwin' && {
+              browserValidation:
+                'macOS Workplot 작업에서는 브라우저 검사를 Workplot 호스트에서 수행한다. 이 Codex 작업에서 Playwright·Chrome·Chromium을 직접 시작하거나 설치하지 않는다. 기존 호스트 결과는 출처를 밝혀 인용한다. 현재 수정에 대한 호스트 결과가 없으면 브라우저 검증은 대기로 기록하고 가능한 타입 검사·단위 검사를 수행한다.',
+            }),
             blockedWritePolicy:
               '현재 작업에서 파일 수정이 필요하지만 실제로 쓰기 권한 때문에 수행할 수 없으면 kind는 workspace_blocked로 반환한다. 이전 회차나 다른 단계의 차단 기록은 해당하지 않는다. 검토만 요청됐거나 이미 목표 상태여서 수정할 필요가 없으면 근거를 담은 document를 반환한다.',
             response: readOnlyWorkspace
@@ -318,7 +322,18 @@ export async function runCodexJson(
       ],
       {
         cwd,
-        env: context ? { ...env, RUST_LOG: 'feedback_tags=info' } : env,
+        env: {
+          ...env,
+          ...(context && { RUST_LOG: 'feedback_tags=info' }),
+          ...(process.platform === 'darwin' &&
+            workspace && {
+              // Playwright should report a missing executable before macOS aborts it.
+              PLAYWRIGHT_BROWSERS_PATH: join(
+                cwd,
+                'browser-qa-on-workplot-host',
+              ),
+            }),
+        },
         stdio: ['pipe', 'pipe', context ? 'pipe' : 'ignore', 'ipc'],
         detached: true,
       },
