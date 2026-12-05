@@ -208,20 +208,20 @@ test('wire editing keeps order, nearby selection and zoom through insertion, mov
   const initial = await viewport();
   await button('Add').click();
   const added = await step.inputValue();
-  expect(await position(added)).toBe('translate(240px, 90px)');
-  expect(await position('review')).toBe('translate(480px, 90px)');
+  expect(await position(added)).toBe('translate(135px, 160px)');
+  expect(await position('review')).toBe('translate(135px, 320px)');
   expect(await viewport()).toBe(initial);
   await button('Connections').click();
   await button('Move later').click();
   expect(await step.inputValue()).toBe(added);
-  expect(await position(added)).toBe('translate(480px, 90px)');
-  expect(await position('review')).toBe('translate(240px, 90px)');
+  expect(await position(added)).toBe('translate(135px, 320px)');
+  expect(await position('review')).toBe('translate(135px, 160px)');
   await button('Delete step').click();
   await expect(step).toHaveValue('revision');
-  expect(await position('revision')).toBe('translate(480px, 90px)');
+  expect(await position('revision')).toBe('translate(135px, 320px)');
   await button('Undo').click();
   await expect(step).toHaveValue(added);
-  expect(await position(added)).toBe('translate(480px, 90px)');
+  expect(await position(added)).toBe('translate(135px, 320px)');
   await step.selectOption('revision');
   await button('Add').click();
   const tail = await step.inputValue();
@@ -229,13 +229,76 @@ test('wire editing keeps order, nearby selection and zoom through insertion, mov
   await expect
     .poll(async () => {
       const box = (await node(tail).boundingBox())!;
-      return box.x + box.width;
+      return box.y + box.height;
     })
-    .toBeLessThanOrEqual(frame.x + frame.width + 1);
+    .toBeLessThanOrEqual(frame.y + frame.height + 1);
+  expect((await node(tail).boundingBox())!.y).toBeGreaterThanOrEqual(
+    frame.y - 1,
+  );
   expect((await viewport())!.split('scale(')[1]).toBe(
     initial!.split('scale(')[1],
   );
   await page.screenshot({ path: info.outputPath('wire-editing.png') });
+});
+
+test('switching layout preserves the draft and a single undo restores a dragged step', async ({
+  page,
+}) => {
+  await prepareThreeStepDraft(page);
+  await page.goto('/#/design');
+  const graph = page.getByLabel('작업 흐름 노드');
+  const review = graph.locator('.react-flow__node[data-id="review"]');
+  const source = review.locator('.react-flow__handle.source');
+  const target = review.locator('.react-flow__handle.target');
+  const horizontal = graph.getByRole('button', { name: 'Horizontal layout' });
+  const vertical = graph.getByRole('button', { name: 'Vertical layout' });
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  const dirty = page.getByText('Unsaved changes', { exact: true });
+  const position = () =>
+    review.evaluate((el) => {
+      const { e, f } = new DOMMatrix((el as HTMLElement).style.transform);
+      return { x: e, y: f };
+    });
+
+  await expect(source).toHaveClass(/react-flow__handle-bottom/);
+  await expect(target).toHaveClass(/react-flow__handle-top/);
+  await horizontal.click();
+  await expect(source).toHaveClass(/react-flow__handle-right/);
+  await expect(target).toHaveClass(/react-flow__handle-left/);
+  await expect.poll(position).toEqual({ x: 240, y: 90 });
+  await expect(undo).toBeDisabled();
+  await expect(dirty).toHaveCount(0);
+  await vertical.click();
+  const original = { x: 135, y: 160 };
+  await expect.poll(position).toEqual(original);
+
+  const title = review.locator('strong');
+  await title.hover();
+  const box = (await title.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(
+    box.x + box.width / 2 + 80,
+    box.y + box.height / 2 + 12,
+    { steps: 12 },
+  );
+  await page.mouse.up();
+  await expect(dirty).toBeVisible();
+  const moved = await position();
+  expect(moved.x).toBeGreaterThan(original.x);
+
+  await horizontal.click();
+  await expect(source).toHaveClass(/react-flow__handle-right/);
+  const stored = await position();
+  expect(stored.x).toBeCloseTo(moved.y * 1.5);
+  expect(stored.y).toBeCloseTo(moved.x / 1.5);
+  await vertical.click();
+  await expect.poll(position).toEqual(moved);
+  await expect(page.getByLabel('편집할 단계')).toHaveValue('review');
+  await expect(dirty).toBeVisible();
+  await undo.click();
+  await expect.poll(position).toEqual(original);
+  await expect(dirty).toHaveCount(0);
+  await expect(undo).toBeDisabled();
 });
 
 test('wire endpoints follow a dragged node and support reconnect, cancel, cycle rejection and undo', async ({
@@ -268,7 +331,7 @@ test('wire endpoints follow a dragged node and support reconnect, cancel, cycle 
   const a = await center(node('review'));
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
-  await page.mouse.move(a.x + 12, a.y + 74, { steps: 12 });
+  await page.mouse.move(a.x + 74, a.y + 12, { steps: 12 });
   await expect.poll(points).not.toBe(path);
   await page.mouse.up();
   const custom = await node('review').evaluate(
@@ -287,7 +350,7 @@ test('wire endpoints follow a dragged node and support reconnect, cancel, cycle 
   const start = await center(endpoint('draft:review'));
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(start.x + 24, start.y - 85, { steps: 12 });
+  await page.mouse.move(start.x - 85, start.y + 24, { steps: 12 });
   await page.mouse.up();
   await expect(edge('draft:review')).toHaveCount(1);
   await reconnect('draft:review', handle('revision'));
@@ -416,6 +479,17 @@ test('wire menu inserts an editable improvement router between two stages', asyn
     '화면의 글자를 읽기 어려울 때',
   );
   const id = await page.getByLabel('편집할 단계').inputValue();
+  const paths = page
+    .locator('.react-flow__node')
+    .getByLabel('선택 가능한 개선 경로');
+  const screen = (await paths
+    .getByText('화면 개선', { exact: true })
+    .boundingBox())!;
+  const feature = (await paths
+    .getByText('기능 개선', { exact: true })
+    .boundingBox())!;
+  expect(screen.y).toBeCloseTo(feature.y);
+  expect(screen.x + screen.width).toBeLessThan(feature.x);
   for (const link of ['draft:' + id, id + ':review'])
     await expect(
       page.locator('.react-flow__edge[data-id="' + link + '"]'),

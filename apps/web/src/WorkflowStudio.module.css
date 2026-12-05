@@ -655,6 +655,11 @@
   border-radius: 11px;
   box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
 }
+.graph[data-vertical='true']
+  :global(.react-flow__node):not(.routerNode)
+  .nodeBody {
+  min-height: 60px;
+}
 .graph :global(.react-flow__node.selected) {
   background: var(--selection);
   border-color: var(--focus);
@@ -729,6 +734,18 @@
   padding: 12px;
   border: 0;
 }
+.graph button.direction {
+  min-width: 40px;
+  min-height: 42px;
+  background: transparent;
+  border: 0;
+  border-radius: 0 9px 9px 0;
+  color: inherit;
+}
+.graph button.direction::after {
+  inset-block: auto calc(100% + 6px);
+}
+.graph button.direction:hover,
 .graph :global(.react-flow__controls-button:hover) {
   color: var(--focus);
 }
@@ -2051,10 +2068,15 @@
     }
   }
 }
-@container canvas (max-width: 370px) {
+@container canvas (max-width: 410px) {
   .graph .zoom,
   .canvasActions button:first-of-type svg {
     display: none;
+  }
+}
+@container canvas (max-width: 333px) {
+  .graph :global(.react-flow__controls) {
+    bottom: 52px;
   }
 }
 .graph
@@ -2440,6 +2462,81 @@
   overflow-wrap: anywhere;
 }
 
+.graph :global(.react-flow__node).routerNode {
+  border: none;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+  outline: none;
+}
+.routerNode .nodeBody {
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  --route-line: var(--wire);
+}
+.routerNode .stepIcon {
+  display: none;
+}
+.routerNode .stepIcon + div {
+  justify-self: center;
+  max-width: 93%;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  gap: 8px;
+  border: 1px solid var(--field-border);
+  background: var(--surface);
+  border-radius: 8px;
+}
+.routerNode strong {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace .routerNode button.nodeFile {
+  min-width: 0;
+  max-width: 150px;
+  margin: 0;
+}
+.routerNode .routerPaths {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 32px;
+}
+.routerNode .routerPaths > svg {
+  grid-column: 1/-1;
+  width: 100%;
+  stroke: var(--route-line);
+  stroke-width: 1.75;
+  fill: none;
+}
+.routerNode .routerPaths span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  border: 1px solid var(--field-border);
+  background: var(--surface);
+  border-radius: 10px;
+  font-size: var(--type-ui);
+  font-weight: 570;
+}
+.routerNode .routerPaths span svg {
+  color: var(--focus);
+}
+.routerNode .routerPaths span + span svg {
+  color: var(--blue);
+}
+.routerNode:global(.selected) .nodeBody {
+  --route-line: var(--focus);
+}
+.routerNode:global(.selected) :is(.stepIcon + div, .routerPaths span) {
+  border-color: var(--focus);
+  background: var(--selection);
+}
 .routerPaths {
   display: flex;
   flex-wrap: wrap;

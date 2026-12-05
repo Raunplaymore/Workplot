@@ -88,6 +88,9 @@ import {
   RefreshCw,
   MessageSquare,
   ArrowLeft,
+  MoveHorizontal,
+  MoveVertical,
+  CodeXml,
   ArrowRight,
   ChevronDown,
   FileClock,
@@ -251,6 +254,35 @@ function StepIcon({ item, first }: { item: Step; first: boolean }) {
     >
       <Icon size={18} />
     </span>
+  );
+}
+
+const wireScale = 1.5;
+const cardWidth = 220;
+
+function isRouter(item: Step) {
+  return item.kind === 'task' && !!item.improvementRoutes;
+}
+
+function canvasPosition(item: Step, vertical: boolean) {
+  const { x, y } = item.position;
+  return vertical
+    ? {
+        x: y * wireScale - (isRouter(item) ? cardWidth / 2 : 0),
+        y: x / wireScale,
+      }
+    : item.position;
+}
+
+function routeFork(merge: boolean) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 440 24"
+      style={{ transform: merge ? 'scaleY(-1)' : undefined }}
+    >
+      <path d="M220 0 Q220 12 208 12 H114 Q102 12 102 24 M220 0 Q220 12 232 12 H326 Q338 12 338 24" />
+    </svg>
   );
 }
 
@@ -466,6 +498,13 @@ export function WorkflowStudio({
   const graph = useRef<HTMLDivElement>(null);
   const reveal = useRef<string | null>(null);
   const [canvasSession, setCanvasSession] = useState(0);
+  const [vertical, setVertical] = useState(() => {
+    try {
+      return localStorage.getItem('workplot.editor.direction') !== 'horizontal';
+    } catch {
+      return true;
+    }
+  });
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [wireMenu, setWireMenu] = useState<{
     id: string;
@@ -698,18 +737,11 @@ export function WorkflowStudio({
       const end = start + length * zoom;
       return Math.max(0, 16 - start) || Math.min(0, limit - 16 - end);
     };
-    const dx = pan(
-      node.position.x * zoom + x,
-      size.width,
-      container.clientWidth,
-    );
-    const dy = pan(
-      node.position.y * zoom + y,
-      size.height,
-      container.clientHeight,
-    );
+    const position = canvasPosition(node, vertical);
+    const dx = pan(position.x * zoom + x, size.width, container.clientWidth);
+    const dy = pan(position.y * zoom + y, size.height, container.clientHeight);
     if (dx || dy) void flow.current.setViewport({ x: x + dx, y: y + dy, zoom });
-  }, [draft, nodeSizes]);
+  }, [draft, nodeSizes, vertical]);
   const mobileSelection = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     mobileSelection.current?.scrollIntoView({
@@ -1321,14 +1353,13 @@ export function WorkflowStudio({
     setChoice(record?.id ?? '');
     setLibrary(false);
   }
+  const canvasId = saved && (vertical ? saved.id + '.vertical' : saved.id);
   const openingViewport = useMemo(
     () =>
-      surface === 'design' &&
-      editorPreferences.canvas === 'restore' &&
-      saved?.id
-        ? restoreCanvas(saved.id)
+      surface === 'design' && editorPreferences.canvas === 'restore' && canvasId
+        ? restoreCanvas(canvasId)
         : undefined,
-    [surface, editorPreferences.canvas, saved?.id, canvasSession],
+    [surface, editorPreferences.canvas, canvasId, canvasSession],
   );
   const waitingForDesign =
     surface === 'design' && target !== null && saved?.id !== target;
@@ -1858,8 +1889,18 @@ export function WorkflowStudio({
       </button>
     );
   }
+  const fitCanvas = {
+    maxZoom: 1.25,
+    padding: vertical ? ({ x: 0.12, y: '82px' } as const) : 0.18,
+  };
+  const sourcePosition = vertical ? Position.Bottom : Position.Right;
+  const targetPosition = vertical ? Position.Top : Position.Left;
   const nodes = steps.map((item, index) => ({
     id: item.id,
+    className: vertical && isRouter(item) ? styles.routerNode : undefined,
+    style: vertical
+      ? { width: isRouter(item) ? cardWidth * 2 : cardWidth }
+      : undefined,
     data: {
       label: (
         <div
@@ -1892,8 +1933,14 @@ export function WorkflowStudio({
               className={styles.routerPaths}
               aria-label="선택 가능한 개선 경로"
             >
-              <span>↗ 화면 개선</span>
-              <span>↘ 기능 개선</span>
+              {vertical && routeFork(false)}
+              <span title={item.improvementRoutes.screen}>
+                {vertical && <ScanLine size={17} aria-hidden />}화면 개선
+              </span>
+              <span title={item.improvementRoutes.feature}>
+                {vertical && <CodeXml size={17} aria-hidden />}기능 개선
+              </span>
+              {vertical && routeFork(true)}
             </div>
           )}
           {item.kind === 'task' && item.codexSkill && (
@@ -1904,30 +1951,33 @@ export function WorkflowStudio({
         </div>
       ),
     },
-    position: dragging?.id === item.id ? dragging.position : item.position,
+    position:
+      dragging?.id === item.id
+        ? dragging.position
+        : canvasPosition(item, vertical),
     measured: nodeSizes[item.id],
     handles: nodeSizes[item.id]
       ? [
           {
             type: 'source' as const,
-            position: Position.Right,
-            x: nodeSizes[item.id]!.width,
-            y: nodeSizes[item.id]!.height / 2,
+            position: sourcePosition,
+            x: nodeSizes[item.id]!.width * (vertical ? 0.5 : 1),
+            y: nodeSizes[item.id]!.height * (vertical ? 1 : 0.5),
             width: 0,
             height: 0,
           },
           {
             type: 'target' as const,
-            position: Position.Left,
-            x: 0,
-            y: nodeSizes[item.id]!.height / 2,
+            position: targetPosition,
+            x: vertical ? nodeSizes[item.id]!.width / 2 : 0,
+            y: vertical ? 0 : nodeSizes[item.id]!.height / 2,
             width: 0,
             height: 0,
           },
         ]
       : undefined,
-    sourcePosition: Position.Right,
-    targetPosition: Position.Left,
+    sourcePosition,
+    targetPosition,
     selected: !flowSettings && item.id === step?.id,
   }));
   const starts = steps.filter(
@@ -1961,6 +2011,8 @@ export function WorkflowStudio({
         titleFor(to),
       label: afterApproval ? '승인 후' : undefined,
       labelStyle: { fontSize: 12, fontWeight: 600 },
+      type: vertical ? 'smoothstep' : 'default',
+      pathOptions: { borderRadius: 18, offset: 10 },
       interactionWidth: 28,
       markerEnd: { type: MarkerType.Arrow, color: 'context-stroke' },
     };
@@ -3871,6 +3923,7 @@ export function WorkflowStudio({
                     )}
                     <div
                       className={styles.graph}
+                      data-vertical={vertical}
                       ref={graph}
                       aria-label="작업 흐름 노드"
                       onKeyDownCapture={(event) => {
@@ -3898,7 +3951,7 @@ export function WorkflowStudio({
                       }}
                     >
                       <ReactFlow
-                        key={canvasSession}
+                        key={canvasSession + ':' + vertical}
                         onInit={(instance) => {
                           flow.current = instance;
                         }}
@@ -3948,10 +4001,10 @@ export function WorkflowStudio({
                         deleteKeyCode={null}
                         defaultViewport={openingViewport}
                         onMoveEnd={(_event, next) => {
-                          if (saved) rememberCanvas(saved.id, next);
+                          if (canvasId) rememberCanvas(canvasId, next);
                         }}
                         fitView={!openingViewport}
-                        fitViewOptions={{ maxZoom: 1.25, padding: 0.18 }}
+                        fitViewOptions={fitCanvas}
                         minZoom={0.2}
                         onNodeClick={(_event, node) => inspect(node.id)}
                         onPaneClick={() => {
@@ -3972,12 +4025,20 @@ export function WorkflowStudio({
                           mouseNodeDrag.current = false;
                           setDragging(null);
                           const item = steps.find(({ id }) => id === node.id);
-                          if (
-                            item &&
-                            (item.position.x !== node.position.x ||
-                              item.position.y !== node.position.y)
-                          )
-                            replaceStep({ ...item, position: node.position });
+                          if (!item) return;
+                          const origin = canvasPosition(item, vertical);
+                          const dx = node.position.x - origin.x;
+                          const dy = node.position.y - origin.y;
+                          if (dx || dy)
+                            replaceStep({
+                              ...item,
+                              position: vertical
+                                ? {
+                                    x: item.position.x + dy * wireScale,
+                                    y: item.position.y + dx / wireScale,
+                                  }
+                                : node.position,
+                            });
                         }}
                         nodesDraggable={!busy}
                       >
@@ -3985,10 +4046,36 @@ export function WorkflowStudio({
                           <Background color="var(--field-border)" gap={20} />
                         )}
                         <Controls
+                          fitViewOptions={fitCanvas}
                           showInteractive={false}
                           orientation="horizontal"
                         >
                           <ZoomPercent />
+                          <IconButton
+                            className={styles.direction}
+                            alignTip="end"
+                            label={
+                              vertical ? 'Horizontal layout' : 'Vertical layout'
+                            }
+                            icon={vertical ? MoveHorizontal : MoveVertical}
+                            onClick={() => {
+                              try {
+                                localStorage.setItem(
+                                  'workplot.editor.direction',
+                                  vertical ? 'horizontal' : 'vertical',
+                                );
+                              } catch {}
+                              setNodeSizes({});
+                              setVertical(!vertical);
+                              requestAnimationFrame(() =>
+                                graph.current
+                                  ?.querySelector<HTMLButtonElement>(
+                                    '.' + styles.direction,
+                                  )
+                                  ?.focus({ preventScroll: true }),
+                              );
+                            }}
+                          />
                         </Controls>
                       </ReactFlow>
                     </div>
