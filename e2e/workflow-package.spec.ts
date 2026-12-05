@@ -78,6 +78,149 @@ async function station(dir: string, name: string) {
   }
   return { app, url, create, prompts, calls, get, update };
 }
+test('moves selected flows to Trash and retries only the failed item', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dir = await mkdtemp(join(tmpdir(), 'workplot-trash-'));
+  const fixture = await station(dir, 'trash');
+  try {
+    const create = (name: string) =>
+      fixture.create({
+        name,
+        steps: [
+          {
+            id: 'draft',
+            kind: 'task',
+            title: 'Draft',
+            instructions: 'Create a short draft.',
+            position: { x: 0, y: 0 },
+          },
+        ],
+        links: [],
+      });
+    const first = await create('Trash first');
+    const second = await create('Trash second');
+    const kept = await create('Keep this flow');
+    let rejectOnce = true;
+    await page.route('**/api/workflows/' + second.id + '/location', (route) => {
+      if (!rejectOnce) return route.continue();
+      rejectOnce = false;
+      return route.fulfill({ status: 409, json: { error: 'stale_version' } });
+    });
+    await page.goto(fixture.url + '/#/library');
+    const confirmation = page.getByRole('dialog', { name: 'Move to Trash?' });
+    const cancel = confirmation.getByRole('button', {
+      name: 'Cancel',
+      exact: true,
+    });
+    const confirm = confirmation.getByRole('button', {
+      name: 'Move to Trash',
+      exact: true,
+    });
+    await page.getByRole('button', { name: 'Trash first · Menu' }).click();
+    await page.getByRole('menuitem', { name: /^Move to trash/ }).click();
+    await expect(confirmation.getByRole('listitem')).toHaveText([
+      'Trash first',
+    ]);
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(confirmation).toHaveCount(0);
+    const activeFlows = async () =>
+      (
+        (await fixture.get('/library')) as Array<{
+          id: string;
+          location: string;
+        }>
+      )
+        .filter((item) => item.location === 'active')
+        .map((item) => item.id);
+    expect(await activeFlows()).toEqual(
+      expect.arrayContaining([first.id, second.id, kept.id]),
+    );
+    const select = page.getByRole('button', {
+      name: 'Select flows',
+      exact: true,
+    });
+    await select.press('Enter');
+    await expect(
+      page.getByRole('button', { name: 'Cancel selection' }),
+    ).toBeFocused();
+    const firstBox = page.getByRole('checkbox', { name: 'Trash first' });
+    const secondBox = page.getByRole('checkbox', { name: 'Trash second' });
+    await firstBox.press('Space');
+    await secondBox.check();
+    const moveTwo = page.getByRole('button', {
+      name: 'Move 2 selected flows to Trash',
+    });
+    await moveTwo.click();
+    await expect(confirmation).toContainText('2개 플로우');
+    const targets = confirmation.getByRole('listitem');
+    await expect(targets).toHaveCount(2);
+    await expect(targets.filter({ hasText: 'Trash first' })).toBeVisible();
+    await expect(targets.filter({ hasText: 'Trash second' })).toBeVisible();
+    await targets.first().click();
+    await expect(confirmation).toBeVisible();
+    await page.mouse.click(2, 2);
+    await expect(confirmation).toHaveCount(0);
+    await expect(moveTwo).toBeFocused();
+    await expect(firstBox).toBeChecked();
+    await expect(secondBox).toBeChecked();
+    expect(await activeFlows()).toEqual(
+      expect.arrayContaining([first.id, second.id, kept.id]),
+    );
+    await moveTwo.click();
+    await confirm.click();
+    await expect(
+      page.getByText(
+        '1개 플로우를 휴지통으로 옮겼습니다. 1개를 옮기지 못했습니다.',
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(firstBox).toHaveCount(0);
+    await expect(secondBox).toBeChecked();
+    await expect(
+      page.getByRole('checkbox', { name: 'Keep this flow' }),
+    ).not.toBeChecked();
+    await page
+      .getByRole('button', { name: 'Move 1 selected flows to Trash' })
+      .click();
+    await expect(confirmation.getByRole('listitem')).toHaveText([
+      'Trash second',
+    ]);
+    await confirm.click();
+    await expect(select).toBeVisible();
+    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    const trash = page
+      .locator('main > header')
+      .getByRole('link', { name: 'Open Trash' });
+    await expect(trash).toBeInViewport({ ratio: 1 });
+    await trash.press('Enter');
+    await expect(page).toHaveURL(/#\/library\?folder=trash$/);
+    await expect(
+      page.getByRole('combobox', { name: '플로우 위치' }),
+    ).toHaveValue('trash');
+    await expect(
+      page.getByRole('button', { name: 'Trash first', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Trash second', exact: true }),
+    ).toBeVisible();
+    await expect(select).toHaveCount(0);
+    const entries = await fixture.get('/library');
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: first.id, location: 'trash' }),
+        expect.objectContaining({ id: second.id, location: 'trash' }),
+        expect.objectContaining({ id: kept.id, location: 'active' }),
+      ]),
+    );
+  } finally {
+    await fixture.app.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('downloads a linked workflow and previews, installs and reopens it in another Library', async ({
   browser,
 }) => {
@@ -228,7 +371,16 @@ test('downloads a linked workflow and previews, installs and reopens it in anoth
     );
     await p.getByRole('button', { name: 'Add input', exact: true }).click();
     await p.getByRole('button', { name: 'New input', exact: true }).click();
-    await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    const newInput = p.getByRole('dialog', { name: 'New input' });
+    await expect(newInput).toBeVisible();
+    await newInput.getByLabel('이번 작업 자료').fill('Draft kept on dismiss');
+    await p.mouse.click(2, 2);
+    await expect(newInput).toBeHidden();
+    await p.getByRole('button', { name: 'New input', exact: true }).click();
+    await expect(newInput.getByLabel('이번 작업 자료')).toHaveValue(
+      'Draft kept on dismiss',
+    );
+    await p.keyboard.press('Escape');
     await p.getByRole('button', { name: /^Select input ·/ }).click();
     await expect(p.locator('[popover]:popover-open pre')).toHaveText(
       'New material on the receiver',

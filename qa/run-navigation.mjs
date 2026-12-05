@@ -145,7 +145,13 @@ try {
       .getByRole('button', { name: 'Edit step in latest version' })
       .click();
     await page.waitForURL((u) => u.hash.split('?')[0] === '#/design/' + wf.id);
-    assert.equal(await page.getByLabel('단계 제목').inputValue(), '새 단계명');
+    assert.match(
+      await page
+        .getByLabel('편집할 단계')
+        .locator('option:checked')
+        .innerText(),
+      /새 단계명$/,
+    );
     assert.equal(await page.getByLabel('Prompt').inputValue(), '최신 지침');
     const resultButton = page
       .getByRole('button', {

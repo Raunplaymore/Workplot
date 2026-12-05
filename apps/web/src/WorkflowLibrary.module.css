@@ -85,6 +85,26 @@
   min-width: 44px;
   min-height: 44px;
 }
+.list .selectionRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.selectionRow:is(:hover, [data-selected='true']) {
+  background: light-dark(#e4efe4, var(--selection));
+}
+.library .selectionRow input[type='checkbox'] {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--focus);
+}
 .list button[data-tip] {
   position: relative;
 }
@@ -672,6 +692,9 @@
   background: var(--wash);
 }
 
+.library .trashSelection:enabled {
+  color: var(--danger);
+}
 .blockers {
   display: grid;
   gap: 0.25rem;

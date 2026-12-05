@@ -22,14 +22,13 @@ test('tool detection shows partial availability without enabling work', async ({
     }),
   );
   await page.goto('/');
-  await page
-    .getByText('Agent tools', { exact: true })
-    .filter({ visible: true })
-    .first()
-    .click();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Settings', exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('설치 확인 · 2.1.293')).toBeVisible();
   await expect(page.getByText('서버에서 찾지 못함')).toBeVisible();
-  await expect(page.getByText('로그인 미확인', { exact: true })).toHaveCount(2);
+  await expect(page.getByText('로그인 미확인', { exact: true })).toHaveCount(1);
   await page.getByRole('link', { name: 'Editor', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Run task · connecting' }),
@@ -64,11 +63,9 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByRole('button', { name: 'Start with a goal' }),
     ).toHaveCount(0);
-    const panel = page.getByRole('region', { name: '내 에이전트 도구' });
+    const panel = page.getByRole('region', { name: 'Agent tools' });
     await expect(panel).toBeHidden();
     const shortcut = page.getByRole('button', { name: 'Check Codex setup' });
-    const workspace = page.getByRole('main');
-    const scrollTop = await workspace.evaluate((element) => element.scrollTop);
     if (width === 390) {
       await shortcut.focus();
       await page.keyboard.press('Enter');
@@ -77,19 +74,22 @@ for (const width of [1440, 390]) {
     }
     const status = panel.getByText('서버에서 찾지 못함');
     await expect(status).toBeInViewport({ ratio: 1 });
-    await expect(panel.getByRole('listitem')).toBeFocused();
+    await expect(page).toHaveURL(/#\/settings\?section=agents$/);
+    await expect(panel.getByRole('heading')).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(
+      page
+        .getByRole('navigation', { name: '작업공간' })
+        .locator('[aria-current="page"]'),
+    ).toHaveText('Settings');
     const bounds = await panel.boundingBox();
     expect(bounds).not.toBeNull();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
 
-    const summary = page.locator('summary').filter({ hasText: 'Agent tools' });
-    await summary.click();
+    await page.goBack();
+    await expect(shortcut).toBeVisible();
     await expect(panel).toBeHidden();
-    await expect(summary).toBeFocused();
-    expect(await workspace.evaluate((element) => element.scrollTop)).toBe(
-      scrollTop,
-    );
     expect(runStarts).toEqual([]);
   });
 }
@@ -435,6 +435,7 @@ for (const width of [390, 1280]) {
       'Flows',
       'Editor',
       'Inbox',
+      'Settings',
     ]);
     await expect(rail.getByRole('link', { name: 'Runs' })).toHaveAttribute(
       'aria-current',
@@ -477,9 +478,22 @@ for (const width of [390, 1280]) {
     expect(detailReads).toBe(0);
     await pendingLink.press('Enter');
     await expect(page).toHaveURL(/#\/inbox$/);
-    await expect(
-      page.getByRole('navigation', { name: 'Pending items' }).getByRole('link'),
-    ).toHaveCount(3);
+    const queue = page.getByRole('navigation', { name: 'Pending items' });
+    await expect(queue.getByRole('link')).toHaveCount(3);
+    const header = page.locator('main > header');
+    const inboxHeight = await header.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    await queue.getByRole('link').first().press('Enter');
+    await expect(page.getByRole('group', { name: 'Run panels' })).toBeVisible();
+    const detailHeight = await header.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    if (width === 390) {
+      expect(detailHeight).toBeGreaterThanOrEqual(inboxHeight);
+    } else {
+      expect(detailHeight).toBe(inboxHeight);
+    }
     await page.goto('/#/runs');
 
     for (const {

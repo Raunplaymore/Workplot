@@ -14,8 +14,9 @@ for (const width of [1440, 390]) {
       'Flows',
       'Editor',
       'Inbox',
+      'Settings',
     ]);
-    for (const name of ['Runs', 'Flows', 'Editor', 'Inbox']) {
+    for (const name of ['Runs', 'Flows', 'Editor', 'Inbox', 'Settings']) {
       const link = rail.getByRole('link', { name, exact: true });
       await expect(link.getByText(name, { exact: true })).toBeInViewport();
     }
@@ -31,6 +32,15 @@ for (const width of [1440, 390]) {
     expect(navBox!.y + navBox!.height).toBeLessThanOrEqual(footerBox!.y);
     expect(headerBox!.width).toBe(width);
     expect(footerBox!.width).toBe(width);
+    if (width === 1440) {
+      const settings = await rail
+        .getByRole('link', { name: 'Settings' })
+        .boundingBox();
+      expect(settings).not.toBeNull();
+      expect(footerBox!.y - settings!.y - settings!.height).toBeLessThanOrEqual(
+        12,
+      );
+    }
     const brand = page.getByRole('img', { name: 'Workplot', exact: true });
     const pageTitle = page
       .locator('main > header')
@@ -145,11 +155,10 @@ test('editor preferences reopen the workspace without changing the draft', async
   await page.goto('/#/design');
   const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
   await prompt.fill('환경 설정을 바꿔도 유지할 지침');
-  const gear = page
-    .getByRole('contentinfo')
-    .getByRole('button', { name: 'Editor settings' });
-  await gear.press('Enter');
-  const settings = page.getByRole('dialog', { name: 'Editor settings' });
+  const rail = page.getByRole('navigation', { name: '작업공간' });
+  const settingsLink = rail.getByRole('link', { name: 'Settings' });
+  await settingsLink.press('Enter');
+  const settings = page.getByRole('region', { name: 'Editor', exact: true });
   await settings
     .getByRole('radio', { name: 'Fit to view' })
     .press('ArrowRight');
@@ -159,8 +168,11 @@ test('editor preferences reopen the workspace without changing the draft', async
   await settings.getByRole('radio', { name: 'Collapsed' }).check();
   await settings.getByRole('switch', { name: 'Canvas grid' }).uncheck();
   await settings.getByRole('radio', { name: 'Large' }).check();
-  await page.keyboard.press('Escape');
-  await expect(gear).toBeFocused();
+  await rail.getByRole('link', { name: 'Editor' }).press('Enter');
+  await expect(page).toHaveURL(/#\/design$/);
+  await expect(
+    page.getByRole('button', { name: 'Show properties' }),
+  ).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole('button', { name: 'Show properties' }),
@@ -169,7 +181,7 @@ test('editor preferences reopen the workspace without changing the draft', async
   await expect(prompt).toHaveValue('환경 설정을 바꿔도 유지할 지침');
   await expect(prompt).toHaveCSS('font-size', '18px');
   await expect(page.locator('.react-flow__background')).toHaveCount(0);
-  await gear.press('Enter');
+  await settingsLink.press('Enter');
   await expect(
     settings.getByRole('radio', { name: 'Restore last view' }),
   ).toBeChecked();
@@ -199,7 +211,7 @@ test('wire editing keeps order, nearby selection and zoom through insertion, mov
   expect(await position(added)).toBe('translate(240px, 90px)');
   expect(await position('review')).toBe('translate(480px, 90px)');
   expect(await viewport()).toBe(initial);
-  await button('Step connections').click();
+  await button('Connections').click();
   await button('Move later').click();
   expect(await step.inputValue()).toBe(added);
   expect(await position(added)).toBe('translate(480px, 90px)');
@@ -503,12 +515,12 @@ test('a new flow starts with one AI task and an empty instruction field', async 
     });
   });
   await page
-    .getByRole('combobox', { name: 'Chat scope' })
-    .selectOption('review');
-  const request = page.getByRole('textbox', { name: '변경 요청', exact: true });
+    .getByRole('button', { name: 'Ask AI', exact: true })
+    .press('Enter');
+  const review = page.getByRole('dialog', { name: 'Flow chat' });
+  const request = review.getByRole('textbox', { name: 'Message' });
   await request.fill('이 흐름을 시작하려면 무엇이 필요해?');
   await request.press('Enter');
-  const review = page.getByRole('dialog', { name: 'Flow review' });
   await expect(
     review.getByText('작업 노드에 완료 기준을 추가해 주세요.'),
   ).toBeVisible();
@@ -522,10 +534,11 @@ test('a multi-task Git node shows its effective permission before granting write
 }) => {
   await prepareThreeStepDraft(page);
   await page.goto('/#/design');
+  await page.getByRole('button', { name: 'Step actions', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Rename step' }).click();
   await page.getByLabel('단계 제목').fill('개발 및 Git 반영');
-  await page
-    .getByRole('button', { name: 'Tools and permissions', exact: true })
-    .click();
+  await page.getByLabel('단계 제목').press('Enter');
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
   const panel = page.getByRole('region', { name: '개발 실행 권한' });
   await expect(panel).toContainText('Git 개발 실행 시 · 읽기 전용');
   await panel.getByRole('button', { name: 'Allow file edits' }).click();
@@ -533,9 +546,7 @@ test('a multi-task Git node shows its effective permission before granting write
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page).toHaveURL(/#\/design\/[a-f0-9-]+/);
   await page.reload();
-  await page
-    .getByRole('button', { name: 'Tools and permissions', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await expect(panel).toContainText('Git 개발 실행 시 · 파일 수정 허용');
 });
 
@@ -568,4 +579,138 @@ test('keeps each node’s refinement request and restores discarded edits in one
   await expect(prompt).toHaveValue('Draft A');
   await refine.click();
   await expect(request).toHaveValue('Keep the original wording');
+});
+
+test('asks, clarifies, revises and applies a flow change in one chat', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareThreeStepDraft(page);
+  await page.goto('/#/design');
+  const skill = {
+    id: 'b'.repeat(64),
+    digest: 'c'.repeat(64),
+    title: 'layout-review',
+    description: 'Check a layout.',
+    scope: 'user',
+  };
+  await page.route('**/api/design-skills', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: skill.id,
+          title: skill.title,
+          description: skill.description,
+          scope: skill.scope,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/design-skills/' + skill.id, (route) =>
+    route.fulfill({
+      json: { ...skill, instructions: 'Check spacing.' },
+    }),
+  );
+  let requests = 0;
+  let workflowWrites = 0;
+  page.on('request', (request) => {
+    if (
+      request.method() !== 'GET' &&
+      /\/api\/workflows(?:\/|$)/.test(new URL(request.url()).pathname)
+    )
+      workflowWrites++;
+  });
+  await page.route('**/api/workflow-proposals', (route) => {
+    const { request, definition, messages, designSkill } = route
+      .request()
+      .postDataJSON();
+    expect(designSkill).toEqual({ id: skill.id, digest: skill.digest });
+    expect(messages.at(-1)).toEqual({ role: 'user', text: request });
+    requests++;
+    if (requests === 1)
+      return route.fulfill({
+        json: { kind: 'answer', text: '**초안 검토**가 포함되어 있습니다.' },
+      });
+    if (requests === 2)
+      return route.fulfill({
+        json: { kind: 'question', text: '어느 단계에 추가할까요?' },
+      });
+    expect(
+      messages.some(
+        (item: { text: string }) => item.text === '어느 단계에 추가할까요?',
+      ),
+    ).toBe(true);
+    if (requests === 4)
+      expect(definition.steps[0].instructions).toBe('출처를 기록하세요.');
+    const instructions =
+      requests === 3 ? '출처를 기록하세요.' : '최종 출처만 기록하세요.';
+    return route.fulfill({
+      json: {
+        kind: 'proposal',
+        definition: {
+          ...definition,
+          steps: definition.steps.map((step: { id: string }) =>
+            step.id === 'draft' ? { ...step, instructions } : step,
+          ),
+        },
+      },
+    });
+  });
+  const graph = page.getByLabel('작업 흐름 노드');
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  const original = await prompt.inputValue();
+  const canvas = page.locator('#workflow-wire-canvas');
+  const open = canvas.getByRole('button', { name: 'Ask AI', exact: true });
+  await expect(open).toHaveText('Ask AI');
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await expect(
+    canvas.getByRole('button', { name: 'Brief', exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel('Chat scope')).toHaveCount(0);
+  await expect(
+    page.getByRole('textbox', { name: 'Message', exact: true }),
+  ).toHaveCount(0);
+  await open.click();
+  const modal = page.getByRole('dialog', { name: 'Flow chat' });
+  const input = modal.getByRole('textbox', { name: 'Message' });
+  await expect(input).toBeFocused();
+  await input.fill('$layout');
+  await expect(
+    modal.getByRole('option', { name: /layout-review/ }),
+  ).toBeVisible();
+  await input.press('Enter');
+  await expect(
+    modal.getByRole('button', { name: 'layout-review · Remove skill' }),
+  ).toBeVisible();
+  const apply = modal.getByRole('button', { name: 'Apply to draft' });
+  const send = async (text: string) => {
+    await input.fill(text);
+    await input.press('Enter');
+  };
+  await send('어떤 검토 단계가 있나요?');
+  await expect(modal.locator('[data-markdown-body] strong')).toHaveText(
+    '초안 검토',
+  );
+  await expect(apply).toHaveCount(0);
+  await send('출처 기록을 추가해 줘');
+  await expect(modal.getByText('어느 단계에 추가할까요?')).toBeVisible();
+  await send('첫 단계에 넣어 줘');
+  await expect(apply).toBeEnabled();
+  const wire = modal.getByLabel('변경안 와이어');
+  await expect(wire).toBeHidden();
+  await modal.getByText('View changes', { exact: true }).click();
+  await expect(wire).toBeVisible();
+  await expect(input).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveValue(original);
+  await open.press('Enter');
+  await expect(modal.getByText('어느 단계에 추가할까요?')).toBeVisible();
+  await send('최종 출처만 남겨 줘');
+  await expect(apply).toBeEnabled();
+  await apply.click();
+  await expect(modal.getByText(/편집 초안에 반영했습니다/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveValue('최종 출처만 기록하세요.');
+  expect(workflowWrites).toBe(0);
+  await expect(graph.locator('.react-flow__node')).toHaveCount(3);
 });

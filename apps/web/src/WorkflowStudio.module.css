@@ -50,7 +50,8 @@
   padding: 0 6px;
   font-weight: 650;
 }
-.workspace label {
+.workspace label,
+.planBody label {
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -70,7 +71,8 @@
   height: 1rem;
   margin: 0;
 }
-.workspace :is(input:not([type='radio']), select, textarea) {
+.workspace :is(input:not([type='radio']), select, textarea),
+.planBody textarea {
   width: 100%;
   min-width: 0;
   padding: 8px;
@@ -80,7 +82,8 @@
   color: var(--text);
   font: inherit;
 }
-.workspace textarea {
+.workspace textarea,
+.planBody textarea {
   resize: vertical;
 }
 .gate p {
@@ -95,14 +98,6 @@
 .error {
   color: var(--danger) !important;
 }
-.plan {
-  min-width: 0;
-  padding: 12px 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.plan summary,
 .inputs summary {
   cursor: pointer;
   font-weight: 650;
@@ -110,7 +105,6 @@
 .planBody {
   display: grid;
   gap: 12px;
-  margin-top: 12px;
 }
 .planBody ol {
   margin: 0;
@@ -315,6 +309,7 @@
   background: light-dark(#193c30, var(--page));
 }
 .rail {
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -322,6 +317,11 @@
   gap: 4px;
   padding: 10px 8px;
   color: light-dark(white, var(--text));
+}
+@media (min-width: 801px) {
+  .rail a.settingsLink {
+    margin-block-start: auto;
+  }
 }
 .brandCell {
   display: flex;
@@ -453,7 +453,8 @@
   align-items: center;
   gap: 0.25rem;
 }
-.runBack {
+.runBack,
+.libraryTrash {
   display: grid;
   place-items: center;
   min-width: 44px;
@@ -461,7 +462,8 @@
   border-radius: 6px;
   color: var(--muted);
 }
-.runBack:hover {
+.runBack:hover,
+.libraryTrash:hover {
   background: var(--wash);
   color: var(--text);
 }
@@ -642,8 +644,12 @@
   background: light-dark(#f1f5ed, var(--page));
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
+}
+.canvasContent {
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 .canvasTitle {
   justify-content: space-between;
@@ -655,13 +661,13 @@
   font-size: var(--type-caption);
   color: var(--muted);
 }
-.canvas > strong {
+.canvasContent > strong {
   padding: 5px 21px;
   font-size: var(--type-ui);
   color: var(--danger);
 }
 @media (min-width: 801px) {
-  .canvas > strong {
+  .canvasContent > strong {
     position: absolute;
     top: 65px;
     left: 16px;
@@ -682,11 +688,6 @@
 }
 .mobileSteps {
   display: none;
-}
-.plan {
-  margin: 8px 19px 16px;
-  max-height: 48%;
-  overflow: auto;
 }
 .inspector {
   min-height: 0;
@@ -805,10 +806,6 @@
   font-size: var(--type-section);
   margin: 18px 0 8px;
 }
-.switches {
-  margin-bottom: 16px;
-}
-.switches button[aria-pressed='true'],
 .mobileSteps button[aria-pressed='true'] {
   background: light-dark(#e3edde, var(--selection));
   border-color: var(--focus);
@@ -929,7 +926,6 @@
 }
 
 .workspace .header:has(> .runPanels) {
-  min-height: 44px;
   padding-block: 0;
   row-gap: 0;
 }
@@ -1461,16 +1457,6 @@
     border: 1px solid var(--border);
     border-radius: 6px;
   }
-  .editorInspector .scopeHeading[data-scope='step'] {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .execution {
     display: block;
     overflow-y: auto;
@@ -1497,11 +1483,27 @@
     border-top: 1px solid var(--border);
     padding: 14px;
   }
-  .canvas {
+  .canvasContent {
     overflow: auto;
+    background: inherit;
   }
   .canvasTitle {
-    padding: 8px 12px;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 5;
+    background: inherit;
+    min-height: 60px;
+    box-sizing: border-box;
+    gap: 6px;
+    padding: 8px 166px 8px 12px;
+  }
+  .workspace .canvasProperties {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .canvasProperties span {
+    display: none;
   }
   .canvasTitle > div:first-child > small,
   .graph {
@@ -1515,11 +1517,6 @@
   .mobileSteps button {
     font-size: var(--type-node-title);
     text-align: left;
-  }
-  .plan {
-    flex: none;
-    max-height: none;
-    margin: 7px 12px;
   }
 
   .library {
@@ -1637,6 +1634,14 @@
 .workspace button > svg {
   flex: none;
 }
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .scopeHeading {
   display: flex;
   align-items: center;
@@ -1648,12 +1653,22 @@
 .switches {
   display: flex;
   gap: 4px;
-  padding: 4px;
-  background: light-dark(#eff3ef, var(--wash));
-  border-radius: 8px;
+  margin-block-end: 12px;
+  border-block-end: 1px solid var(--border);
 }
 .switches button {
-  flex: 1;
+  min-height: 44px;
+  padding-inline: 8px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 0;
+  border-block-end: 2px solid transparent;
+}
+.switches button[aria-pressed='true'] {
+  color: var(--text);
+  border-block-end-color: var(--focus);
+  font-weight: 650;
 }
 .addRow {
   display: flex;
@@ -1663,15 +1678,14 @@
   padding-top: 14px;
 }
 .addRow button {
+  flex: none;
   white-space: nowrap;
 }
-.composer {
-  flex: none;
-  position: relative;
-  margin: 0;
-  padding: 12px 18px;
-  background: light-dark(#fff, var(--surface));
-  border-top: 1px solid var(--border);
+.workspace .nodeShelfButton {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
 }
 .editorSetup {
   flex: none;
@@ -1693,14 +1707,13 @@
   margin: 4px 0;
   padding-inline-start: 1.25rem;
 }
-.composerScope {
-  margin-block-end: 6px;
-}
-.composerScope select {
-  width: auto;
-  max-width: 100%;
-  min-height: 36px;
-  font-size: var(--type-caption);
+.canvasActions {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+  inset-inline-end: 19px;
+  inset-block-end: 20px;
 }
 .graph
   :global(
@@ -1717,29 +1730,15 @@
   stroke-width: 3;
 }
 @media (max-width: 800px) {
-  .composer {
-    padding: 8px 12px;
-  }
-  .canvas > * {
+  .canvasContent > * {
     flex-shrink: 0;
+  }
+  .canvasActions {
+    inset-inline-end: 12px;
+    inset-block: 8px auto;
   }
 }
 
-.composerEntry {
-  position: relative;
-}
-.composer .suggestion {
-  padding: 5px 0;
-  margin-top: 3px;
-  border: 0;
-  background: transparent;
-  color: light-dark(#35624b, var(--focus));
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  font: inherit;
-  font-size: var(--type-caption);
-}
 .userRequest {
   background: var(--wash);
   border-inline-start: 3px solid var(--focus);
@@ -1756,9 +1755,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.changeSummary:empty {
-  display: none;
-}
 .proposal footer {
   flex-wrap: wrap;
 }
@@ -1771,66 +1767,6 @@
 }
 .changedInstruction p {
   white-space: pre-wrap;
-}
-
-.skillMenu {
-  position: absolute;
-  z-index: 5;
-  bottom: calc(100% - 20px);
-  left: 0;
-  width: min(100%, 24rem);
-  max-height: min(42dvh, 18rem);
-  overflow: auto;
-  padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 4px 16px #193c3024;
-}
-.skillMenu button {
-  display: grid;
-  width: 100%;
-  text-align: left;
-  gap: 2px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text);
-}
-.skillMenu button[aria-selected='true'],
-.skillMenu button:hover {
-  background: var(--wash);
-}
-.skillMenu small {
-  color: var(--muted);
-}
-.skillChip {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  margin-bottom: 4px;
-}
-.skillChip summary,
-.skillChip button {
-  cursor: pointer;
-  color: var(--focus);
-}
-.skillChip summary {
-  font-size: var(--type-caption);
-  font-weight: 650;
-}
-.skillChip p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  margin: 4px 0;
-  max-height: 20dvh;
-  overflow: auto;
-}
-.skillChip button {
-  border: 0;
-  background: transparent;
-  padding: 3px;
 }
 
 .historyPanel {
@@ -2012,16 +1948,19 @@
   padding-block: 0.4rem;
 }
 @media (max-width: 350px) {
+  .canvasTitle h2 {
+    font-size: var(--type-section);
+  }
   .runOptions summary {
     padding-inline: 0.25rem;
     gap: 0.25rem;
   }
 }
 @media (min-width: 801px) and (max-height: 600px) {
-  .canvas {
+  .canvasContent {
     overflow: auto;
   }
-  .canvas > .graph {
+  .canvasContent > .graph {
     flex: 1 0 190px;
     min-height: 190px;
   }
@@ -2194,13 +2133,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .inspector.editorInspector,
-  .editorInspector .switches {
+  .inspector.editorInspector {
     background: var(--page);
-  }
-  .editorInspector .switches button[aria-pressed='true'] {
-    background: var(--selection);
-    border-color: var(--focus);
   }
 }
 .stepNavigation {

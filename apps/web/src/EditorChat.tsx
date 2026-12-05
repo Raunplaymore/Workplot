@@ -1,8 +1,7 @@
-import { X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { localRequest } from './local-request';
 import { ActionButton } from './ActionButton';
-import { ChatInput } from './ChatInput';
+import { ChatDialog, type ChatMessage } from './ChatDialog';
 import styles from './EditorChat.module.css';
 
 export type ChatTarget = {
@@ -13,9 +12,7 @@ export type ChatTarget = {
   stepId?: string;
   file?: string;
   sessions?: { id: string; runNumber: number }[];
-  initial?: { id: string; text: string };
 };
-type Message = { role: 'assistant' | 'user'; text: string };
 export function EditorChat({
   target,
   open,
@@ -29,44 +26,27 @@ export function EditorChat({
   currentPrompt: string | null;
   apply: (value: string) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [request, setRequest] = useState('');
   const [proposal, setProposal] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [base, setBase] = useState(target.prompt);
-  const sentInitial = useRef('');
-  const field = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController | null>(null);
-  const end = useRef<HTMLDivElement>(null);
   const title = target.file
     ? 'Document chat'
     : target.stepId
       ? 'Step chat'
-      : 'Flow review';
+      : 'Flow chat';
   useEffect(() => () => controller.current?.abort(), []);
-  useEffect(() => {
-    const el = dialog.current!;
-    if (open) {
-      el.showModal();
-      field.current?.focus();
-    }
-    return () => el.close();
-  }, [open]);
-  useEffect(() => {
-    if (open) end.current?.scrollIntoView({ block: 'nearest' });
-  }, [messages, open]);
-  async function send(text = request) {
-    if (!text.trim() || controller.current) return;
+  async function send() {
+    const text = request.trim();
+    if (!text || controller.current) return;
     const ac = new AbortController();
     controller.current = ac;
     setBusy(true);
     setError('');
-    const history: Message[] = [
-      ...messages,
-      { role: 'user', text: text.trim() },
-    ];
+    const history: ChatMessage[] = [...messages, { role: 'user', text }];
     try {
       const records = await Promise.all(
         (target.sessions ?? []).map(async (session) => {
@@ -124,96 +104,46 @@ export function EditorChat({
       if (!ac.signal.aborted) setBusy(false);
     }
   }
-  const sendInitial = useEffectEvent((text: string) => {
-    setRequest(text);
-    void send(text);
-  });
-  useEffect(() => {
-    if (
-      !open ||
-      busy ||
-      !target.initial ||
-      sentInitial.current === target.initial.id
-    )
-      return;
-    const { id, text } = target.initial;
-    const frame = requestAnimationFrame(() => {
-      sentInitial.current = id;
-      sendInitial(text);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [open, busy, target.initial]);
   return (
-    <dialog
-      ref={dialog}
-      className={styles.panel}
-      aria-label={title}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
+    <ChatDialog
+      title={title}
+      target={target.label}
+      open={open}
+      close={close}
+      messages={messages}
+      value={request}
+      change={setRequest}
+      send={() => void send()}
+      busy={busy}
+      error={error}
     >
-      <header>
-        <h2>{title}</h2>
-        <ActionButton aria-label="Close" title="Close" onClick={close}>
-          <X size={18} aria-hidden="true" />
-        </ActionButton>
-      </header>
-      <small>{target.label}</small>
-      <div className={styles.thread} aria-live="polite">
-        {messages.map((m, i) => (
-          <section key={i}>
-            <strong>{m.role === 'user' ? 'You' : 'AI'}</strong>
-            <p>{m.text}</p>
-          </section>
-        ))}
-        {proposal && (
-          <section>
-            <strong>Prompt revision</strong>
-            <details>
-              <summary>Current prompt</summary>
-              <pre>{base}</pre>
-            </details>
-            <pre>{proposal}</pre>
-            <button
-              disabled={busy || currentPrompt !== base}
-              onClick={() => {
-                apply(proposal);
-                setMessages((prev) => [
-                  ...prev,
-                  { role: 'assistant', text: '편집 초안에 반영했습니다.' },
-                ]);
-                setProposal('');
-              }}
-            >
-              Apply to draft
-            </button>
-            {currentPrompt !== base && (
-              <p>단계가 변경되었습니다. 현재 지침으로 다시 요청하세요.</p>
-            )}
-          </section>
-        )}
-        <div ref={end} />
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <ChatInput
-          ref={field}
-          aria-label="Message"
-          maxLength={2000}
-          value={request}
-          readOnly={busy}
-          onChange={(e) => setRequest(e.target.value)}
-          placeholder="평가하거나 수정할 내용을 적어 주세요…"
-          canSend={!busy && !!request.trim()}
-        />
-        {busy && <small role="status">변경안을 검토 중…</small>}
-        {error && <p role="alert">{error}</p>}
-      </form>
-    </dialog>
+      {proposal && (
+        <section className={styles.proposal}>
+          <strong>Prompt revision</strong>
+          <details>
+            <summary>Current prompt</summary>
+            <pre>{base}</pre>
+          </details>
+          <pre>{proposal}</pre>
+          <ActionButton
+            emphasis="primary"
+            disabled={busy || currentPrompt !== base}
+            onClick={() => {
+              apply(proposal);
+              setMessages((prev) => [
+                ...prev,
+                { role: 'assistant', text: '편집 초안에 반영했습니다.' },
+              ]);
+              setProposal('');
+            }}
+          >
+            Apply to draft
+          </ActionButton>
+          {currentPrompt !== base && (
+            <p>단계가 변경되었습니다. 현재 지침으로 다시 요청하세요.</p>
+          )}
+        </section>
+      )}
+    </ChatDialog>
   );
 }

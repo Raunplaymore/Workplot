@@ -1,4 +1,5 @@
 // New Flow page for drafting results and saving reusable methods.
+import { NativeDialog } from './NativeDialog';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Lightbulb, Search, Sparkles, X } from 'lucide-react';
 import {
@@ -387,7 +388,7 @@ export function NewFlowChat({
           </button>
         )}
       </footer>
-      <dialog
+      <NativeDialog
         ref={tips}
         className={styles.tips}
         aria-labelledby="flow-tips-heading"
@@ -443,7 +444,7 @@ export function NewFlowChat({
             <span>{text}</span>
           </button>
         ))}
-      </dialog>
+      </NativeDialog>
     </section>
   );
 }

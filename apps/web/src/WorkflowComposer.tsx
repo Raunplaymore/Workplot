@@ -9,39 +9,33 @@ import {
 import { workflowSuggestion } from './workflow-suggestion';
 import { localRequest } from './local-request';
 import { ChatInput } from './ChatInput';
-import styles from './WorkflowStudio.module.css';
+import styles from './EditorChat.module.css';
 
 export function WorkflowComposer({
   base,
   disabled,
-  chatDisabled,
+  busy,
+  showSuggestion,
   value,
   change,
   skill,
   selectSkill,
   submit,
-  selectedStep,
-  reviewFlow,
 }: {
   base: WorkflowDefinition;
   disabled: boolean;
-  chatDisabled: boolean;
+  busy: boolean;
+  showSuggestion: boolean;
   value: string;
   change: (text: string) => void;
   skill: DesignSkill | null;
   selectSkill: (skill: DesignSkill | null) => void;
   submit: (text: string) => void;
-  selectedStep?: { title: string; submit: (text: string) => void };
-  reviewFlow?: (text: string) => void;
 }) {
   const selection = useRef<AbortController | null>(null);
   useEffect(() => () => selection.current?.abort(), []);
   const field = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
-  const [scope, setScope] = useState('flow');
-  const editingFlow = scope === 'flow';
-  const node = scope === 'step' ? selectedStep : undefined;
-  const unavailableScope = scope === 'step' && !node;
   const [caret, setCaret] = useState(0),
     [dismissed, dismiss] = useState(false);
   const [catalog, setCatalog] = useState<ReturnType<
@@ -52,7 +46,7 @@ export function WorkflowComposer({
   const mention = /(?:^|\s)\$([\p{L}\p{M}\p{N}_:-]*)$/u.exec(
     value.slice(0, caret),
   );
-  const open = editingFlow && !!mention && !dismissed;
+  const open = !disabled && !busy && !!mention && !dismissed;
   const query = mention?.[1]?.toLocaleLowerCase() ?? '';
   const options = (catalog ?? []).filter((s) =>
     (s.title + ' ' + s.description).toLocaleLowerCase().includes(query),
@@ -116,16 +110,14 @@ export function WorkflowComposer({
     });
   }
   const suggestion =
-    !disabled && editingFlow && !value.trim() && !skill
+    showSuggestion && !disabled && !busy && !value.trim() && !skill
       ? workflowSuggestion(base)
       : undefined;
   const instruction =
-    value.trim() || (editingFlow && skill ? '$' + skill.title + ' 써줘' : '');
-  const locked = editingFlow ? disabled : chatDisabled;
-  const canSend = !locked && !open && !unavailableScope && !!instruction;
+    value.trim() || (skill ? '$' + skill.title + ' 써줘' : '');
+  const canSend = !busy && !open && !!instruction;
   return (
     <form
-      className={styles.composer}
       aria-label="말로 플로우 수정"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
@@ -136,33 +128,11 @@ export function WorkflowComposer({
       onSubmit={(e) => {
         e.preventDefault();
         if (!canSend) return;
-        if (editingFlow) {
-          submit(instruction);
-          return;
-        }
-        if (node) node.submit(instruction);
-        else reviewFlow?.(instruction);
-        change('');
+        field.current?.focus();
+        submit(instruction);
       }}
     >
-      <div className={styles.composerScope}>
-        <select
-          aria-label="Chat scope"
-          value={scope}
-          onChange={(event) => {
-            setScope(event.target.value);
-            dismiss(true);
-            field.current?.focus();
-          }}
-        >
-          <option value="flow">Flow</option>
-          {reviewFlow && <option value="review">Flow review</option>}
-          <option value="step" disabled={!selectedStep}>
-            {selectedStep ? 'Step · ' + selectedStep.title : 'Step'}
-          </option>
-        </select>
-      </div>
-      {skill && editingFlow && (
+      {skill && (
         <div className={styles.skillChip}>
           <details key={skill.id}>
             <summary>{skill.title}</summary>
@@ -182,26 +152,22 @@ export function WorkflowComposer({
       )}
       <div className={styles.composerEntry}>
         <ChatInput
-          aria-label="변경 요청"
+          aria-label="Message"
+          readOnly={busy}
           ref={field}
           maxLength={2000}
           value={value}
           placeholder={
-            unavailableScope
-              ? '편집할 작업 노드를 선택해 주세요…'
-              : node
-                ? '이 단계에서 고칠 내용을 적어 주세요…'
-                : editingFlow
-                  ? '바꾸고 싶은 내용 입력 · $로 Codex 스킬 찾기…'
-                  : '플로우에서 검토할 내용을 적어 주세요…'
+            disabled
+              ? '이 플로우에 대해 물어보세요…'
+              : '질문이나 바꿀 내용 입력 · $로 스킬 선택'
           }
-          aria-autocomplete={editingFlow ? 'list' : undefined}
+          aria-autocomplete={!disabled ? 'list' : undefined}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={
             open && current >= 0 ? listId + '-' + current : undefined
           }
           canSend={canSend}
-          sendLabel={editingFlow ? 'Propose changes' : 'Send message'}
           onSelect={(e) => {
             setCaret(e.currentTarget.selectionStart);
           }}

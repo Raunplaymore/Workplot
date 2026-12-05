@@ -1,4 +1,7 @@
 // Flow editor and run details workspace.
+import * as Dialog from '@radix-ui/react-dialog';
+import { WorkspaceDialogSurface } from './WorkspaceDialogSurface';
+import { NativeDialog } from './NativeDialog';
 import { DocumentWorksheet } from './DocumentWorksheet';
 import { readWorksheet } from './worksheet';
 import { NewFlowChat } from './NewFlowChat';
@@ -20,7 +23,7 @@ import {
   RunQuestionForm,
   RunQuestionAnswer,
 } from './QuestionForm';
-import { StepProperties } from './StepProperties';
+import { StepPicker, StepProperties } from './StepProperties';
 import { ApprovalChanges } from './ApprovalChanges';
 import { RunDetailDialog } from './RunDetailDialog';
 import { WorkflowSettingsDialog } from './WorkflowSettingsDialog';
@@ -67,7 +70,6 @@ import {
   MessageSquare,
   ArrowLeft,
   ArrowRight,
-  Bot,
   ChevronDown,
   FileClock,
   NotebookPen,
@@ -85,12 +87,12 @@ import {
   RotateCcw,
   Save,
   Scissors,
+  Settings,
   Settings2,
   SlidersHorizontal,
   Square,
   Trash2,
   Undo2,
-  UserCheck,
   Workflow,
 } from 'lucide-react';
 import { DocumentComparison } from './DocumentComparison';
@@ -103,6 +105,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from 'react';
 import {
@@ -144,6 +147,7 @@ import {
   type WorkflowVersion,
 } from '@studio/contracts';
 import { WorkflowProposal } from './WorkflowProposal';
+import { FlowChangeChat } from './FlowChangeChat';
 import styles from './WorkflowStudio.module.css';
 
 type Step = WorkflowDefinition['steps'][number];
@@ -283,6 +287,7 @@ function documentUrl(route: DocumentRoute) {
 }
 function screen() {
   if (location.hash === '#/new') return 'chat';
+  if (location.hash.split('?')[0] === '#/settings') return 'settings';
   if (routeMaster()) return 'master';
   if (routeRun())
     return location.hash.endsWith('/compare') ? 'compare' : 'detail';
@@ -309,8 +314,7 @@ export type RunListSnapshot = { rows: RunList | null; error: string };
 export function WorkflowStudio({
   codexAvailable,
   connected,
-  onShowTools,
-  onEditorVisible,
+  settings,
   editorPreferences,
   panelWidthRevision,
   runList: { rows, error: dashboardError },
@@ -318,8 +322,7 @@ export function WorkflowStudio({
 }: {
   codexAvailable: boolean;
   connected: boolean;
-  onShowTools: () => void;
-  onEditorVisible: (visible: boolean) => void;
+  settings: ReactNode;
   editorPreferences: EditorPreferences;
   panelWidthRevision: number;
   runList: RunListSnapshot;
@@ -336,10 +339,6 @@ export function WorkflowStudio({
   const [restored, setRestored] = useState(Boolean(initial));
   const [storageFailed, setStorageFailed] = useState(false);
   const [surface, setSurface] = useState(screen);
-  useEffect(
-    () => onEditorVisible(surface === 'design'),
-    [surface, onEditorVisible],
-  );
   useEffect(() => {
     try {
       if (
@@ -367,9 +366,7 @@ export function WorkflowStudio({
   );
   const [selectedWire, setSelectedWire] = useState('');
   const [editSession, setEditSession] = useState(0);
-  const [newKind, setNewKind] = useState<Step['kind'] | 'ai-review' | 'shelf'>(
-    'task',
-  );
+  const [newKind, setNewKind] = useState<Step['kind'] | 'ai-review'>('task');
   const [properties, setProperties] = useState(() =>
     initialProperties(editorPreferences.properties),
   );
@@ -826,7 +823,6 @@ export function WorkflowStudio({
     targetStep: Step | undefined,
     file?: string,
     sessions?: ChatTarget['sessions'],
-    initial?: string,
   ) {
     const key = JSON.stringify([
       saved?.id,
@@ -860,7 +856,6 @@ export function WorkflowStudio({
       stepId: targetStep?.id,
       file,
       sessions,
-      ...(initial && { initial: { id: crypto.randomUUID(), text: initial } }),
     };
     setChatTargets((items) => [...items.filter((i) => i.key !== key), target]);
     setOpenChat(key);
@@ -1883,7 +1878,7 @@ export function WorkflowStudio({
         }
         indicator={runListReady ? String(activeRows.length) : '—'}
       />
-      <dialog
+      <NativeDialog
         ref={slotDialog}
         className={styles.slotDialog}
         aria-label="Active runs"
@@ -1924,7 +1919,7 @@ export function WorkflowStudio({
             {slotSettings.availableGiB} GiB
           </p>
         )}
-      </dialog>
+      </NativeDialog>
     </>
   );
   function startDisabledReason(development = false): string {
@@ -1987,8 +1982,6 @@ export function WorkflowStudio({
     'Retry failed step': Redo2,
     'Open flow': FolderOpen,
     'New flow': FilePlus,
-    'Save to my nodes': Save,
-    'My nodes': FolderOpen,
   };
   const button = (label: string, action: () => void, disabled = false) => {
     const Icon = actionIcons[label as keyof typeof actionIcons];
@@ -2638,6 +2631,8 @@ export function WorkflowStudio({
                   'New Flow'
                 ) : surface === 'library' ? (
                   'Flows'
+                ) : surface === 'settings' ? (
+                  'Settings'
                 ) : surface === 'inbox' ? (
                   'Inbox'
                 ) : surface === 'monitor' ? (
@@ -2664,6 +2659,16 @@ export function WorkflowStudio({
                 )}
               </h1>
             </div>
+            {surface === 'library' && (
+              <a
+                className={styles.libraryTrash}
+                href="#/library?folder=trash"
+                aria-label="Open Trash"
+                title="Open Trash"
+              >
+                <Trash2 size={18} aria-hidden="true" />
+              </a>
+            )}
             {surface === 'design' && !waitingForDesign && (
               <>
                 <div className={styles.headerSave}>
@@ -2981,7 +2986,8 @@ export function WorkflowStudio({
                 !inbox &&
                 surface !== 'chat' &&
                 surface !== 'design' &&
-                surface !== 'library'
+                surface !== 'library' &&
+                surface !== 'settings'
                   ? 'page'
                   : undefined
               }
@@ -3023,9 +3029,19 @@ export function WorkflowStudio({
               <Inbox aria-hidden="true" />
               <span aria-hidden="true">Inbox</span>
             </a>
+            <a
+              className={styles.settingsLink}
+              href="#/settings"
+              aria-label="Settings"
+              aria-current={surface === 'settings' ? 'page' : undefined}
+            >
+              <Settings aria-hidden="true" />
+              <span aria-hidden="true">Settings</span>
+            </a>
           </nav>
         </aside>
         <div className={styles.workspaceContent}>
+          {surface === 'settings' && settings}
           {waitingForDesign && (
             <section aria-label="플로우 열기">
               {routeProblem ? (
@@ -3151,15 +3167,8 @@ export function WorkflowStudio({
                     }
                   : undefined
               }
-              base={null}
               close={() => setProposalMode(null)}
-              propose={async (
-                request,
-                signal,
-                clarifications,
-                _skill,
-                previous,
-              ) =>
+              propose={async (request, signal, clarifications, previous) =>
                 (
                   await localRequest(
                     '/workflow-proposals',
@@ -3534,8 +3543,9 @@ export function WorkflowStudio({
                     </p>
                     <button
                       type="button"
-                      aria-controls="agent-tools-panel"
-                      onClick={onShowTools}
+                      onClick={() =>
+                        (location.hash = '/settings?section=agents')
+                      }
                     >
                       Check Codex setup
                     </button>
@@ -3589,354 +3599,344 @@ export function WorkflowStudio({
                 aria-label="와이어 편집기"
               >
                 <div id="workflow-wire-canvas" className={styles.canvas}>
-                  <div className={styles.canvasTitle}>
-                    <div>
-                      <small>플로우 설계</small>
-                      <h2>와이어 편집기</h2>
-                    </div>
-                    {chosenWire && (
-                      <ActionMenuButton
-                        label="Wire menu"
-                        expanded={wireMenu?.id === chosenWire.id}
-                        change={(position) =>
-                          setWireMenu(
-                            position ? { id: chosenWire.id, position } : null,
-                          )
-                        }
-                      />
-                    )}
-                    {wireMenu && edges.some((e) => e.id === wireMenu.id) && (
-                      <ActionMenu
-                        position={wireMenu.position}
-                        close={() => setWireMenu(null)}
-                        label="와이어 작업"
-                        items={[
-                          ...(
-                            ['router', 'ai-review', 'task', 'review'] as const
-                          ).map((kind) => ({
-                            label:
-                              'Insert ' +
-                              {
-                                router: 'improvement router',
-                                'ai-review': 'AI review',
-                                task: 'task',
-                                review: 'user review',
-                              }[kind],
-                            disabled: busy || !joined || steps.length >= 32,
-                            action: () =>
-                              add(
-                                kind,
-                                edges.find((e) => e.id === wireMenu.id)?.source,
-                              ),
-                          })),
-                          {
-                            label: 'Disconnect',
-                            divider: true,
-                            disabled: busy,
-                            action: () => disconnect(wireMenu.id),
-                          },
-                        ]}
-                      />
-                    )}
-                    {chosenWire && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => disconnect(chosenWire.id)}
-                      >
-                        <Scissors size={16} aria-hidden="true" /> Disconnect
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setProperties(!properties)}
-                      aria-expanded={properties}
-                    >
-                      <PanelRight size={16} aria-hidden="true" />{' '}
-                      {properties ? 'Hide properties' : 'Show properties'}
-                    </button>
-                  </div>
-                  {!joined && (
-                    <strong>
-                      연결되지 않은 흐름 · 모든 단계를 한 줄로 연결하세요.
-                    </strong>
-                  )}
-                  <div
-                    className={styles.graph}
-                    ref={graph}
-                    aria-label="작업 흐름 노드"
-                    onKeyDownCapture={(event) => {
-                      const edge = (event.target as Element).closest(
-                        '.react-flow__edge',
-                      );
-                      const id = edge?.getAttribute('data-id');
-                      if (
-                        id &&
-                        ((event.shiftKey && event.key === 'F10') ||
-                          event.key === 'ContextMenu')
-                      ) {
-                        event.preventDefault();
-                        setSelectedWire(id);
-                        setWireMenu({ id, position: anchorMenu(edge!) });
-                        return;
-                      }
-                      if (
-                        id &&
-                        (event.key === 'Delete' || event.key === 'Backspace')
-                      ) {
-                        event.preventDefault();
-                        disconnect(id);
-                      }
-                    }}
-                  >
-                    <ReactFlow
-                      key={canvasSession}
-                      onInit={(instance) => {
-                        flow.current = instance;
-                      }}
-                      nodes={nodes}
-                      edges={edges}
-                      onNodesChange={(changes) => {
-                        for (const change of changes) {
-                          if (
-                            change.type !== 'dimensions' ||
-                            !change.dimensions
-                          )
-                            continue;
-                          const { id, dimensions } = change;
-                          setNodeSizes((sizes) => {
-                            const prior = sizes[id];
-                            return prior?.width === dimensions.width &&
-                              prior.height === dimensions.height
-                              ? sizes
-                              : { ...sizes, [id]: dimensions };
-                          });
-                        }
-                      }}
-                      onEdgeContextMenu={(event, edge) => {
-                        event.preventDefault();
-                        select(edge.source);
-                        setSelectedWire(edge.id);
-                        setWireMenu({
-                          id: edge.id,
-                          position: { x: event.clientX, y: event.clientY },
-                        });
-                      }}
-                      onEdgeClick={(_event, edge) => {
-                        select(edge.source);
-                        setProperties(true);
-                        setFlowSettings(false);
-                        setSelectedWire(edge.id);
-                      }}
-                      autoPanOnConnect={false}
-                      reconnectRadius={7}
-                      edgesReconnectable={!busy}
-                      onReconnect={(edge, connection) =>
-                        wire(connection.source, connection.target, edge)
-                      }
-                      nodesConnectable={!busy}
-                      onConnect={({ source, target }) => wire(source, target)}
-                      nodesFocusable={false}
-                      deleteKeyCode={null}
-                      defaultViewport={openingViewport}
-                      onMoveEnd={(_event, next) => {
-                        if (saved) rememberCanvas(saved.id, next);
-                      }}
-                      fitView={!openingViewport}
-                      fitViewOptions={{ maxZoom: 1.25, padding: 0.18 }}
-                      minZoom={0.2}
-                      onNodeClick={(_event, node) => inspect(node.id)}
-                      onPaneClick={() => {
-                        setSelectedWire('');
-                        setProperties(true);
-                        setFlowSettings(true);
-                      }}
-                      onNodeDragStart={(event, node) => {
-                        mouseNodeDrag.current = event instanceof MouseEvent;
-                        select(node.id);
-                        setFlowSettings(false);
-                        setSelectedWire('');
-                      }}
-                      onNodeDrag={(_event, node) =>
-                        setDragging({ id: node.id, position: node.position })
-                      }
-                      onNodeDragStop={(_event, node) => {
-                        mouseNodeDrag.current = false;
-                        setDragging(null);
-                        const item = steps.find(({ id }) => id === node.id);
-                        if (
-                          item &&
-                          (item.position.x !== node.position.x ||
-                            item.position.y !== node.position.y)
-                        )
-                          replaceStep({ ...item, position: node.position });
-                      }}
-                      nodesDraggable={!busy}
-                    >
-                      {editorPreferences.grid && (
-                        <Background color="var(--border)" gap={24} />
-                      )}
-                      <Controls showInteractive={false} />
-                    </ReactFlow>
-                  </div>
-                  <div className={styles.mobileSteps} aria-label="작업 순서">
-                    {paths.map((path) => (
-                      <div className={styles.mobilePath} key={path[0]!.id}>
-                        {!joined && (
-                          <small>
-                            {path.length === 1 ? '연결 없음' : '연결된 단계'}
-                          </small>
-                        )}
-                        {path.map((item, i) => (
-                          <div key={item.id} style={{ minWidth: 0 }}>
-                            <button
-                              aria-pressed={
-                                !flowSettings && item.id === step?.id
-                              }
-                              style={{
-                                maxWidth: '100%',
-                                whiteSpace: 'normal',
-                                overflowWrap: 'anywhere',
-                                textAlign: 'start',
-                              }}
-                              onClick={() => {
-                                inspect(item.id);
-                                stepPanel.current?.scrollTo({ top: 0 });
-                              }}
-                            >
-                              <span>
-                                {i + 1}. {item.title || 'Untitled'}
-                                {item.kind === 'task' && (
-                                  <small>
-                                    Role ·{' '}
-                                    {instructionPreview(item.instructions)}
-                                  </small>
-                                )}
-                                {item.kind === 'review' && (
-                                  <small style={{ display: 'block' }}>
-                                    User review
-                                  </small>
-                                )}
-                              </span>
-                            </button>
-                            {item.kind === 'task' && documentButton(item)}
-                            {i < path.length - 1 && (
-                              <div
-                                className={styles.pathArrow}
-                                aria-label={
-                                  item.title + ' → ' + path[i + 1]!.title
-                                }
-                              >
-                                ↓ {item.kind === 'review' && '승인 후'}
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                  <div className={styles.canvasContent}>
+                    <div className={styles.canvasTitle}>
+                      <div>
+                        <small>플로우 설계</small>
+                        <h2>와이어 편집기</h2>
                       </div>
-                    ))}
-                  </div>{' '}
-                  <details className={styles.plan}>
-                    <summary>Flow brief</summary>
-                    <div className={styles.planBody}>
-                      <label>
-                        업무 목표
-                        <textarea
-                          value={draft.goal ?? ''}
-                          rows={2}
-                          maxLength={1000}
-                          disabled={busy}
-                          onChange={(event) =>
-                            change({ ...draft, goal: event.target.value })
+                      {chosenWire && (
+                        <ActionMenuButton
+                          label="Wire menu"
+                          expanded={wireMenu?.id === chosenWire.id}
+                          change={(position) =>
+                            setWireMenu(
+                              position ? { id: chosenWire.id, position } : null,
+                            )
                           }
                         />
-                      </label>
-                      <label>
-                        완료 기준
-                        <textarea
-                          value={draft.doneWhen ?? ''}
-                          rows={2}
-                          maxLength={2000}
-                          disabled={busy}
-                          onChange={(event) =>
-                            change({ ...draft, doneWhen: event.target.value })
-                          }
-                        />
-                      </label>
-                      {!joined ? (
-                        <p>
-                          단계를 모두 연결하면 실행 순서와 문서 전달 경로가
-                          표시됩니다.
-                        </p>
-                      ) : (
-                        <ol aria-label="단계별 결과 전달">
-                          {plan.steps.map((item) => (
-                            <li key={item.id}>
-                              <strong>{item.title || 'Untitled'}</strong>
-                              <p>
-                                {item.kind === 'task'
-                                  ? '입력: 원본 자료'
-                                  : '검토: 사용자 승인'}
-                                {item.inputs.length > 0 &&
-                                  ' · ' + item.inputs.map(titleFor).join(', ')}
-                                {item.output && ' → ' + item.output}
-                              </p>
-                            </li>
-                          ))}
-                        </ol>
                       )}
+                      {wireMenu && edges.some((e) => e.id === wireMenu.id) && (
+                        <ActionMenu
+                          position={wireMenu.position}
+                          close={() => setWireMenu(null)}
+                          label="와이어 작업"
+                          items={[
+                            ...(
+                              ['router', 'ai-review', 'task', 'review'] as const
+                            ).map((kind) => ({
+                              label:
+                                'Insert ' +
+                                {
+                                  router: 'improvement router',
+                                  'ai-review': 'AI review',
+                                  task: 'task',
+                                  review: 'user review',
+                                }[kind],
+                              disabled: busy || !joined || steps.length >= 32,
+                              action: () =>
+                                add(
+                                  kind,
+                                  edges.find((e) => e.id === wireMenu.id)
+                                    ?.source,
+                                ),
+                            })),
+                            {
+                              label: 'Disconnect',
+                              divider: true,
+                              disabled: busy,
+                              action: () => disconnect(wireMenu.id),
+                            },
+                          ]}
+                        />
+                      )}
+                      {chosenWire && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => disconnect(chosenWire.id)}
+                        >
+                          <Scissors size={16} aria-hidden="true" /> Disconnect
+                        </button>
+                      )}
+                      <button
+                        className={styles.canvasProperties}
+                        onClick={() => setProperties(!properties)}
+                        aria-expanded={properties}
+                        aria-label={
+                          properties ? 'Hide properties' : 'Show properties'
+                        }
+                      >
+                        <PanelRight size={16} aria-hidden="true" />{' '}
+                        <span>
+                          {properties ? 'Hide properties' : 'Show properties'}
+                        </span>
+                      </button>
                     </div>
-                  </details>
-                  <WorkflowProposal
-                    key={editSession}
-                    base={draft}
-                    chatDisabled={busy || !connected || !codexAvailable}
-                    reviewFlow={(text) =>
-                      askEditor(undefined, undefined, undefined, text)
-                    }
-                    selectedStep={
-                      !flowSettings &&
-                      !chosenWire &&
-                      step?.kind === 'task' &&
-                      !step.workflowRef
-                        ? {
-                            title: step.title,
-                            submit: (text) =>
-                              askEditor(step, undefined, undefined, text),
+                    {!joined && (
+                      <strong>
+                        연결되지 않은 흐름 · 모든 단계를 한 줄로 연결하세요.
+                      </strong>
+                    )}
+                    <div
+                      className={styles.graph}
+                      ref={graph}
+                      aria-label="작업 흐름 노드"
+                      onKeyDownCapture={(event) => {
+                        const edge = (event.target as Element).closest(
+                          '.react-flow__edge',
+                        );
+                        const id = edge?.getAttribute('data-id');
+                        if (
+                          id &&
+                          ((event.shiftKey && event.key === 'F10') ||
+                            event.key === 'ContextMenu')
+                        ) {
+                          event.preventDefault();
+                          setSelectedWire(id);
+                          setWireMenu({ id, position: anchorMenu(edge!) });
+                          return;
+                        }
+                        if (
+                          id &&
+                          (event.key === 'Delete' || event.key === 'Backspace')
+                        ) {
+                          event.preventDefault();
+                          disconnect(id);
+                        }
+                      }}
+                    >
+                      <ReactFlow
+                        key={canvasSession}
+                        onInit={(instance) => {
+                          flow.current = instance;
+                        }}
+                        nodes={nodes}
+                        edges={edges}
+                        onNodesChange={(changes) => {
+                          for (const change of changes) {
+                            if (
+                              change.type !== 'dimensions' ||
+                              !change.dimensions
+                            )
+                              continue;
+                            const { id, dimensions } = change;
+                            setNodeSizes((sizes) => {
+                              const prior = sizes[id];
+                              return prior?.width === dimensions.width &&
+                                prior.height === dimensions.height
+                                ? sizes
+                                : { ...sizes, [id]: dimensions };
+                            });
                           }
-                        : undefined
-                    }
-                    disabled={
-                      busy ||
-                      !connected ||
-                      !codexAvailable ||
-                      !workflowDefinitionSchema.safeParse(draft).success
-                    }
-                    close={() => setEditSession((n) => n + 1)}
-                    propose={async (
-                      request,
-                      signal,
-                      clarifications,
-                      skill,
-                      previous,
-                    ) =>
-                      (
-                        await localRequest(
-                          '/workflow-proposals',
-                          'POST',
-                          {
-                            request,
-                            definition: previous ?? draft,
-                            ...(skill && { designSkill: skill }),
-                            ...(clarifications.length && { clarifications }),
-                          },
-                          signal,
-                        )
-                      ).json()
-                    }
-                    apply={(next) => {
-                      change(next);
-                      setEditSession((n) => n + 1);
-                    }}
-                  />
+                        }}
+                        onEdgeContextMenu={(event, edge) => {
+                          event.preventDefault();
+                          select(edge.source);
+                          setSelectedWire(edge.id);
+                          setWireMenu({
+                            id: edge.id,
+                            position: { x: event.clientX, y: event.clientY },
+                          });
+                        }}
+                        onEdgeClick={(_event, edge) => {
+                          select(edge.source);
+                          setProperties(true);
+                          setFlowSettings(false);
+                          setSelectedWire(edge.id);
+                        }}
+                        autoPanOnConnect={false}
+                        reconnectRadius={7}
+                        edgesReconnectable={!busy}
+                        onReconnect={(edge, connection) =>
+                          wire(connection.source, connection.target, edge)
+                        }
+                        nodesConnectable={!busy}
+                        onConnect={({ source, target }) => wire(source, target)}
+                        nodesFocusable={false}
+                        deleteKeyCode={null}
+                        defaultViewport={openingViewport}
+                        onMoveEnd={(_event, next) => {
+                          if (saved) rememberCanvas(saved.id, next);
+                        }}
+                        fitView={!openingViewport}
+                        fitViewOptions={{ maxZoom: 1.25, padding: 0.18 }}
+                        minZoom={0.2}
+                        onNodeClick={(_event, node) => inspect(node.id)}
+                        onPaneClick={() => {
+                          setSelectedWire('');
+                          setProperties(true);
+                          setFlowSettings(true);
+                        }}
+                        onNodeDragStart={(event, node) => {
+                          mouseNodeDrag.current = event instanceof MouseEvent;
+                          select(node.id);
+                          setFlowSettings(false);
+                          setSelectedWire('');
+                        }}
+                        onNodeDrag={(_event, node) =>
+                          setDragging({ id: node.id, position: node.position })
+                        }
+                        onNodeDragStop={(_event, node) => {
+                          mouseNodeDrag.current = false;
+                          setDragging(null);
+                          const item = steps.find(({ id }) => id === node.id);
+                          if (
+                            item &&
+                            (item.position.x !== node.position.x ||
+                              item.position.y !== node.position.y)
+                          )
+                            replaceStep({ ...item, position: node.position });
+                        }}
+                        nodesDraggable={!busy}
+                      >
+                        {editorPreferences.grid && (
+                          <Background color="var(--border)" gap={24} />
+                        )}
+                        <Controls showInteractive={false} />
+                      </ReactFlow>
+                    </div>
+                    <div className={styles.mobileSteps} aria-label="작업 순서">
+                      {paths.map((path) => (
+                        <div className={styles.mobilePath} key={path[0]!.id}>
+                          {!joined && (
+                            <small>
+                              {path.length === 1 ? '연결 없음' : '연결된 단계'}
+                            </small>
+                          )}
+                          {path.map((item, i) => (
+                            <div key={item.id} style={{ minWidth: 0 }}>
+                              <button
+                                aria-pressed={
+                                  !flowSettings && item.id === step?.id
+                                }
+                                style={{
+                                  maxWidth: '100%',
+                                  whiteSpace: 'normal',
+                                  overflowWrap: 'anywhere',
+                                  textAlign: 'start',
+                                }}
+                                onClick={() => {
+                                  inspect(item.id);
+                                  stepPanel.current?.scrollTo({ top: 0 });
+                                }}
+                              >
+                                <span>
+                                  {i + 1}. {item.title || 'Untitled'}
+                                  {item.kind === 'task' && (
+                                    <small>
+                                      Role ·{' '}
+                                      {instructionPreview(item.instructions)}
+                                    </small>
+                                  )}
+                                  {item.kind === 'review' && (
+                                    <small style={{ display: 'block' }}>
+                                      User review
+                                    </small>
+                                  )}
+                                </span>
+                              </button>
+                              {item.kind === 'task' && documentButton(item)}
+                              {i < path.length - 1 && (
+                                <div
+                                  className={styles.pathArrow}
+                                  aria-label={
+                                    item.title + ' → ' + path[i + 1]!.title
+                                  }
+                                >
+                                  ↓ {item.kind === 'review' && '승인 후'}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>{' '}
+                  </div>
+                  <div className={styles.canvasActions}>
+                    <Dialog.Root>
+                      <Dialog.Trigger asChild>
+                        <ActionButton>Brief</ActionButton>
+                      </Dialog.Trigger>
+                      <WorkspaceDialogSurface title="Flow brief" compact>
+                        <div className={styles.planBody}>
+                          <label>
+                            업무 목표
+                            <textarea
+                              value={draft.goal ?? ''}
+                              rows={2}
+                              maxLength={1000}
+                              disabled={busy}
+                              onChange={(event) =>
+                                change({ ...draft, goal: event.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            완료 기준
+                            <textarea
+                              value={draft.doneWhen ?? ''}
+                              rows={2}
+                              maxLength={2000}
+                              disabled={busy}
+                              onChange={(event) =>
+                                change({
+                                  ...draft,
+                                  doneWhen: event.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                          {!joined ? (
+                            <p>
+                              단계를 모두 연결하면 실행 순서와 문서 전달 경로가
+                              표시됩니다.
+                            </p>
+                          ) : (
+                            <ol aria-label="단계별 결과 전달">
+                              {plan.steps.map((item) => (
+                                <li key={item.id}>
+                                  <strong>{item.title || 'Untitled'}</strong>
+                                  <p>
+                                    {item.kind === 'task'
+                                      ? '입력: 원본 자료'
+                                      : '검토: 사용자 승인'}
+                                    {item.inputs.length > 0 &&
+                                      ' · ' +
+                                        item.inputs.map(titleFor).join(', ')}
+                                    {item.output && ' → ' + item.output}
+                                  </p>
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </div>
+                      </WorkspaceDialogSurface>
+                    </Dialog.Root>
+                    <FlowChangeChat
+                      key={editSession}
+                      base={draft}
+                      chatDisabled={busy || !connected || !codexAvailable}
+                      selectedStep={
+                        !flowSettings &&
+                        !chosenWire &&
+                        step?.kind === 'task' &&
+                        !step.workflowRef
+                          ? {
+                              title: step.title,
+                              openChat: () => askEditor(step),
+                            }
+                          : undefined
+                      }
+                      disabled={
+                        busy ||
+                        !connected ||
+                        !codexAvailable ||
+                        !workflowDefinitionSchema.safeParse(draft).success
+                      }
+                      apply={change}
+                    />
+                  </div>
                 </div>
                 {properties && (
                   <RunDivider panel="editor" key={panelWidthRevision} />
@@ -3965,17 +3965,11 @@ export function WorkflowStudio({
                     </div>{' '}
                     <fieldset className={styles.settings} disabled={busy}>
                       <legend
-                        className={styles.scopeHeading}
-                        data-scope={flowSettings ? 'workflow' : 'step'}
+                        className={
+                          flowSettings ? styles.scopeHeading : styles.srOnly
+                        }
                       >
-                        {flowSettings ? (
-                          <Workflow size={18} aria-hidden="true" />
-                        ) : (
-                          <Settings2 size={18} aria-hidden="true" />
-                        )}{' '}
-                        {flowSettings
-                          ? '플로우 정보'
-                          : step?.title || 'Step properties'}
+                        {flowSettings ? '플로우 정보' : 'Step properties'}
                       </legend>
                       {flowSettings && (
                         <>
@@ -4103,25 +4097,28 @@ export function WorkflowStudio({
                           </label>
                         </>
                       )}
-                      {!flowSettings && (
-                        <label>
-                          편집할 단계
-                          <select
-                            value={step?.id ?? ''}
-                            onChange={(event) => inspect(event.target.value)}
-                          >
-                            {steps.map((item, i) => (
-                              <option value={item.id} key={item.id}>
-                                {joined ? i + 1 + '. ' : ''}
-                                {item.title || 'Untitled'}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                      {step && !flowSettings && (
+                        <StepPicker
+                          key={'picker:' + step.id}
+                          value={step.id}
+                          title={step.title}
+                          select={inspect}
+                          rename={(title) => replaceStep({ ...step, title })}
+                          save={() => setShelf('save')}
+                          canSave={joined}
+                          disabled={busy}
+                          options={steps.map((item, i) => (
+                            <option value={item.id} key={item.id}>
+                              {joined ? i + 1 + '. ' : ''}
+                              {item.title || 'Untitled'}
+                            </option>
+                          ))}
+                        />
                       )}
                       {step && !flowSettings && (
                         <StepProperties
                           key={step.id}
+                          hasPrompt={step.kind === 'task' && !step.workflowRef}
                           roleContent={
                             <>
                               {step.kind === 'task' && !step.workflowRef && (
@@ -4173,19 +4170,6 @@ export function WorkflowStudio({
                                   }
                                 />
                               )}
-                              <label>
-                                단계 제목
-                                <input
-                                  value={step.title}
-                                  maxLength={100}
-                                  onChange={(event) =>
-                                    replaceStep({
-                                      ...step,
-                                      title: event.target.value,
-                                    })
-                                  }
-                                />
-                              </label>
                               {step.kind === 'task' &&
                                 step.improvementRoutes && (
                                   <fieldset>
@@ -4216,21 +4200,18 @@ export function WorkflowStudio({
                                     )}
                                   </fieldset>
                                 )}
-                              {step.kind === 'task' && (
-                                <>
-                                  {saved && (
-                                    <section aria-label="실행 결과">
-                                      <strong>실행 결과</strong>
-                                      {documentButton(step)}
-                                    </section>
-                                  )}
-                                  {!saved && (
-                                    <p>
-                                      흐름을 저장하고 실행하면 이곳에서 결과
-                                      문서를 읽을 수 있습니다.
-                                    </p>
-                                  )}
-                                </>
+                              {step.kind === 'task' && saved && (
+                                <section aria-label="실행 결과">
+                                  {documentButton(step)}
+                                </section>
+                              )}
+                              {step.kind === 'review' && (
+                                <p>이 단계에서 사용자의 승인을 기다립니다.</p>
+                              )}
+                              {step.kind === 'task' && step.workflowRef && (
+                                <p>
+                                  연결된 플로우는 Connections에서 확인합니다.
+                                </p>
                               )}
                             </>
                           }
@@ -4687,29 +4668,15 @@ export function WorkflowStudio({
                           }
                         />
                       )}
-                      {!flowSettings && step && (
-                        <div className={styles.buttons}>
-                          {button(
-                            'Save to my nodes',
-                            () => setShelf('save'),
-                            !joined,
-                          )}
-                          {button(
-                            'My nodes',
-                            () => setShelf('browse'),
-                            !joined,
-                          )}
-                        </div>
-                      )}
                       {!flowSettings && (
                         <div className={styles.addRow}>
-                          {newKind === 'review' ? (
-                            <UserCheck size={18} aria-hidden="true" />
-                          ) : newKind === 'ai-review' ? (
-                            <Bot size={18} aria-hidden="true" />
-                          ) : (
-                            <FilePlus size={18} aria-hidden="true" />
-                          )}
+                          <IconButton
+                            icon={FolderOpen}
+                            label="My nodes"
+                            className={styles.nodeShelfButton}
+                            disabled={!step || !joined}
+                            onClick={() => setShelf('browse')}
+                          />
                           <select
                             aria-label="추가할 단계 유형"
                             value={newKind}
@@ -4719,18 +4686,13 @@ export function WorkflowStudio({
                           >
                             <option value="task">작업 단계</option>
                             <option value="ai-review">AI 검토</option>
-                            <option value="shelf">내 노드함 · 흐름 맞춤</option>
                             <option value="review">사용자 검토</option>
                           </select>
                           <button
                             type="button"
                             className={styles.primary}
                             disabled={!joined || steps.length >= 32}
-                            onClick={() =>
-                              newKind === 'shelf'
-                                ? setShelf('browse')
-                                : add(newKind)
-                            }
+                            onClick={() => add(newKind)}
                           >
                             <Plus size={16} aria-hidden="true" /> Add
                           </button>

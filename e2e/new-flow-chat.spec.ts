@@ -244,9 +244,11 @@ for (const width of [390, 1440]) {
         page.getByRole('region', { name: 'Editor setup' }),
       ).toContainText('위임할 경우');
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Ask AI', exact: true }).click();
       await expect(
-        page.getByRole('combobox', { name: 'Chat scope' }),
-      ).toHaveValue('flow');
+        page.getByRole('dialog', { name: 'Flow chat' }),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
       await page.reload();
       await expect(
         page.getByRole('region', { name: 'Editor setup' }),

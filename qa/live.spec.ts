@@ -2021,8 +2021,9 @@ test('Q44 개인 슬롯의 검토 노드를 실제 Codex로 맞추고 취소·�
   const priorIds = new Set(
     (await api('workflows')).map((w: { id: string }) => w.id),
   );
+  await page.getByRole('button', { name: 'Step actions', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Save to my nodes', exact: true })
+    .getByRole('menuitem', { name: 'Save to my nodes', exact: true })
     .click();
   const modal = page.getByRole('dialog');
   await modal.getByLabel('노드 이름').fill('문장 리뷰 QA');
@@ -2088,8 +2089,9 @@ test('Q44 개인 슬롯의 검토 노드를 실제 Codex로 맞추고 취소·�
   expect(nodes[1].templateOrigin.version).toBe(1);
   expect(nodes[3].inputFrom).toEqual(['draft', nodes[1].id]);
   await picker.selectOption(nodes[1].id);
+  await page.getByRole('button', { name: 'Step actions', exact: true }).click();
   await page
-    .getByRole('button', { name: 'Save to my nodes', exact: true })
+    .getByRole('menuitem', { name: 'Save to my nodes', exact: true })
     .click();
   await expect(modal.getByLabel('필요한 자료', { exact: false })).toHaveValue(
     '초안 작성\n시설 점검 보고서',

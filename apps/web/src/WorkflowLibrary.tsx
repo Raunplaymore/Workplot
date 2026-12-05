@@ -1,5 +1,7 @@
 // Library page for saved flows and their inputs.
+import { NativeDialog } from './NativeDialog';
 import { Close as DialogClose } from '@radix-ui/react-dialog';
+import { ActionButton } from './ActionButton';
 import { RunDetailDialog } from './RunDetailDialog';
 import { WorkflowSettingsModal } from './WorkflowSettingsModal';
 import { PluginActions, WorkflowExport } from './WorkflowPlugin';
@@ -26,6 +28,7 @@ import {
 } from './ActionMenu';
 import {
   FileText,
+  ListChecks,
   ListOrdered,
   Repeat2,
   SlidersHorizontal,
@@ -41,6 +44,8 @@ import {
   Settings2,
   ChevronRight,
   Star,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { IconButton } from './IconButton';
 import {
@@ -222,6 +227,13 @@ export function WorkflowLibrary({
     item: Entry;
     position: MenuPosition;
   } | null>(null);
+  const [selection, setSelection] = useState<Set<string> | null>(null);
+  const [trashConfirmation, setTrashConfirmation] = useState<Entry[] | null>(
+    null,
+  );
+  const cancelTrash = useRef<HTMLButtonElement>(null);
+  const [trashing, setTrashing] = useState(false);
+  const [trashNotice, setTrashNotice] = useState('');
   const operation = useRef(false);
   async function act(fn: () => Promise<void>) {
     if (operation.current) return;
@@ -237,11 +249,17 @@ export function WorkflowLibrary({
   async function refresh() {
     setEntries(await localJson(librarySchema, '/library'));
   }
-  async function move(item: Entry, action: 'archive' | 'restore' | 'trash') {
-    await localRequest('/workflows/' + item.id + '/location', 'PUT', {
+  function changeLocation(
+    item: Entry,
+    action: 'archive' | 'restore' | 'trash',
+  ) {
+    return localRequest('/workflows/' + item.id + '/location', 'PUT', {
       from: item.location,
       action,
     });
+  }
+  async function move(item: Entry, action: 'archive' | 'restore') {
+    await changeLocation(item, action);
     await refresh();
   }
   async function withVersion(
@@ -286,6 +304,9 @@ export function WorkflowLibrary({
       setQuery(new URLSearchParams(location.hash.split('?')[1]).get('q') ?? '');
       setMenu(null);
       setPanel(null);
+      setSelection(null);
+      setTrashConfirmation(null);
+      setTrashNotice('');
     };
     window.addEventListener('hashchange', sync);
     return () => window.removeEventListener('hashchange', sync);
@@ -344,6 +365,61 @@ export function WorkflowLibrary({
         (activity.get(b.id) ?? '').localeCompare(activity.get(a.id) ?? '') ||
         b.savedAt.localeCompare(a.savedAt),
     );
+  const selectedFlows = selection
+    ? visible.filter(
+        (item) => selection.has(item.id) && item.location !== 'trash',
+      )
+    : [];
+  function toggleSelection(id: string, checked: boolean) {
+    setSelection((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+  function confirmMoveToTrash() {
+    if (!trashConfirmation?.length) return;
+    void act(async () => {
+      setTrashConfirmation(null);
+      setTrashing(true);
+      setTrashNotice('');
+      const moved = new Set<string>();
+      const failed = new Set<string>();
+      try {
+        for (const item of trashConfirmation) {
+          try {
+            await changeLocation(item, 'trash');
+            moved.add(item.id);
+          } catch {
+            failed.add(item.id);
+          }
+        }
+        setEntries(
+          (items) =>
+            items?.map((item) =>
+              moved.has(item.id) ? { ...item, location: 'trash' } : item,
+            ) ?? null,
+        );
+        if (moved.has(choice)) {
+          setFolder(currentFolder);
+          setChoice('', false, query, currentFolder, true);
+        }
+        setSelection((current) => (current && failed.size ? failed : null));
+        setTrashNotice(
+          [
+            moved.size ? moved.size + '개 플로우를 휴지통으로 옮겼습니다.' : '',
+            failed.size ? failed.size + '개를 옮기지 못했습니다.' : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+        if (failed.size) await refresh().catch(() => {});
+      } finally {
+        setTrashing(false);
+      }
+    });
+  }
   const selected = requested;
   const id = selected?.id;
   const [requestDraft, setRequestDraft] = useState({ key: '', text: '' });
@@ -774,6 +850,37 @@ export function WorkflowLibrary({
           saved={selectSaved}
         />
       )}
+      {trashConfirmation && (
+        <RunDetailDialog
+          title="Move to Trash?"
+          description={
+            trashConfirmation.length +
+            '개 플로우를 휴지통으로 옮깁니다. Trash에서 Restore로 복원할 수 있습니다. 등록된 예약은 일시 정지됩니다.'
+          }
+          compact
+          initialFocus={cancelTrash}
+          close={() => setTrashConfirmation(null)}
+          footer={
+            <>
+              <ActionButton
+                ref={cancelTrash}
+                onClick={() => setTrashConfirmation(null)}
+              >
+                Cancel
+              </ActionButton>
+              <ActionButton emphasis="primary" onClick={confirmMoveToTrash}>
+                Move to Trash
+              </ActionButton>
+            </>
+          }
+        >
+          <ul>
+            {trashConfirmation.map((item) => (
+              <li key={item.id}>{item.name}</li>
+            ))}
+          </ul>
+        </RunDetailDialog>
+      )}
       <div className={styles.list}>
         <div className={styles.libraryToolbar}>
           <label className={styles.search}>
@@ -783,13 +890,17 @@ export function WorkflowLibrary({
               aria-label="Search by name, goal, project or tag"
               placeholder="Search flows"
               value={query}
+              disabled={trashing}
               onChange={(e) => {
+                if (selection) setSelection(new Set());
+                setTrashNotice('');
                 setFolder(currentFolder);
                 setQuery(e.target.value);
                 setChoice('', false, e.target.value, currentFolder, true);
               }}
               onKeyDown={(e) => {
                 if (
+                  !selection &&
                   e.key === 'Enter' &&
                   !e.nativeEvent.isComposing &&
                   query.trim() &&
@@ -804,7 +915,10 @@ export function WorkflowLibrary({
           <select
             aria-label="플로우 위치"
             value={currentFolder}
+            disabled={trashing}
             onChange={(e) => {
+              setSelection(null);
+              setTrashNotice('');
               setFolder(e.target.value as Entry['location']);
               setChoice('', false, query, e.target.value as Entry['location']);
               setMenu(null);
@@ -815,16 +929,56 @@ export function WorkflowLibrary({
             <option value="trash">Trash</option>
           </select>
           <div className={styles.libraryActions}>
-            <IconButton
-              icon={Plus}
-              label="New Flow"
-              onClick={() => {
-                location.hash = '#/new';
-              }}
-            />
-            <WorkflowImport imported={selectSaved} />
+            {!selection && (
+              <>
+                <IconButton
+                  icon={Plus}
+                  label="New Flow"
+                  onClick={() => {
+                    location.hash = '#/new';
+                  }}
+                />
+                <WorkflowImport imported={selectSaved} />
+              </>
+            )}
+            {selection && (
+              <IconButton
+                icon={Trash2}
+                label={
+                  'Move ' + selectedFlows.length + ' selected flows to Trash'
+                }
+                indicator={'Move to Trash (' + selectedFlows.length + ')'}
+                className={styles.trashSelection}
+                aria-haspopup="dialog"
+                disabled={!selectedFlows.length || trashing}
+                onClick={() => setTrashConfirmation(selectedFlows)}
+              />
+            )}
+            {(selection ||
+              (currentFolder !== 'trash' && visible.length > 0)) && (
+              <IconButton
+                icon={selection ? X : ListChecks}
+                label={selection ? 'Cancel selection' : 'Select flows'}
+                indicator={selection ? undefined : 'Select'}
+                disabled={trashing}
+                onClick={() => {
+                  if (selection) setSelection(null);
+                  else {
+                    setFolder(currentFolder);
+                    setChoice('', false, query, currentFolder, true);
+                    setSelection(new Set());
+                  }
+                  setTrashNotice('');
+                }}
+              />
+            )}
           </div>
         </div>
+        {trashNotice && (
+          <p role="status" className={styles.searchCount}>
+            {trashNotice}
+          </p>
+        )}
         {query.trim() && entries && (
           <p className={styles.searchCount} role="status">
             {visible.length}개 흐름
@@ -860,6 +1014,8 @@ export function WorkflowLibrary({
             {query && (
               <button
                 onClick={() => {
+                  if (selection) setSelection(new Set());
+                  setTrashNotice('');
                   setQuery('');
                   setChoice('', false, '', currentFolder, true);
                 }}
@@ -872,6 +1028,26 @@ export function WorkflowLibrary({
         ) : (
           <ul>
             {visible.map((item) => {
+              if (selection) {
+                return (
+                  <li key={item.id}>
+                    <label
+                      className={styles.selectionRow}
+                      data-selected={selection.has(item.id)}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selection.has(item.id)}
+                        disabled={trashing}
+                        onChange={(e) =>
+                          toggleSelection(item.id, e.currentTarget.checked)
+                        }
+                      />
+                      <strong>{item.name}</strong>
+                    </label>
+                  </li>
+                );
+              }
               const history =
                 rows?.filter((r) => r.workflowId === item.id) ?? null;
               const olderPending = history?.find(
@@ -1053,7 +1229,8 @@ export function WorkflowLibrary({
                     label: 'Move to trash',
                     hint: 'Pause schedule',
                     danger: true,
-                    action: () => void act(() => move(menu.item, 'trash')),
+                    disabled: trashing,
+                    action: () => setTrashConfirmation([menu.item]),
                   },
                 ]
               : []),
@@ -1498,7 +1675,7 @@ export function MaterialDialog({
     .join('\n');
   const missing = missingInputFields(fields, source);
   return (
-    <dialog
+    <NativeDialog
       ref={ref}
       className={styles.dialog}
       aria-labelledby="material-title"
@@ -1640,6 +1817,6 @@ export function MaterialDialog({
           </button>
         </footer>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 }

@@ -73,7 +73,7 @@ export function NodeInstructions({
   return (
     <div className={styles.promptEditor}>
       <label>
-        Prompt
+        <span className={styles.srOnly}>Prompt</span>
         <textarea
           placeholder="AI가 어떤 자료로 무엇을 하고, 어떤 결과를 내야 하는지 적어 주세요."
           rows={5}

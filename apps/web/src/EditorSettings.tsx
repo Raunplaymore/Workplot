@@ -1,8 +1,6 @@
 import { useId, useState } from 'react';
-import { Focus, PanelRight, RotateCcw, Settings, Type } from 'lucide-react';
+import { Focus, PanelRight, RotateCcw, Type } from 'lucide-react';
 import type { Viewport } from '@xyflow/react';
-import { IconButton } from './IconButton';
-import { RunDetailDialog } from './RunDetailDialog';
 import styles from './EditorSettings.module.css';
 
 const preferencesKey = 'workplot.editor.preferences';
@@ -153,119 +151,99 @@ export function EditorSettings({
   change: (next: EditorPreferences) => void;
   resetWidth: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [widthReset, setWidthReset] = useState(false);
   return (
-    <>
-      <IconButton
-        icon={Settings}
-        label="Editor settings"
-        className={styles.trigger}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        alignTip="end"
-        onClick={(event) => {
-          event.currentTarget.focus({ preventScroll: true });
-          setWidthReset(false);
-          setOpen(true);
-        }}
-      />
-      {open && (
-        <RunDetailDialog
-          title="Editor settings"
-          compact
-          close={() => setOpen(false)}
-        >
-          <div className={styles.settings}>
-            <section className={styles.section} aria-label="Canvas">
-              <header className={styles.sectionHeader}>
-                <h3>
-                  <Focus size={17} aria-hidden="true" /> Canvas
-                </h3>
-                <label className={styles.gridSwitch}>
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-label="Canvas grid"
-                    checked={preferences.grid}
-                    onChange={(event) =>
-                      change({ ...preferences, grid: event.target.checked })
-                    }
-                  />
-                  <span>Grid</span>
-                  <span className={styles.track} aria-hidden="true" />
-                </label>
-              </header>
-              <div className={styles.choiceRow}>
-                <span className={styles.caption}>On open</span>
-                <SettingChoices
-                  label="Canvas on open"
-                  value={preferences.canvas}
-                  options={[
-                    { value: 'fit', label: 'Fit to view' },
-                    { value: 'restore', label: 'Restore last view' },
-                  ]}
-                  change={(canvas) => change({ ...preferences, canvas })}
-                />
-              </div>
-            </section>
-            <section className={styles.section} aria-label="Properties panel">
-              <header className={styles.sectionHeader}>
-                <h3>
-                  <PanelRight size={17} aria-hidden="true" /> Properties panel
-                </h3>
-                <button
-                  type="button"
-                  className={styles.reset}
-                  aria-label="Reset panel width"
-                  onClick={() => {
-                    resetWidth();
-                    setWidthReset(true);
-                  }}
-                >
-                  <RotateCcw size={15} aria-hidden="true" /> Reset width
-                </button>
-              </header>
-              <SettingChoices
-                label="Properties panel on open"
-                value={preferences.properties}
-                options={[
-                  { value: 'open', label: 'Open' },
-                  { value: 'collapsed', label: 'Collapsed' },
-                  {
-                    value: 'remember',
-                    label: 'Remember',
-                    accessibleName: 'Remember last state',
-                  },
-                ]}
-                change={(properties) => change({ ...preferences, properties })}
-              />
-              {widthReset && (
-                <p className={styles.resetStatus} role="status">
-                  기본 너비로 돌아갔습니다.
-                </p>
-              )}
-            </section>
-            <section className={styles.section} aria-label="Prompt text size">
-              <header className={styles.sectionHeader}>
-                <h3>
-                  <Type size={17} aria-hidden="true" /> Prompt text size
-                </h3>
-              </header>
-              <SettingChoices
-                label="Prompt text size"
-                value={preferences.prompt}
-                options={[
-                  { value: 'small', label: 'Small', sample: true },
-                  { value: 'default', label: 'Default', sample: true },
-                  { value: 'large', label: 'Large', sample: true },
-                ]}
-                change={(prompt) => change({ ...preferences, prompt })}
-              />
-            </section>
-          </div>
-        </RunDetailDialog>
-      )}
-    </>
+    <section
+      className={styles.settings}
+      aria-labelledby="editor-settings-title"
+    >
+      <h2 id="editor-settings-title">Editor</h2>
+      <section className={styles.section} aria-label="Canvas">
+        <header className={styles.sectionHeader}>
+          <h3>
+            <Focus size={17} aria-hidden="true" /> Canvas
+          </h3>
+          <label className={styles.gridSwitch}>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="Canvas grid"
+              checked={preferences.grid}
+              onChange={(event) =>
+                change({ ...preferences, grid: event.target.checked })
+              }
+            />
+            <span>Grid</span>
+            <span className={styles.track} aria-hidden="true" />
+          </label>
+        </header>
+        <div className={styles.choiceRow}>
+          <span className={styles.caption}>On open</span>
+          <SettingChoices
+            label="Canvas on open"
+            value={preferences.canvas}
+            options={[
+              { value: 'fit', label: 'Fit to view' },
+              { value: 'restore', label: 'Restore last view' },
+            ]}
+            change={(canvas) => change({ ...preferences, canvas })}
+          />
+        </div>
+      </section>
+      <section className={styles.section} aria-label="Properties panel">
+        <header className={styles.sectionHeader}>
+          <h3>
+            <PanelRight size={17} aria-hidden="true" /> Properties panel
+          </h3>
+          <button
+            type="button"
+            className={styles.reset}
+            aria-label="Reset panel width"
+            onClick={() => {
+              resetWidth();
+              setWidthReset(true);
+            }}
+          >
+            <RotateCcw size={15} aria-hidden="true" /> Reset width
+          </button>
+        </header>
+        <SettingChoices
+          label="Properties panel on open"
+          value={preferences.properties}
+          options={[
+            { value: 'open', label: 'Open' },
+            { value: 'collapsed', label: 'Collapsed' },
+            {
+              value: 'remember',
+              label: 'Remember',
+              accessibleName: 'Remember last state',
+            },
+          ]}
+          change={(properties) => change({ ...preferences, properties })}
+        />
+        {widthReset && (
+          <p className={styles.resetStatus} role="status">
+            기본 너비로 돌아갔습니다.
+          </p>
+        )}
+      </section>
+      <section className={styles.section} aria-label="Prompt text size">
+        <header className={styles.sectionHeader}>
+          <h3>
+            <Type size={17} aria-hidden="true" /> Prompt text size
+          </h3>
+        </header>
+        <SettingChoices
+          label="Prompt text size"
+          value={preferences.prompt}
+          options={[
+            { value: 'small', label: 'Small', sample: true },
+            { value: 'default', label: 'Default', sample: true },
+            { value: 'large', label: 'Large', sample: true },
+          ]}
+          change={(prompt) => change({ ...preferences, prompt })}
+        />
+      </section>
+    </section>
   );
 }

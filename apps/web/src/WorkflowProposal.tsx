@@ -1,13 +1,11 @@
-import { WorkflowComposer } from './WorkflowComposer';
+import { NativeDialog } from './NativeDialog';
+import { WorkflowProposalPreview } from './WorkflowProposalPreview';
 import { useEffect, useRef, useState } from 'react';
 import {
   matchResultSchema,
   requiredInputFields,
   type WorkflowMatch,
-  type DesignSkill,
-  type DesignSkillRef,
   proposalResponseSchema,
-  workflowPlan,
   type WorkflowDefinition,
   type ClarificationTurn,
 } from '@studio/contracts';
@@ -15,20 +13,12 @@ import { localJson } from './local-request';
 import styles from './WorkflowStudio.module.css';
 
 export function WorkflowProposal({
-  base,
   guidedSave,
   reuse,
-  disabled = false,
-  chatDisabled = disabled,
   propose,
   apply,
   close: onClose,
-  selectedStep,
-  reviewFlow,
 }: {
-  base: WorkflowDefinition | null;
-  disabled?: boolean;
-  chatDisabled?: boolean;
   reuse?: (
     match: WorkflowMatch,
     signal: AbortSignal,
@@ -39,13 +29,10 @@ export function WorkflowProposal({
     request: string,
     signal: AbortSignal,
     turns: ClarificationTurn[],
-    skill?: DesignSkillRef,
     previous?: WorkflowDefinition,
   ) => Promise<unknown>;
   apply: (definition: WorkflowDefinition) => void;
   close: () => void;
-  selectedStep?: { title: string; submit: (text: string) => void };
-  reviewFlow?: (text: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   function close() {
@@ -53,7 +40,6 @@ export function WorkflowProposal({
     onClose();
   }
   const active = useRef<AbortController | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(!base);
   const [request, setRequest] = useState(() =>
     reuse ? (sessionStorage.getItem('workplot.searchGoal') ?? '') : '',
   );
@@ -64,7 +50,6 @@ export function WorkflowProposal({
   const [match, setMatch] = useState<WorkflowMatch | null>(null);
   const [searching, setSearching] = useState(false);
   const [noMatch, setNoMatch] = useState(false);
-  const [skill, setSkill] = useState<DesignSkill | null>(null);
   const [source, setSource] = useState('');
   const saving = useRef(false);
   const [candidate, setCandidate] = useState<WorkflowDefinition | null>(null);
@@ -82,8 +67,8 @@ export function WorkflowProposal({
   const [revisionTurns, setRevisionTurns] = useState<ClarificationTurn[]>([]);
   const [notice, setNotice] = useState('');
   useEffect(() => {
-    if (previewOpen) dialog.current?.showModal();
-  }, [previewOpen]);
+    dialog.current?.showModal();
+  }, []);
   useEffect(() => () => active.current?.abort(), []);
   async function saveCandidate() {
     if (!guidedSave || !candidate || !source.trim() || saving.current) return;
@@ -158,7 +143,6 @@ export function WorkflowProposal({
           instruction,
           controller.signal,
           context,
-          skill ? { id: skill.id, digest: skill.digest } : undefined,
           revising ? (candidate ?? undefined) : undefined,
         ),
       );
@@ -199,104 +183,8 @@ export function WorkflowProposal({
         <p>{turn.answer}</p>
       </div>
     ));
-  if (base && !previewOpen) {
-    return (
-      <WorkflowComposer
-        base={base}
-        selectedStep={selectedStep}
-        reviewFlow={reviewFlow}
-        disabled={disabled}
-        chatDisabled={chatDisabled}
-        value={request}
-        change={setRequest}
-        skill={skill}
-        selectSkill={setSkill}
-        submit={(text) => {
-          setRequest(text);
-          setPreviewOpen(true);
-          void generate(text);
-        }}
-      />
-    );
-  }
-  const original = base ? workflowPlan(base).steps : [];
-  const steps = candidate ? workflowPlan(candidate).steps : original;
-  const changes: { title: string; text: string }[] = [];
-  if (base && candidate) {
-    for (const old of original) {
-      if (!steps.some((step) => step.id === old.id)) {
-        changes.push({
-          title: '삭제 · ' + old.title,
-          text:
-            old.kind === 'review'
-              ? '이 단계의 사용자 승인이 흐름에서 빠집니다.'
-              : '이 단계와 이 단계가 전달하던 결과 문서 연결이 흐름에서 빠집니다.',
-        });
-      }
-    }
-    if (candidate.goal && base.goal !== candidate.goal)
-      changes.push({ title: '업무 목표', text: candidate.goal });
-    if (candidate.doneWhen && base.doneWhen !== candidate.doneWhen)
-      changes.push({ title: '완료 기준', text: candidate.doneWhen });
-    for (const s of candidate.steps) {
-      const old = base.steps.find((o) => o.id === s.id);
-      if (
-        s.kind === 'task' &&
-        s.improvementRoutes &&
-        (old?.kind !== 'task' ||
-          JSON.stringify(old.improvementRoutes) !==
-            JSON.stringify(s.improvementRoutes))
-      ) {
-        changes.push(
-          {
-            title: s.title + ' · 화면 개선 경로',
-            text: s.improvementRoutes.screen,
-          },
-          {
-            title: s.title + ' · 기능 개선 경로',
-            text: s.improvementRoutes.feature,
-          },
-        );
-      }
-      if (
-        s.kind === 'task' &&
-        s.codexSkill &&
-        (old?.kind !== 'task' ||
-          old.codexSkill?.id !== s.codexSkill.id ||
-          old.codexSkill?.digest !== s.codexSkill.digest)
-      )
-        changes.push({
-          title: s.title + ' · 실행 스킬',
-          text: '$' + s.codexSkill.title,
-        });
-      if (
-        s.kind === 'task' &&
-        (old?.kind !== 'task' || s.instructions !== old.instructions)
-      )
-        changes.push({ title: s.title + ' · 작업 지침', text: s.instructions });
-    }
-  }
-  const width = 140;
-  const nodeHeight = 58;
-  const top = 12;
-  const bottom = top + nodeHeight;
-  const gap = 30;
-  const stride = width + gap;
-  const transfers = steps.flatMap((step, to) =>
-    step.kind === 'task'
-      ? step.inputs.map((id) => ({
-          from: steps.findIndex((s) => s.id === id),
-          to,
-        }))
-      : [],
-  );
-  const lane = (from: number, to: number) => bottom + 22 + 16 * (to - from);
-  const height = Math.max(
-    bottom + 12,
-    ...transfers.map((edge) => lane(edge.from, edge.to) + 12),
-  );
   return (
-    <dialog
+    <NativeDialog
       ref={dialog}
       className={styles.proposal}
       onCancel={(event) => {
@@ -306,17 +194,12 @@ export function WorkflowProposal({
       aria-labelledby="proposal-heading"
     >
       <h2 id="proposal-heading">
-        {base
-          ? candidate
-            ? '변경안 미리보기'
-            : '말로 플로우 수정'
-          : candidate
-            ? candidate.name
-            : guidedSave
-              ? 'Find a Flow'
-              : 'Create flow from goal'}
+        {candidate
+          ? candidate.name
+          : guidedSave
+            ? 'Find a Flow'
+            : 'Create flow from goal'}
       </h2>
-      {skill && <small>선택한 스킬 · {skill.title}</small>}
       {guidedSave && !candidate && (
         <p>
           원하는 문서를 한 문장으로 적으세요. Flows에서 맞는 플로우를 먼저 찾고,
@@ -337,18 +220,15 @@ export function WorkflowProposal({
         </section>
       ) : (
         <label>
-          {base ? '변경 요청' : '업무 목표'}
+          업무 목표
           <textarea
             value={request}
             disabled={busy || !!candidate || !!question || !!match}
-            maxLength={base ? 2000 : 1000}
+            maxLength={1000}
             rows={2}
             autoFocus
-            placeholder={
-              base
-                ? '어떤 단계를 추가하고 어떤 문서를 전달할까요?'
-                : '어떤 결과를 만들고 언제 직접 확인하고 싶으세요?'
-            }
+            placeholder="어떤 결과를 만들고 언제 직접 확인하고 싶으세요?"
+
             onChange={(e) => setRequest(e.target.value)}
           />
         </label>
@@ -396,136 +276,7 @@ export function WorkflowProposal({
           </label>
         </div>
       )}
-      <section aria-label={candidate ? 'AI 변경 제안' : '현재 플로우'}>
-        {candidate && <h3>AI 변경 제안</h3>}
-        {candidate && base && (
-          <ul className={styles.changeSummary}>
-            {steps
-              .filter((s) => !original.some((o) => o.id === s.id))
-              .map((s) => (
-                <li key={s.id}>단계 추가 · {s.title}</li>
-              ))}
-          </ul>
-        )}
-        {steps.length > 0 && (
-          <>
-            <div className={styles.wireKey}>
-              <span>실행 순서</span>
-              <span>전달 문서</span>
-            </div>
-            <div className={styles.proposalScroll} aria-label="변경안 와이어">
-              <div
-                style={{
-                  width: steps.length * stride - gap + 16,
-                  height,
-                  position: 'relative',
-                }}
-              >
-                <svg width="100%" height={height} aria-hidden="true">
-                  <defs>
-                    <marker
-                      id="proposal-arrow"
-                      markerWidth="7"
-                      markerHeight="7"
-                      refX="6"
-                      refY="3"
-                      orient="auto"
-                    >
-                      <path
-                        d="M0 0 L6 3 L0 6"
-                        fill="none"
-                        stroke="light-dark(#3c5148, var(--wire))"
-                      />
-                    </marker>
-                  </defs>
-                  {steps.slice(1).map((s, i) => (
-                    <path
-                      key={s.id}
-                      stroke="light-dark(#3c5148, var(--wire))"
-                      strokeWidth="2"
-                      markerEnd="url(#proposal-arrow)"
-                      d={`M ${8 + i * stride + width} ${top + nodeHeight / 2} h ${gap - 3}`}
-                    />
-                  ))}
-                  {transfers.map(({ from, to }) => (
-                    <path
-                      key={from + '-' + to}
-                      stroke="var(--document-wire)"
-                      strokeDasharray="5 4"
-                      fill="none"
-                      d={`M ${8 + from * stride + width * 0.65} ${bottom} V ${lane(from, to)} H ${8 + to * stride + width * 0.35} V ${bottom}`}
-                    />
-                  ))}
-                </svg>
-                {steps.map((s, i) => {
-                  const task = (candidate ?? base)?.steps.find(
-                    (step) => step.id === s.id,
-                  );
-                  const bound =
-                    task?.kind === 'task' ? task.codexSkill : undefined;
-                  const added = !!base && !original.some((o) => o.id === s.id);
-                  return (
-                    <div
-                      className={styles.proposedNode}
-                      key={s.id}
-                      data-added={added}
-                      style={{
-                        top,
-                        left: 8 + i * stride,
-                        width,
-                        height: nodeHeight,
-                      }}
-                    >
-                      <small>
-                        {added ? '추가 · ' : ''}
-                        {s.kind === 'review'
-                          ? '사용자 승인'
-                          : task?.kind === 'task' && task.improvementRoutes
-                            ? '개선 분기'
-                            : 'Codex 작업'}
-                      </small>
-                      <strong>{s.title}</strong>
-                      {bound && (
-                        <small
-                          title={bound.title}
-                          className={styles.boundSkill}
-                        >
-                          ${bound.title}
-                        </small>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </>
-        )}
-        {candidate && (
-          <ul aria-label="문서 연결 변경">
-            {steps
-              .filter(
-                (s) =>
-                  s.kind === 'task' &&
-                  JSON.stringify(s.inputs) !==
-                    JSON.stringify(original.find((o) => o.id === s.id)?.inputs),
-              )
-              .map((s) => (
-                <li key={s.id}>
-                  <strong>{s.title}</strong> ←{' '}
-                  {s.inputs
-                    .map((id) => steps.find((o) => o.id === id)?.title)
-                    .join(' + ') || '원본 자료'}
-                </li>
-              ))}
-          </ul>
-        )}
-        {changes.map(({ title, text }, i) => (
-          <details key={i} className={styles.changedInstruction}>
-            <summary>{title}</summary>
-            <p>{text}</p>
-          </details>
-        ))}
-      </section>
+      {candidate && <WorkflowProposalPreview candidate={candidate} />}
       {guidedSave && candidate && (
         <fieldset>
           <legend>문서에 사용할 원본 자료</legend>
@@ -629,11 +380,7 @@ export function WorkflowProposal({
                 guidedSave ? void saveCandidate() : apply(candidate)
               }
             >
-              {guidedSave
-                ? 'Save flow'
-                : base
-                  ? 'Apply changes'
-                  : 'Apply new flow'}
+              {guidedSave ? 'Save flow' : 'Apply new flow'}
             </button>
           </>
         ) : (
@@ -642,19 +389,13 @@ export function WorkflowProposal({
             disabled={busy || !request.trim() || (!!question && !answer.trim())}
             onClick={() => void generate()}
           >
-            {question
-              ? 'Send answer'
-              : base
-                ? 'Propose changes'
-                : reuse
-                  ? 'Find flow'
-                  : 'Generate design'}
+            {question ? 'Send answer' : reuse ? 'Find flow' : 'Generate design'}
           </button>
         )}
         <button disabled={saving.current} onClick={close}>
           Cancel
         </button>
       </footer>
-    </dialog>
+    </NativeDialog>
   );
 }

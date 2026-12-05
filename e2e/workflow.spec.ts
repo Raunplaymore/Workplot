@@ -85,7 +85,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
     const reviewStep = page.getByRole('button', { name: '2. 초안 검토' });
     expect((await reviewStep.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await reviewStep.tap();
-    await expect(page.getByLabel('단계 제목')).toHaveValue('초안 검토');
+    await expect(page.getByLabel('편집할 단계')).toHaveValue('review');
     await page.getByRole('button', { name: '1. 초안 작성' }).tap();
     const editor = page.getByLabel('편집할 단계');
     const next = page.getByLabel('다음 단계 연결');
@@ -94,7 +94,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
       '↓ 승인 후',
     );
     await page
-      .getByRole('button', { name: 'Step connections', exact: true })
+      .getByRole('button', { name: 'Connections', exact: true })
       .click();
     await expect(
       page.getByRole('status', { name: '선행 문서 연결' }),
@@ -110,7 +110,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(page.getByRole('alert')).toContainText('하나의 흐름');
     await editor.selectOption('revision');
     await page
-      .getByRole('button', { name: 'Step connections', exact: true })
+      .getByRole('button', { name: 'Connections', exact: true })
       .click();
     await next.selectOption('review');
     await expect(editor.locator('option').last()).toHaveText('3. 초안 검토');
@@ -131,9 +131,23 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(page.getByLabel('편집할 단계').locator('option')).toHaveCount(
       4,
     );
-    await page.getByLabel('단계 제목').fill('임시 작업');
     await page
-      .getByRole('button', { name: 'Step connections', exact: true })
+      .getByRole('button', { name: 'Step actions', exact: true })
+      .press('Enter');
+    await page.getByRole('menuitem', { name: 'Rename step' }).press('Enter');
+    const stepName = page.getByLabel('단계 제목');
+    await expect(stepName).toBeFocused();
+    await stepName.fill('취소할 제목');
+    await stepName.press('Escape');
+    await expect(editor).toBeFocused();
+    await page
+      .getByRole('button', { name: 'Step actions', exact: true })
+      .press('Enter');
+    await page.getByRole('menuitem', { name: 'Rename step' }).press('Enter');
+    await stepName.fill('임시 작업');
+    await stepName.press('Enter');
+    await page
+      .getByRole('button', { name: 'Connections', exact: true })
       .click();
     await page.getByRole('button', { name: 'Move later' }).press('Enter');
     await expect(
@@ -146,22 +160,22 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByLabel('편집할 단계').locator('option').nth(1),
     ).toHaveText('2. 임시 작업');
     await expect(
-      page.getByRole('button', { name: 'Step connections', exact: true }),
+      page.getByRole('button', { name: 'Connections', exact: true }),
     ).toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('button', { name: 'Delete step' }).press('Enter');
     await expect(page.getByLabel('편집할 단계').locator('option')).toHaveCount(
       3,
     );
     await page.getByLabel('편집할 단계').selectOption('draft');
+    await page.route('**/api/workflow-proposals', (route) => {
+      const body = route.request().postDataJSON();
+      expect(body.messages[0].text).toBe('전체 흐름 평가');
+      return route.fulfill({
+        json: { kind: 'answer', text: '검토 단계가 연결되어 있습니다.' },
+      });
+    });
     await page.route('**/api/editor-chat', async (route) => {
       const body = route.request().postDataJSON();
-      if (body.prompt === null) {
-        expect(body.target).toContain('Flow');
-        expect(body.messages[0].text).toBe('전체 흐름 평가');
-        return route.fulfill({
-          json: { answer: '검토 단계가 연결되어 있습니다.', replacement: '' },
-        });
-      }
       expect(body.target).toContain('초안 작성');
       const revise = body.messages.length > 1;
       if (revise) expect(body.messages[1].text).toBe('완료 기준을 보완하세요.');
@@ -172,36 +186,42 @@ test('edits a saved flow by keyboard and passes that version through review to t
         },
       });
     });
+    const askAi = page.getByRole('button', { name: 'Ask AI', exact: true });
+    await expect(askAi).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'Ask AI', exact: true }),
+      page.getByRole('textbox', { name: 'Message', exact: true }),
     ).toHaveCount(0);
-    const scope = page.getByRole('combobox', { name: 'Chat scope' });
-    const request = page.getByRole('textbox', {
-      name: '변경 요청',
-      exact: true,
-    });
-    await scope.selectOption('review');
-    await request.fill('전체 흐름 평가');
-    await request.press('Enter');
-    const flowReview = page.getByRole('dialog', { name: 'Flow review' });
+    await askAi.press('Enter');
+    const flowReview = page.getByRole('dialog', { name: 'Flow chat' });
+    const flowMessage = flowReview.getByRole('textbox', { name: 'Message' });
+    await flowMessage.fill('전체 흐름 평가');
+    await flowMessage.press('Enter');
     await expect(
       flowReview.getByText('검토 단계가 연결되어 있습니다.'),
     ).toBeVisible();
     await expect(
       flowReview.getByRole('button', { name: 'Apply to draft' }),
     ).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await scope.selectOption('step');
-    await request.fill('지침 평가');
-    await request.press('Enter');
+    const askAboutStep = flowReview.getByRole('button', {
+      name: 'Ask about step',
+    });
+    await askAboutStep.press('Enter');
+    await expect(flowReview).toBeHidden();
     const chat = page.getByRole('dialog', { name: 'Step chat' });
+    const stepMessage = chat.getByRole('textbox', { name: 'Message' });
+    await expect(stepMessage).toBeFocused();
+    await stepMessage.fill('지침 평가');
+    await stepMessage.press('Enter');
     await expect(chat.getByText('완료 기준을 보완하세요.')).toBeVisible();
     await expect(
       chat.getByRole('button', { name: 'Apply to draft' }),
     ).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await request.fill('반영할 지침 제안');
-    await request.press('Enter');
+    await expect(askAi).toBeFocused();
+    await askAi.press('Enter');
+    await askAboutStep.press('Enter');
+    await stepMessage.fill('반영할 지침 제안');
+    await stepMessage.press('Enter');
     await expect(
       chat.getByRole('textbox', { name: 'Message', exact: true }),
     ).toBeVisible();
@@ -212,9 +232,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await page.keyboard.press('Escape');
     await expect(page.getByLabel('Prompt')).toHaveValue('검증된 지침');
     await page.getByLabel('Prompt').fill('브라우저에서 편집한 지침');
-    await page
-      .getByRole('button', { name: 'Tools and permissions', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Tools', exact: true }).click();
     await page.getByLabel('담당 도구').selectOption('unassigned');
     await page
       .getByRole('button', { name: 'Save', exact: true })
@@ -224,7 +242,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByRole('button', { name: 'Run saved version' }),
     ).toBeDisabled();
     const toolsPanel = page.getByRole('button', {
-      name: 'Tools and permissions',
+      name: 'Tools',
       exact: true,
     });
     if ((await toolsPanel.getAttribute('aria-expanded')) === 'false')
@@ -234,17 +252,26 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByRole('button', { name: 'Run saved version' }),
     ).toBeDisabled();
     await page.getByLabel('작업 스킬').selectOption('source-check');
-    await page.getByText('Flow brief', { exact: true }).click();
-    await page.getByLabel('업무 목표').fill('자료에 맞는 소개문 만들기');
-    await page.getByLabel('완료 기준').fill('주소와 영업시간이 정확함');
+    const briefButton = page.getByRole('button', {
+      name: 'Brief',
+      exact: true,
+    });
+    const brief = page.getByRole('dialog', { name: 'Flow brief' });
+    const plan = brief.getByRole('list', { name: '단계별 결과 전달' });
+    await briefButton.press('Enter');
+    await brief.getByLabel('업무 목표').fill('자료에 맞는 소개문 만들기');
+    await brief.getByLabel('완료 기준').fill('주소와 영업시간이 정확함');
+    await page.keyboard.press('Escape');
+    await expect(briefButton).toBeFocused();
     await page.getByLabel('추가할 단계 유형').selectOption('ai-review');
     await page.getByRole('button', { name: 'Add', exact: true }).press('Enter');
     const steps = page.getByLabel('편집할 단계');
-    const plan = page.getByRole('list', { name: '단계별 결과 전달' });
+    await briefButton.click();
     await expect(plan.getByRole('listitem').nth(1)).toContainText('AI 검토');
+    await page.keyboard.press('Escape');
     await steps.selectOption('revision');
     await page
-      .getByRole('button', { name: 'Step connections', exact: true })
+      .getByRole('button', { name: 'Connections', exact: true })
       .click();
     await page.getByText('Input documents', { exact: true }).click();
     await page
@@ -256,9 +283,11 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(
       page.getByRole('checkbox', { name: 'AI 검토', exact: true }),
     ).toBeChecked();
+    await briefButton.click();
     await expect(plan.getByRole('listitem').last()).toContainText(
       'AI 검토, 초안 작성',
     );
+    await page.keyboard.press('Escape');
     await expect(
       page.getByRole('status', { name: '선행 문서 연결' }),
     ).toContainText('직접 선택');
@@ -267,16 +296,21 @@ test('edits a saved flow by keyboard and passes that version through review to t
     ).toContainText('초안 작성');
     await steps.selectOption({ label: '2. AI 검토' });
     await page
-      .getByRole('button', { name: 'Step connections', exact: true })
+      .getByRole('button', { name: 'Connections', exact: true })
       .click();
     await page.getByRole('button', { name: 'Delete step' }).press('Enter');
     await page
       .getByRole('button', { name: 'Save', exact: true })
       .press('Enter');
     await expect(page.getByText('Saved · v2', { exact: true })).toBeVisible();
+    await briefButton.click();
     await expect(plan.getByRole('listitem').last()).not.toContainText(
       'AI 검토',
     );
+    await expect(brief.getByLabel('완료 기준')).toHaveValue(
+      '주소와 영업시간이 정확함',
+    );
+    await page.keyboard.press('Escape');
     await page
       .getByRole('button', { name: 'Undo', exact: true })
       .press('Enter');
@@ -713,7 +747,9 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await page.keyboard.press('Tab');
     await expect(closeSettings).toBeFocused();
     await page.mouse.click(1, 1);
-    await expect(info).toBeVisible();
+    await expect(info).toBeHidden();
+    await expect(settings).toBeFocused();
+    await settings.press('Enter');
     await expect(info.getByText('gpt-6.2-sol', { exact: true })).toBeVisible();
     await expect(info.getByText('medium', { exact: true })).toBeVisible();
     await info.getByRole('button', { name: 'Activity' }).click();
