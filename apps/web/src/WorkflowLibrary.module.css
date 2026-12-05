@@ -95,7 +95,7 @@
   margin-block-end: 22px;
   border-bottom: 1px solid var(--border);
 }
-.library .libraryToolbar > select {
+.library .libraryToolbar > select[aria-label] {
   width: auto;
   min-height: 44px;
   border: 0;
@@ -128,10 +128,9 @@
 .flowRow {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(
-      140px,
-      1fr
-    ) 44px 44px;
+  grid-template-columns:
+    minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(140px, 1fr)
+    44px 44px;
   padding: 7px 8px 7px 13px;
 }
 .columns {
@@ -247,6 +246,14 @@
   rotate: 90deg;
   color: var(--focus);
 }
+.itemInfo button:focus-visible {
+  outline: none;
+}
+.itemInfo button:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
 .itemInfo button::after {
   content: '';
   position: absolute;
@@ -267,10 +274,9 @@
 @container (max-width: 860px) {
   .columns,
   .flowRow {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(
-        140px,
-        1fr
-      ) 44px 44px;
+    grid-template-columns:
+      minmax(0, 2fr) minmax(0, 1fr) minmax(140px, 1fr)
+      44px 44px;
   }
   .structure {
     display: none;
@@ -490,7 +496,7 @@
 }
 @container (min-width: 660px) {
   .controls .inputBar {
-    grid-template-columns: auto minmax(0, 350px);
+    grid-template-columns: max-content minmax(0, 350px);
     align-items: center;
     gap: 12px;
   }

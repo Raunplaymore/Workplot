@@ -1005,18 +1005,7 @@ export function WorkflowLibrary({
             <option value="trash">Trash</option>
           </select>
           <div className={styles.libraryActions}>
-            {!selection && (
-              <>
-                <IconButton
-                  icon={Plus}
-                  label="New Flow"
-                  onClick={() => {
-                    location.hash = '#/new';
-                  }}
-                />
-                <WorkflowImport imported={selectSaved} />
-              </>
-            )}
+            {!selection && <WorkflowImport imported={selectSaved} />}
             {selection && (
               <IconButton
                 icon={Trash2}

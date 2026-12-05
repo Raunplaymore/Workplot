@@ -7,7 +7,11 @@
   --danger-bg: #fff1e9;
   --wire: #5c7974;
   --document-wire: #207b82;
-  --surface: #fffef8;
+  --surface: #fff;
+  --panel: #f8faf8;
+  --rail: #f2f5f2;
+  --blue: #456891;
+  --font-mono: 'SFMono-Regular', Consolas, Menlo, monospace;
   --text: #26382f;
   --muted: #536359;
   --border: #acbcb0;
@@ -17,7 +21,7 @@
   --selected-outline: var(--focus);
   --danger: #9e3e36;
   --attention: #855c17;
-  --page: #f5f5ef;
+  --page: #fafbf9;
   --type-node-title: 0.75rem;
   --type-node-meta: 0.6875rem;
   --type-caption: 0.75rem;
@@ -28,7 +32,9 @@
   --leading-ui: 1.45;
   --leading-heading: 1.3;
   --leading-reading: 1.7;
-  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-ui:
+    Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo',
+    'Malgun Gothic', sans-serif;
 }
 html,
 body {
@@ -46,6 +52,7 @@ body {
   background: var(--page);
   color: var(--text);
   font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
   font-size: var(--type-ui);
   line-height: var(--leading-ui);
 }
@@ -68,6 +75,13 @@ textarea {
 }
 button:disabled {
   cursor: not-allowed;
+}
+.react-flow .react-flow__attribution {
+  background: var(--page);
+  border-radius: 4px 0 0;
+}
+.react-flow .react-flow__attribution a {
+  color: var(--muted);
 }
 .react-flow__node {
   padding: 10px 12px;
@@ -117,20 +131,23 @@ button:disabled {
   :root {
     --page: #1c1c1c;
     --surface: #262626;
+    --panel: #202020;
+    --rail: #191919;
+    --blue: #a3bfeb;
     --wash: var(--surface);
     --text: #e3e3e3;
     --muted: #a6a6a6;
     --border: #333333;
-    --field-border: var(--text);
-    --focus: var(--text);
-    --selection: color-mix(in srgb, var(--surface) 84%, var(--text));
+    --field-border: #737373;
+    --focus: #b1e7cc;
+    --selection: #29342f;
     --on-accent: var(--page);
-    --attention: #ffd28c;
-    --attention-bg: #483921;
-    --danger: #ffada5;
-    --danger-bg: #492e31;
-    --success: #a2d7bb;
-    --wire: var(--muted);
+    --attention: #ebc27f;
+    --attention-bg: #393128;
+    --danger: #f19890;
+    --danger-bg: #3b282b;
+    --success: #acdcbc;
+    --wire: #8e9b94;
     --document-wire: #8dc9cd;
   }
   :is(input, textarea)::placeholder {

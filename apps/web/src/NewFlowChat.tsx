@@ -1,3 +1,4 @@
+import { WorkplotMark } from './WorkspaceNavigation';
 // New Flow page for drafting results and saving reusable methods.
 import { NativeDialog } from './NativeDialog';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -268,7 +269,12 @@ export function NewFlowChat({
             log.scrollHeight - log.clientHeight - log.scrollTop < 16;
         }}
       >
-        {!messages.length && <h2>어떤 일을 반복해서 맡기고 싶나요?</h2>}
+        {!messages.length && (
+          <h2>
+            <WorkplotMark hero />
+            어떤 일을 반복하고 싶으세요?
+          </h2>
+        )}
         {messages.map((m, i) =>
           m.result ? (
             <section key={i} className={styles.result} aria-label="Result">
@@ -317,7 +323,7 @@ export function NewFlowChat({
           placeholder={
             latestResult
               ? '이번에 고칠 점이나 다음에도 지킬 규칙을 적어 주세요…'
-              : '회의 메모에서 결정과 다음 할 일을 정리해 줘'
+              : '원하는 결과를 적어 보세요.'
           }
           value={input}
           maxLength={8000}
@@ -358,22 +364,30 @@ export function NewFlowChat({
             type="button"
             aria-haspopup="dialog"
             disabled={!available || dirty}
+            aria-label="Find a Flow"
+            title="Find a Flow"
             onClick={findFlow}
           >
-            <Search size={16} aria-hidden="true" /> Find a Flow
+            <Search size={16} aria-hidden="true" /> <span>Find a Flow</span>
           </button>
         )}
-        {!latestResult?.saved &&
-          messages.some((message) => message.role === 'assistant') && (
-            <button
-              type="button"
-              title="Open the reusable method as a Flow draft in Editor"
-              disabled={!!busy || !available || dirty}
-              onClick={() => void submit('create')}
-            >
-              <Sparkles size={16} aria-hidden="true" /> Create Flow
-            </button>
-          )}
+        {!latestResult?.saved && (
+          <button
+            type="button"
+            title="Open the reusable method as a Flow draft in Editor"
+            className={styles.create}
+            disabled={
+              !!busy ||
+              !available ||
+              dirty ||
+              (!input.trim() &&
+                !messages.some((message) => message.role === 'assistant'))
+            }
+            onClick={() => void submit('create')}
+          >
+            <Sparkles size={16} aria-hidden="true" /> Create Flow
+          </button>
+        )}
         {latestResult?.saved && (
           <button
             type="button"

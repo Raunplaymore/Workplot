@@ -14,6 +14,7 @@ export function WorkspaceDialogSurface({
   onOpenAutoFocus,
   onCloseAutoFocus,
   closeLabel = 'Close',
+  closeOnOverlayClick,
   compact,
   children,
 }: {
@@ -26,12 +27,27 @@ export function WorkspaceDialogSurface({
   onOpenAutoFocus?: (event: Event) => void;
   onCloseAutoFocus?: (event: Event) => void;
   closeLabel?: string;
+  closeOnOverlayClick?: boolean;
   compact?: boolean;
   children: ReactNode;
 }) {
   return (
     <Dialog.Portal>
-      <Dialog.Overlay className={styles.overlay} />
+      {closeOnOverlayClick ? (
+        <Dialog.Overlay asChild>
+          <Dialog.Close
+            asChild
+            type={undefined}
+            onClick={(event) => {
+              if (event.button !== 0 || event.ctrlKey) event.preventDefault();
+            }}
+          >
+            <div className={styles.overlay} />
+          </Dialog.Close>
+        </Dialog.Overlay>
+      ) : (
+        <Dialog.Overlay className={styles.overlay} />
+      )}
       <Dialog.Content
         {...(description ? {} : { 'aria-describedby': undefined })}
         className={styles.dialog}

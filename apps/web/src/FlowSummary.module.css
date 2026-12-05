@@ -267,7 +267,7 @@
   pointer-events: none;
   color: var(--muted);
 }
-.top .projectFilter select {
+.top .projectFilter select[aria-label] {
   background: transparent;
   border: 0;
   color: var(--muted);
@@ -276,6 +276,6 @@
   cursor: pointer;
   min-height: 44px;
 }
-.top .projectFilter select:hover {
+.top .projectFilter select[aria-label]:hover {
   color: var(--text);
 }

@@ -35,6 +35,7 @@ export function WorkflowSettingsDialog({
   const stepName = (id: string) => steps.find((s) => s.id === id)?.title ?? id;
   return (
     <WorkflowSettingsModal
+      closeOnOverlayClick
       trigger={
         <IconButton icon={Settings2} label="Flow settings" alignTip="end" />
       }

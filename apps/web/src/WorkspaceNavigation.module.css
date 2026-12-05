@@ -1,0 +1,343 @@
+.sidebar {
+  min-height: 0;
+  overflow: auto;
+  background: var(--rail);
+  box-shadow: inset -1px 0 var(--border);
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  gap: 4px;
+  padding: 20px 14px 12px;
+}
+.rail :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+  min-height: 44px;
+  padding: 0 13px;
+  flex: none;
+  font: 520 14px/1.25 var(--font-ui);
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-decoration: none;
+  color: var(--text);
+}
+.rail button {
+  width: 100%;
+  text-align: start;
+}
+.rail a:last-of-type {
+  order: 1;
+  margin-block-start: auto;
+}
+.rail svg {
+  color: var(--muted);
+  stroke-width: 1.75;
+  flex: none;
+}
+.rail a[data-pending]::after {
+  content: attr(data-pending);
+  margin-left: auto;
+  font: 12px var(--font-mono);
+  background: var(--attention-bg);
+  color: var(--attention);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.rail a[data-unsaved]::after {
+  content: '';
+  margin-inline-start: auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--attention);
+}
+.rail .newFlow {
+  justify-content: flex-start;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  margin-bottom: 17px;
+}
+.rail .newFlow svg {
+  color: var(--focus);
+}
+.rail :is(a, button):hover {
+  background: var(--wash);
+}
+.rail :is(a, button)[aria-current] {
+  color: var(--focus);
+  background: var(--selection);
+}
+.rail a[aria-current] svg,
+.shortcuts svg {
+  color: inherit;
+}
+.rail :focus-visible {
+  outline-offset: -3px;
+}
+.shortcuts {
+  min-height: 0;
+  max-height: max(156px, calc(100dvh - 464px));
+  overflow: auto;
+  margin: 24px 0 18px;
+}
+.shortcuts > span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 6px 13px;
+}
+.shortcuts button {
+  font-size: 13px;
+  font-weight: 430;
+  gap: 11px;
+  min-height: 39px;
+  justify-content: flex-start;
+}
+.shortcuts button > span:last-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mark {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 22px;
+  display: inline-block;
+}
+.mark i {
+  width: 21%;
+  height: 100%;
+  position: absolute;
+  transform: skew(20deg);
+  background: light-dark(#67917d, #72b897);
+  top: 0;
+  left: 11.5%;
+  border-radius: 1px;
+}
+.mark i:nth-child(3) {
+  left: 50%;
+}
+.mark i:nth-child(even) {
+  transform: skew(-20deg);
+  left: 34%;
+  background: var(--focus);
+  z-index: 1;
+}
+.mark i:nth-child(4) {
+  left: 73%;
+}
+.hero {
+  margin: 0 auto 28px;
+  width: min(490px, 92%);
+  display: flex;
+  gap: 23px;
+  align-items: center;
+  overflow: hidden;
+}
+.hero .mark {
+  width: 70px;
+  height: 48px;
+}
+.leads {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-items: center;
+  mask-image: linear-gradient(to right, transparent, #000 60%);
+  height: 69px;
+}
+.leads:last-child {
+  transform: rotate(180deg);
+}
+.leads i {
+  display: block;
+  height: 1px;
+  background: var(--wire);
+  position: absolute;
+  width: 100%;
+  top: 34px;
+}
+.leads i:first-child,
+.leads i:last-child {
+  top: 5px;
+  width: 72%;
+  height: 30px;
+  background: none;
+  border: 1px solid var(--wire);
+  border-width: 1px 1px 0 0;
+  border-radius: 0 19px 0 0;
+  transform: skew(35deg);
+  transform-origin: right bottom;
+}
+.leads i:last-child {
+  transform: scaleY(-1) skew(35deg);
+  top: 4px;
+}
+.leads i:nth-child(2)::after,
+.leads i:nth-child(2)::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: 0;
+  background: var(--page);
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--focus);
+  border-radius: 50%;
+}
+.leads i:nth-child(2) {
+  z-index: 1;
+}
+.leads i:nth-child(2)::before {
+  right: calc(28% - 3px);
+  background: var(--focus);
+}
+header button.search[aria-haspopup] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 11px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+}
+.search kbd,
+.results small {
+  font: 12px var(--font-mono);
+}
+.results {
+  display: grid;
+  gap: 4px;
+  overflow: auto;
+}
+.results input {
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  padding: 11px;
+  background: var(--page);
+  color: var(--text);
+  margin: 4px 4px 12px;
+}
+.results a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  text-decoration: none;
+  color: var(--text);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.results a:hover,
+.results a:focus-visible {
+  background: var(--selection);
+  outline-offset: -2px;
+}
+.results small {
+  margin-left: auto;
+}
+@media (min-width: 801px) {
+  .sidebar[data-compact='true'] .rail {
+    padding-inline: 12px;
+  }
+  .sidebar[data-compact='true'] .rail :is(a, button) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .sidebar[data-compact='true']
+    :is(.shortcuts, .rail > a > span, .newFlow > span) {
+    display: none;
+  }
+  .sidebar[data-compact='true'] .rail a::after {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 2px;
+    font-size: 10px;
+  }
+}
+@media (max-width: 1199px) {
+  .search kbd {
+    display: none;
+  }
+  .rail {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 800px) {
+  .rail {
+    flex-direction: row;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    border-bottom: 1px solid var(--border);
+  }
+  .rail a,
+  .rail .newFlow {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    width: auto;
+    padding: 0;
+    margin: 0;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .rail a:last-of-type {
+    margin: 0;
+  }
+  .rail .shortcuts {
+    display: none;
+  }
+  .rail a::after {
+    position: absolute;
+    top: 1px;
+    right: 2px;
+  }
+  .rail a[data-pending]::after {
+    font-size: 10px;
+    padding: 2px;
+  }
+  .rail svg {
+    width: 17px;
+    height: 17px;
+  }
+  .rail .newFlow {
+    border: none;
+    background: none;
+  }
+  header [data-editor='true'] button.search[aria-haspopup],
+  header
+    [data-runs='true']:has([aria-label='Run panels'])
+    button.search[aria-haspopup] {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .rail .newFlow span {
+    display: none;
+  }
+  .rail .newFlow {
+    flex: 0 0 44px;
+  }
+  .rail a {
+    font-size: 11px;
+  }
+}
+@media (max-height: 550px) {
+  .hero {
+    display: none;
+  }
+}

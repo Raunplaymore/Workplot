@@ -1,7 +1,7 @@
 .chat {
   flex: 1;
   min-height: 0;
-  width: min(100%, 46rem);
+  width: min(100%, 48rem);
   box-sizing: border-box;
   align-self: center;
   margin-inline: auto;
@@ -21,7 +21,10 @@
   margin: 0;
   text-align: center;
   text-wrap: balance;
-  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-size: clamp(1.25rem, 2.25vw, 1.9rem);
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  margin-block-end: 14px;
 }
 .thread > p {
   margin: 0;
@@ -64,7 +67,8 @@
 .finish {
   flex: none;
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  flex-wrap: wrap;
   margin-block-end: auto;
 }
 .finish button {
@@ -97,6 +101,54 @@
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+.chat form textarea[aria-label='Message'] {
+  min-height: clamp(84px, 16dvh, 122px);
+  padding: 18px 72px 18px 19px;
+  font: 400 15px/1.65 var(--font-ui);
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: none;
+}
+.chat form :has(> textarea) {
+  border: 1px solid var(--field-border);
+}
+.chat form :has(> textarea):focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
+}
+.chat form textarea + button {
+  right: 12px;
+  bottom: 12px;
+}
+.chat form textarea + button:enabled {
+  background: var(--focus);
+  color: var(--on-accent);
+}
+.finish button:not([aria-haspopup]) {
+  margin-inline-start: auto;
+}
+.finish .create {
+  padding-inline: 14px;
+  border-radius: 8px;
+  background: var(--selection);
+  color: var(--focus);
+}
+.finish button.create:enabled:hover {
+  background: var(--focus);
+  color: var(--on-accent);
+}
+@media (max-width: 480px) {
+  .finish button[aria-label='Find a Flow'] {
+    min-width: 44px;
+  }
+  .finish button[aria-label='Find a Flow'] span {
+    display: none;
+  }
+  .chat form textarea[aria-label='Message'] {
+    font-size: 16px;
   }
 }
 .chat button:disabled {

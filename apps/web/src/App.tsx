@@ -1,7 +1,7 @@
 // Workplot workspace shell and shared status bar.
 import { useEffect, useRef, useState } from 'react';
 import { healthSchema, toolsSchema, type ToolStatus } from '@studio/contracts';
-import { CircleAlert, RotateCw } from 'lucide-react';
+import { CircleAlert, CodeXml, RotateCw, Terminal } from 'lucide-react';
 import {
   EditorSettings,
   loadEditorPreferences,
@@ -169,7 +169,7 @@ function AgentTools({
       ) {
         frame = requestAnimationFrame(() => {
           heading.current?.focus({ preventScroll: true });
-          heading.current?.scrollIntoView({ block: 'nearest' });
+          heading.current?.scrollIntoView({ block: 'start' });
         });
       }
     }
@@ -195,16 +195,25 @@ function AgentTools({
       ) : (
         <ul>
           {tools.map((tool) => (
-            <li key={tool.id}>
-              <strong>{tool.id === 'claude' ? 'Claude Code' : 'Codex'}</strong>
-              <span>
-                {tool.status === 'detected'
-                  ? `설치 확인 · ${tool.version}`
-                  : tool.status === 'not_found'
-                    ? '서버에서 찾지 못함'
-                    : '버전 확인 실패'}
-              </span>
-              {tool.status === 'detected' && <small>로그인 미확인</small>}
+            <li key={tool.id} data-tool={tool.id}>
+              <strong>
+                {tool.id === 'claude' ? (
+                  <CodeXml aria-hidden="true" />
+                ) : (
+                  <Terminal aria-hidden="true" />
+                )}
+                {tool.id === 'claude' ? 'Claude Code' : 'Codex'}
+              </strong>
+              <div>
+                <span>
+                  {tool.status === 'detected'
+                    ? `설치 확인 · ${tool.version}`
+                    : tool.status === 'not_found'
+                      ? '서버에서 찾지 못함'
+                      : '버전 확인 실패'}
+                </span>
+                {tool.status === 'detected' && <small>로그인 미확인</small>}
+              </div>
             </li>
           ))}
         </ul>

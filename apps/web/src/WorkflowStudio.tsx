@@ -8,6 +8,11 @@ import { NewFlowChat } from './NewFlowChat';
 import { IconButton } from './IconButton';
 import { ActionButton } from './ActionButton';
 import { X } from 'lucide-react';
+import {
+  WorkplotMark,
+  WorkspaceNavigation,
+  WorkspaceSearch,
+} from './WorkspaceNavigation';
 import { RunDocuments } from './RunDocuments';
 import { RunDocumentSearch, RunJump } from './RunLookup';
 import {
@@ -76,9 +81,9 @@ import {
   MemoryStick,
   Archive,
   ArchiveRestore,
-  Inbox,
   ClipboardCheck,
   ArrowUpRight,
+  Check,
   Pencil,
   RefreshCw,
   MessageSquare,
@@ -101,10 +106,8 @@ import {
   RotateCcw,
   Save,
   Scissors,
-  Settings,
   Settings2,
   ScanLine,
-  Check,
   AlignLeft,
   FileText,
   FileInput,
@@ -156,7 +159,7 @@ import {
   writableStep,
   workflowDefinitionSchema,
   workflowIdSchema,
-  workflowListSchema,
+  librarySchema,
   workflowPlan,
   workflowVersionSchema,
   missingInputFields,
@@ -263,16 +266,6 @@ function instructionPreview(instructions: string) {
   return firstSentence.length > 80
     ? firstSentence.slice(0, 80).trimEnd() + '…'
     : firstSentence;
-}
-
-function WireIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="2" y="3" width="7" height="7" rx="1.5" />
-      <rect x="15" y="14" width="7" height="7" rx="1.5" />
-      <path d="M9 6h6a3 3 0 0 1 3 3v5M5 10v5a3 3 0 0 0 3 3h7" />
-    </svg>
-  );
 }
 
 function inboxRoute() {
@@ -407,6 +400,17 @@ export function WorkflowStudio({
     } catch {}
   }, [initial]);
   const inbox = surface === 'inbox' || (surface === 'detail' && inboxRoute());
+  const menuName = inbox
+    ? 'Inbox'
+    : surface === 'design'
+      ? 'Editor'
+      : surface === 'settings'
+        ? 'Settings'
+        : surface === 'chat'
+          ? 'New Flow'
+          : surface === 'library'
+            ? 'Flows'
+            : 'Runs';
   const pending =
     connected && !dashboardError ? rows?.filter(needsInput) : undefined;
   const [target, setTarget] = useState(designTarget);
@@ -480,8 +484,13 @@ export function WorkflowStudio({
   const [history, setHistory] = useState<
     { definition: WorkflowDefinition; selection: string; wire: string }[]
   >([]);
-  const [list, setList] = useState<ReturnType<typeof workflowListSchema.parse>>(
-    [],
+  const [compactNav, setCompactNav] = useState(false);
+  const [entries, setEntries] = useState<
+    ReturnType<typeof librarySchema.parse>
+  >([]);
+  const list = useMemo(
+    () => entries.filter((item) => item.location === 'active'),
+    [entries],
   );
   const [selected, select] = useState(initial?.selected ?? 'draft');
   const [choice, setChoice] = useState(initial?.saved?.id ?? '');
@@ -1019,9 +1028,9 @@ export function WorkflowStudio({
       surface === 'design'
         ? draft.name
         : rows?.find((row) => row.id === routeRun())?.name;
-    const menu = surface === 'design' ? 'Editor' : 'Runs';
+    const menu = menuName;
     document.title = [name, menu, 'Workplot'].filter(Boolean).join(' · ');
-  }, [surface, draft.name, rows, runId]);
+  }, [surface, draft.name, rows, runId, menuName]);
   const plan = workflowPlan(draft);
   const index = steps.findIndex(({ id }) => id === step?.id);
   const canDeleteStep = joined && steps.length >= 2;
@@ -1059,12 +1068,13 @@ export function WorkflowStudio({
     (previewedGate === run.gate?.id && preview?.name === run.results.at(-1));
 
   async function updateList() {
-    setList(await localJson(workflowListSchema, '/workflows'));
+    setEntries(await localJson(librarySchema, '/library'));
   }
+  const inLibrary = surface === 'library';
   useEffect(() => {
-    if (!connected) return;
+    if (!connected || inLibrary) return;
     void updateList().catch((error: unknown) => setError(message(error)));
-  }, [connected]);
+  }, [connected, inLibrary]);
   const reviewFile = run?.results.at(-1);
   const activeWorksheetText =
     taskFocus &&
@@ -2717,6 +2727,7 @@ export function WorkflowStudio({
       <main
         className={styles.workspace}
         data-inbox={inbox || undefined}
+        data-compact-nav={compactNav}
         data-inbox-detail={(inbox && surface === 'detail') || undefined}
         onKeyDown={(e) => {
           if (
@@ -2739,9 +2750,7 @@ export function WorkflowStudio({
       >
         <header className={styles.workspaceHeader}>
           <div className={styles.brandCell} role="img" aria-label="Workplot">
-            <span className={styles.brand}>
-              <WireIcon />
-            </span>
+            <WorkplotMark />
             <span className={styles.brandName} aria-hidden="true">
               Workplot
             </span>
@@ -2755,6 +2764,14 @@ export function WorkflowStudio({
               surface === 'compare'
             }
           >
+            <IconButton
+              label={compactNav ? 'Expand sidebar' : 'Collapse sidebar'}
+              icon={PanelLeft}
+              className={styles.sidebarToggle}
+              aria-expanded={!compactNav}
+              aria-controls="workspace-navigation"
+              onClick={() => setCompactNav(!compactNav)}
+            />
             {(surface === 'detail' || surface === 'compare') && (
               <a
                 className={styles.runBack}
@@ -2766,7 +2783,18 @@ export function WorkflowStudio({
               </a>
             )}
             <div className={styles.identity}>
+              {((surface === 'design' && !waitingForDesign) ||
+                surface === 'detail') && (
+                <span className={styles.contextLabel} aria-hidden="true">
+                  {menuName} <span>›</span>
+                </span>
+              )}
               <h1
+                className={
+                  surface === 'monitor' || surface === 'library'
+                    ? styles.srOnly
+                    : undefined
+                }
                 tabIndex={-1}
                 ref={titleRef}
                 aria-label={surface === 'detail' ? runTitle : undefined}
@@ -3114,71 +3142,17 @@ export function WorkflowStudio({
                 </div>
               </>
             )}
+            <WorkspaceSearch entries={list} editor={designUrl(saved?.id)} />
           </div>
         </header>
-        <aside className={styles.workspaceSidebar}>
-          <nav className={styles.rail} aria-label="작업공간">
-            <a
-              href="#/runs"
-              aria-label="Runs"
-              aria-current={
-                !inbox &&
-                surface !== 'chat' &&
-                surface !== 'design' &&
-                surface !== 'library' &&
-                surface !== 'settings'
-                  ? 'page'
-                  : undefined
-              }
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 4h6v6H3zM13 5h8M13 9h6M3 14h6v6H3zM13 15h8M13 19h6" />
-              </svg>
-              <span aria-hidden="true">Runs</span>
-            </a>
-            <a
-              href="#/library"
-              aria-label="Flows"
-              aria-current={surface === 'library' ? 'page' : undefined}
-            >
-              <FolderOpen aria-hidden="true" />
-              <span aria-hidden="true">Flows</span>
-            </a>
-            <a
-              href={designUrl(saved?.id)}
-              aria-label="Editor"
-              aria-current={surface === 'design' ? 'page' : undefined}
-            >
-              <WireIcon />
-              <span aria-hidden="true">Editor</span>
-            </a>
-            <a
-              href="#/inbox"
-              aria-label="Inbox"
-              aria-description={
-                !inbox && pending?.length
-                  ? `확인 필요 ${pending.length}건`
-                  : undefined
-              }
-              data-pending={
-                !inbox && pending?.length ? pending.length : undefined
-              }
-              aria-current={inbox ? 'page' : undefined}
-            >
-              <Inbox aria-hidden="true" />
-              <span aria-hidden="true">Inbox</span>
-            </a>
-            <a
-              className={styles.settingsLink}
-              href="#/settings"
-              aria-label="Settings"
-              aria-current={surface === 'settings' ? 'page' : undefined}
-            >
-              <Settings aria-hidden="true" />
-              <span aria-hidden="true">Settings</span>
-            </a>
-          </nav>
-        </aside>
+        <WorkspaceNavigation
+          page={menuName}
+          entries={list}
+          editor={designUrl(saved?.id)}
+          pending={inbox ? undefined : pending?.length}
+          compact={compactNav}
+          dirty={dirty}
+        />
         <div className={styles.workspaceContent}>
           {surface === 'settings' && settings}
           {waitingForDesign && (
@@ -3420,6 +3394,7 @@ export function WorkflowStudio({
           )}
           {surface === 'library' && (
             <WorkflowLibrary
+              onEntries={setEntries}
               modelControl={modelControl}
               rows={rows}
               blockingRuns={connected && !dashboardError ? activeRows : []}
@@ -3507,6 +3482,7 @@ export function WorkflowStudio({
                         <button
                           key={id}
                           type="button"
+                          title="이전 회차는 최근 실행 아래에 묶어 표시합니다."
                           aria-pressed={filter === id}
                           aria-controls="run-list-results"
                           onClick={() => {
@@ -4947,7 +4923,7 @@ export function WorkflowStudio({
                               : undefined
                           }
                         >
-                          <FlowIcon name={row.name} />
+                          <FlowIcon name={row.flowName ?? row.name} />
                           <strong>{row.name}</strong>
                           <time
                             dateTime={row.recordedAt}

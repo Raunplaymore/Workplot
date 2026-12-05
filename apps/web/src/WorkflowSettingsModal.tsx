@@ -7,12 +7,14 @@ export function WorkflowSettingsModal({
   description,
   toolbar,
   onOpenChange,
+  closeOnOverlayClick,
   children,
 }: {
   trigger: ReactElement;
   description: ReactNode;
   toolbar?: ReactNode;
   onOpenChange?: (open: boolean) => void;
+  closeOnOverlayClick?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -23,6 +25,7 @@ export function WorkflowSettingsModal({
         description={description}
         toolbar={toolbar}
         closeLabel="Close settings"
+        closeOnOverlayClick={closeOnOverlayClick}
       >
         {children}
       </WorkspaceDialogSurface>

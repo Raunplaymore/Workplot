@@ -28,7 +28,7 @@ const panels = {
     minRight: 320,
   },
   details: {
-    defaultSize: 0.32,
+    defaultSize: 0.24,
     storageKey: 'workplot.runDetailFraction',
     property: '--run-detail-width',
     label: '문서와 실행 상세 사이 너비 조절',

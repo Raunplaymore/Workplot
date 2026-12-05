@@ -31,6 +31,16 @@ test('filters saved flows and runs using list summaries, preserving the filters 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/#/library');
   const library = page.getByRole('region', { name: 'Flows', exact: true });
+  const location = library.getByRole('combobox', { name: '플로우 위치' });
+  await expect(location).toBeVisible();
+  expect((await location.boundingBox())!.width).toBeLessThan(180);
+  const project = library.getByRole('combobox', { name: 'Project filter' });
+  await expect(project).toBeVisible();
+  expect(
+    await project.evaluate((el) =>
+      parseFloat(getComputedStyle(el).paddingInlineStart),
+    ),
+  ).toBeGreaterThanOrEqual(26);
   await library.getByRole('button', { name: 'Starred 1' }).click();
   await expect(
     library.getByRole('img', { name: '2단계 · 작업 → 검토' }),
@@ -61,4 +71,32 @@ test('filters saved flows and runs using list summaries, preserving the filters 
   await expect(
     list.getByRole('img', { name: '2단계 중 2단계 완료' }),
   ).toBeVisible();
+});
+
+test('workspace search and sidebar keep the New Flow draft while navigating', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#/new');
+  const field = page.getByRole('textbox', { name: 'Message', exact: true });
+  const draft = '다음 회차에서 이전 결과와 비교해 줘';
+  await field.fill(draft);
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(
+    page.getByRole('link', { name: 'Settings', exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('searchbox', {
+    name: 'Search pages and flows',
+  });
+  await expect(search).toBeFocused();
+  await search.fill('Settings');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/#\/settings$/);
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await page.getByRole('button', { name: 'Start a new Flow' }).click();
+  await expect(field).toHaveValue(draft);
+  await page.getByRole('button', { name: 'Search workspace' }).click();
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveValue(draft);
 });

@@ -10,10 +10,10 @@
   align-items: center;
   justify-content: space-between;
   border-top: 1px solid var(--border);
-  min-height: 34px;
+  min-height: 30px;
   gap: 0.45rem;
   padding: 0 20px;
-  background: light-dark(#f9fbf7, var(--surface));
+  background: var(--rail);
   font-size: var(--type-caption);
   color: var(--muted);
   position: relative;
@@ -23,48 +23,72 @@
   min-height: 0;
   overflow: auto;
   flex: 1;
-  padding: clamp(16px, 3vw, 36px);
+  padding: clamp(20px, 4vw, 56px) 16px;
   display: grid;
-  grid-template-columns: minmax(0, 580px) minmax(0, 320px);
+  grid-template-columns: minmax(0, 800px);
+  justify-content: center;
   align-content: start;
   align-items: start;
-  gap: 24px;
+  gap: 36px;
 }
 .tools {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.tools h2 {
+.settingsPage .tools h2 {
   margin: 0 0 1rem;
-  font-size: var(--type-section);
+  font-size: var(--type-title);
+  scroll-margin-top: 8px;
 }
 .tools h2:focus {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
 .tools ul {
-  display: grid;
-  gap: 0.75rem;
   list-style: none;
-  margin: 0;
+  margin: 0 0 12px;
   padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.tools li,
+.tools strong,
+.tools li > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 .tools li {
-  display: grid;
-  gap: 4px;
-  padding: 0.65rem 0.8rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  justify-content: space-between;
+  padding: 18px clamp(12px, 2vw, 22px);
 }
-.tools :is(p, li span, small) {
+.tools li + li {
+  border-top: 1px solid var(--border);
+}
+.tools li > div {
+  flex-wrap: wrap;
+  justify-content: end;
+  text-align: end;
+  row-gap: 4px;
+}
+.tools strong {
+  flex: none;
+}
+.tools svg {
+  width: 36px;
+  height: 36px;
+  padding: 9px;
+  border-radius: 8px;
+  color: var(--blue);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.tools [data-tool='claude'] svg {
+  color: var(--attention);
+}
+.settingsPage .tools :is(p, li span, small) {
   color: var(--muted);
   font-size: var(--type-caption);
-}
-@media (max-width: 880px) {
-  .settingsPage {
-    grid-template-columns: minmax(0, 580px);
-  }
 }
 @media (max-width: 800px) {
   .footer {

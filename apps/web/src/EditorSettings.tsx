@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Focus, PanelRight, RotateCcw, Type } from 'lucide-react';
+import { Grid2x2, Focus, PanelRight, RotateCcw, Type } from 'lucide-react';
 import type { Viewport } from '@xyflow/react';
 import styles from './EditorSettings.module.css';
 
@@ -107,7 +107,6 @@ function SettingChoices<T extends string>({
     value: T;
     label: string;
     accessibleName?: string;
-    sample?: boolean;
   }>;
   change: (next: T) => void;
 }) {
@@ -124,18 +123,7 @@ function SettingChoices<T extends string>({
             aria-label={option.accessibleName}
             onChange={() => change(option.value)}
           />
-          <span className={styles.choiceSurface}>
-            {option.sample && (
-              <span
-                className={styles.typeSample}
-                data-size={option.value}
-                aria-hidden="true"
-              >
-                Aa
-              </span>
-            )}
-            {option.label}
-          </span>
+          <span className={styles.choiceSurface}>{option.label}</span>
         </label>
       ))}
     </fieldset>
@@ -158,92 +146,98 @@ export function EditorSettings({
       aria-labelledby="editor-settings-title"
     >
       <h2 id="editor-settings-title">Editor</h2>
-      <section className={styles.section} aria-label="Canvas">
-        <header className={styles.sectionHeader}>
-          <h3>
-            <Focus size={17} aria-hidden="true" /> Canvas
-          </h3>
-          <label className={styles.gridSwitch}>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="Canvas grid"
-              checked={preferences.grid}
-              onChange={(event) =>
-                change({ ...preferences, grid: event.target.checked })
-              }
+      <div className={styles.box}>
+        <section aria-label="Canvas">
+          <header className={styles.row}>
+            <h3>
+              <Grid2x2 size={17} aria-hidden="true" /> Canvas grid
+            </h3>
+            <label className={styles.gridSwitch}>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Canvas grid"
+                checked={preferences.grid}
+                onChange={(event) =>
+                  change({ ...preferences, grid: event.target.checked })
+                }
+              />
+              <span className={styles.track} aria-hidden="true" />
+            </label>
+          </header>
+          <div className={styles.row}>
+            <h3>
+              <Focus size={17} aria-hidden="true" /> Canvas on open
+            </h3>
+            <SettingChoices
+              label="Canvas on open"
+              value={preferences.canvas}
+              options={[
+                { value: 'fit', label: 'Fit to view' },
+                { value: 'restore', label: 'Restore last view' },
+              ]}
+              change={(canvas) => change({ ...preferences, canvas })}
             />
-            <span>Grid</span>
-            <span className={styles.track} aria-hidden="true" />
-          </label>
-        </header>
-        <div className={styles.choiceRow}>
-          <span className={styles.caption}>On open</span>
+          </div>
+        </section>
+        <section className={styles.row} aria-label="Properties panel">
+          <header className={styles.title}>
+            <h3>
+              <PanelRight size={17} aria-hidden="true" /> Properties panel
+            </h3>
+            <button
+              type="button"
+              className={styles.reset}
+              aria-label="Reset panel width"
+              onClick={() => {
+                resetWidth();
+                setWidthReset(true);
+              }}
+            >
+              <RotateCcw size={15} aria-hidden="true" /> Reset width
+            </button>
+          </header>
           <SettingChoices
-            label="Canvas on open"
-            value={preferences.canvas}
+            label="Properties panel on open"
+            value={preferences.properties}
             options={[
-              { value: 'fit', label: 'Fit to view' },
-              { value: 'restore', label: 'Restore last view' },
+              { value: 'open', label: 'Open' },
+              { value: 'collapsed', label: 'Collapsed' },
+              {
+                value: 'remember',
+                label: 'Remember',
+                accessibleName: 'Remember last state',
+              },
             ]}
-            change={(canvas) => change({ ...preferences, canvas })}
+            change={(properties) => change({ ...preferences, properties })}
           />
-        </div>
-      </section>
-      <section className={styles.section} aria-label="Properties panel">
-        <header className={styles.sectionHeader}>
-          <h3>
-            <PanelRight size={17} aria-hidden="true" /> Properties panel
-          </h3>
-          <button
-            type="button"
-            className={styles.reset}
-            aria-label="Reset panel width"
-            onClick={() => {
-              resetWidth();
-              setWidthReset(true);
-            }}
-          >
-            <RotateCcw size={15} aria-hidden="true" /> Reset width
-          </button>
-        </header>
-        <SettingChoices
-          label="Properties panel on open"
-          value={preferences.properties}
-          options={[
-            { value: 'open', label: 'Open' },
-            { value: 'collapsed', label: 'Collapsed' },
-            {
-              value: 'remember',
-              label: 'Remember',
-              accessibleName: 'Remember last state',
-            },
-          ]}
-          change={(properties) => change({ ...preferences, properties })}
-        />
-        {widthReset && (
-          <p className={styles.resetStatus} role="status">
-            기본 너비로 돌아갔습니다.
+          {widthReset && (
+            <p className={styles.resetStatus} role="status">
+              기본 너비로 돌아갔습니다.
+            </p>
+          )}
+        </section>
+        <section className={styles.row} aria-label="Prompt text size">
+          <header className={styles.title}>
+            <h3>
+              <Type size={17} aria-hidden="true" /> Prompt text size
+            </h3>
+          </header>
+          <SettingChoices
+            label="Prompt text size"
+            value={preferences.prompt}
+            options={[
+              { value: 'small', label: 'Small' },
+              { value: 'default', label: 'Default' },
+              { value: 'large', label: 'Large' },
+            ]}
+            change={(prompt) => change({ ...preferences, prompt })}
+          />
+          <p className={styles.preview} data-size={preferences.prompt}>
+            화면에서 관찰한 불편을 찾아 변경 전후의 차이를 정리하세요.
           </p>
-        )}
-      </section>
-      <section className={styles.section} aria-label="Prompt text size">
-        <header className={styles.sectionHeader}>
-          <h3>
-            <Type size={17} aria-hidden="true" /> Prompt text size
-          </h3>
-        </header>
-        <SettingChoices
-          label="Prompt text size"
-          value={preferences.prompt}
-          options={[
-            { value: 'small', label: 'Small', sample: true },
-            { value: 'default', label: 'Default', sample: true },
-            { value: 'large', label: 'Large', sample: true },
-          ]}
-          change={(prompt) => change({ ...preferences, prompt })}
-        />
-      </section>
+        </section>
+      </div>
     </section>
   );
 }
