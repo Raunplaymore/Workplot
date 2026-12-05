@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useEffect, useRef, useState } from 'react';
 import { Star, Trash2, X } from 'lucide-react';
 import {
@@ -179,7 +180,7 @@ export function NodeShelf({
       .includes(search.trim().toLowerCase()),
   );
   return (
-    <dialog
+    <NativeDialog
       ref={dialog}
       className={styles.dialog}
       aria-labelledby="node-shelf-heading"
@@ -480,6 +481,6 @@ export function NodeShelf({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-    </dialog>
+    </NativeDialog>
   );
 }

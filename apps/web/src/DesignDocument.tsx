@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
@@ -73,7 +74,7 @@ export function DesignDocument({
     return () => ac.abort();
   }, [workflowId, version, file]);
   return createPortal(
-    <dialog
+    <NativeDialog
       className={styles.dialog}
       ref={dialog}
       aria-label={file}
@@ -161,7 +162,7 @@ export function DesignDocument({
         </section>
         {children && <aside className={styles.instructions}>{children}</aside>}
       </div>
-    </dialog>,
+    </NativeDialog>,
     document.body,
   );
 }

@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useId, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -220,7 +221,11 @@ export function DocumentWorksheet({
           )}
         </footer>
       </form>
-      <dialog ref={reference} className={styles.modal} aria-label="View brief">
+      <NativeDialog
+        ref={reference}
+        className={styles.modal}
+        aria-label="View brief"
+      >
         <header>
           <h2>작성 자료</h2>
           <IconButton
@@ -250,7 +255,7 @@ export function DocumentWorksheet({
             Decline
           </button>
         </footer>
-      </dialog>
+      </NativeDialog>
     </section>
   );
 }

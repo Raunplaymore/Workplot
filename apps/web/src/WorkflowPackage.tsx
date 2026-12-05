@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, FileUp, X } from 'lucide-react';
@@ -205,7 +206,7 @@ function ImportDialog({
       })
     : [];
   return createPortal(
-    <dialog
+    <NativeDialog
       ref={dialog}
       className={styles.dialog}
       aria-label="Import flow"
@@ -369,7 +370,7 @@ function ImportDialog({
           </button>
         )}
       </footer>
-    </dialog>,
+    </NativeDialog>,
     document.body,
   );
 }

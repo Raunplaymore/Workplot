@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useEffect, useRef, useState } from 'react';
 import {
   gitTargetSchema,
@@ -140,7 +141,7 @@ export function GitRun({
   }
   const locked = busy || pending;
   return (
-    <dialog
+    <NativeDialog
       ref={dialog}
       className={styles.dialog}
       aria-label={title}
@@ -291,6 +292,6 @@ export function GitRun({
           </button>
         </footer>
       </form>
-    </dialog>
+    </NativeDialog>
   );
 }

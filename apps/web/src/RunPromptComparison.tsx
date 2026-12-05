@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Columns2 } from 'lucide-react';
@@ -137,7 +138,7 @@ export function RunPromptComparison({
         }}
       />
       {createPortal(
-        <dialog
+        <NativeDialog
           ref={dialog}
           className={dialogStyles.dialog}
           aria-labelledby={heading}
@@ -212,7 +213,7 @@ export function RunPromptComparison({
               </section>
             </div>
           )}
-        </dialog>,
+        </NativeDialog>,
         document.body,
       )}
     </>

@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useRef, type ReactNode } from 'react';
 import styles from './MarkdownDocument.module.css';
 
@@ -14,7 +15,7 @@ export function VisualDialog({
       <button type="button" onClick={() => dialog.current?.showModal()}>
         {label}
       </button>
-      <dialog
+      <NativeDialog
         ref={dialog}
         className={styles.visualDialog}
         aria-label={label}
@@ -27,7 +28,7 @@ export function VisualDialog({
           </button>
         </header>
         {children}
-      </dialog>
+      </NativeDialog>
     </>
   );
 }

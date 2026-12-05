@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Workflow, X } from 'lucide-react';
@@ -311,7 +312,7 @@ function PluginDialog({
           ? 'Export plugin'
           : 'Create plugin';
   return createPortal(
-    <dialog
+    <NativeDialog
       className={styles.dialog}
       ref={dialog}
       aria-label={title}
@@ -519,7 +520,7 @@ function PluginDialog({
               : 'Save plugin'}
         </button>
       </footer>
-    </dialog>,
+    </NativeDialog>,
     document.body,
   );
 }

@@ -1,3 +1,4 @@
+import { NativeDialog } from './NativeDialog';
 import { ArrowRight, Check, ListChecks } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { QuestionField, RunView } from '@studio/contracts';
@@ -34,7 +35,11 @@ export function QuestionSetEditor({
         <ListChecks size={16} aria-hidden="true" />
         Edit form{fields.length ? ' · ' + fields.length : ''}
       </ActionButton>
-      <dialog className={styles.modal} aria-label="Question set" ref={dialog}>
+      <NativeDialog
+        className={styles.modal}
+        aria-label="Question set"
+        ref={dialog}
+      >
         <h2>Question set</h2>
         {rows.map((f, i) => (
           <fieldset key={i}>
@@ -139,7 +144,7 @@ export function QuestionSetEditor({
             Apply
           </button>
         </footer>
-      </dialog>
+      </NativeDialog>
     </>
   );
 }

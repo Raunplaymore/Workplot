@@ -37,7 +37,6 @@ export function WorkspaceDialogSurface({
         className={styles.dialog}
         data-compact={compact || undefined}
         data-stable={stable || undefined}
-        onPointerDownOutside={(event) => event.preventDefault()}
         onOpenAutoFocus={onOpenAutoFocus}
         onCloseAutoFocus={onCloseAutoFocus}
       >
