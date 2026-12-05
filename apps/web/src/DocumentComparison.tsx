@@ -6,6 +6,8 @@ import {
   factLabels,
   type Comparison,
 } from '@studio/contracts';
+import { ArrowLeft } from 'lucide-react';
+import { MarkdownDocument } from './MarkdownDocument';
 import { localJson, localRequest } from './local-request';
 import styles from './DocumentComparison.module.css';
 
@@ -68,7 +70,13 @@ function readComparisonHistory(): ComparisonVisit[] {
   }
 }
 
-export function DocumentComparison({ runId }: { runId: string }) {
+export function DocumentComparison({
+  runId,
+  name,
+}: {
+  runId: string;
+  name: string;
+}) {
   const path = '/runs/' + runId + '/comparison';
   const href = '#/runs/' + runId + '/compare';
   const [history, setHistory] = useState(readComparisonHistory);
@@ -151,23 +159,13 @@ export function DocumentComparison({ runId }: { runId: string }) {
       selected.some((i) => !data.selected.includes(i)));
   return (
     <section className={styles.page} aria-label="원안과 수정안 비교">
-      <a href={'#/runs/' + runId}>← 실행 상세</a>
-      {previousVisits.length > 0 && (
-        <nav aria-label="최근 문서 비교">
-          <h2>최근 문서 비교</h2>
-          <ul>
-            {previousVisits.map((visit) => (
-              <li key={visit.href}>
-                <a href={visit.href}>
-                  원안 {documentIdentity(visit.original)}
-                  <br />
-                  수정안 {documentIdentity(visit.revision)}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      <div className={styles.back}>
+        <a href={'#/runs/' + runId}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          실행 상세
+        </a>
+        <strong>{name}</strong>
+      </div>
       {error && <p role="alert">{error}</p>}
       {!data && !error && <p role="status">문서를 불러오는 중…</p>}
       {data && (
@@ -177,12 +175,16 @@ export function DocumentComparison({ runId }: { runId: string }) {
               <article key={key}>
                 <header>
                   <h2>{i ? '수정안' : '원안'}</h2>
-                  <small>{documentIdentity(data[key])}</small>
+                  <small>v{data[key].version}</small>
+                  <code>{data[key].filename}</code>
                 </header>
-                <pre>{data[key].text}</pre>
-                <a href={'#/runs/' + data[key].runId}>
-                  Run details · Codex {data[key].cliVersion}
-                </a>
+                <div className={styles.content}>
+                  <MarkdownDocument text={data[key].text} as="section" />
+                  <a href={'#/runs/' + data[key].runId}>
+                    Run details · Codex {data[key].cliVersion}
+                  </a>
+                  <small>실행 {data[key].runId}</small>
+                </div>
               </article>
             ))}
           </div>
@@ -300,6 +302,22 @@ export function DocumentComparison({ runId }: { runId: string }) {
             </section>
           )}
         </>
+      )}
+      {previousVisits.length > 0 && (
+        <nav aria-label="최근 문서 비교">
+          <h2>최근 문서 비교</h2>
+          <ul>
+            {previousVisits.map((visit) => (
+              <li key={visit.href}>
+                <a href={visit.href}>
+                  원안 {documentIdentity(visit.original)}
+                  <br />
+                  수정안 {documentIdentity(visit.revision)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
       )}
     </section>
   );

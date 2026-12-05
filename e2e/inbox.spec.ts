@@ -45,12 +45,24 @@ test('Inbox opens approvals and questions and returns to the queue after a decis
     },
     stepId: done ? null : id === approval.id ? 'review' : 'draft',
     note: null,
-    results: id === approval.id ? ['draft.md'] : [],
+    results:
+      id === nextSession.id
+        ? ['draft.md', 'handoff.md']
+        : id === approval.id
+          ? ['draft.md']
+          : [],
     gate: done
       ? null
       : id === approval.id
         ? { id, kind: 'review', text: '초안을 확인하세요.' }
-        : { id, kind: 'question', text: '누가 이 문서를 읽나요?' },
+        : id === nextSession.id
+          ? {
+              id,
+              kind: 'review',
+              startNextSession: true,
+              text: '인계를 확인하세요.',
+            }
+          : { id, kind: 'question', text: '누가 이 문서를 읽나요?' },
   });
   await page.route('**/api/runs', (route) =>
     route.fulfill({
@@ -70,6 +82,11 @@ test('Inbox opens approvals and questions and returns to the queue after a decis
   });
   await page.route('**/api/runs/*/results/draft.md', (route) =>
     route.fulfill({ body: '승인 대상 Markdown' }),
+  );
+  await page.route('**/api/runs/*/results/handoff.md', (route) =>
+    route.fulfill({
+      body: '# 다음 회차 계획\n\n' + '계획 상세\n\n'.repeat(100),
+    }),
   );
   await page.route('**/api/runs/*/decision', async (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
@@ -101,6 +118,23 @@ test('Inbox opens approvals and questions and returns to the queue after a decis
     .click();
   await expect(page).toHaveURL(/#\/inbox$/);
   await expect(list.getByRole('link')).toHaveCount(2);
+  await list.getByRole('link', { name: /다음 회차 플로우/ }).click();
+  const start = page.locator('#run-documents').getByRole('button', {
+    name: 'Approve and start next session',
+  });
+  await expect(start).toBeEnabled();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#run-inspector')).toBeHidden();
+  await page.getByRole('button', { name: 'Documents', exact: true }).click();
+  await page.getByRole('button', { name: 'draft.md', exact: true }).click();
+  await expect(start).toBeDisabled();
+  await expect(page).toHaveURL(/#\/inbox\/.+file=draft.md$/);
+  await page.getByRole('button', { name: 'View next session plan' }).click();
+  await expect(start).toBeEnabled();
+  await expect(
+    page.getByRole('link', { name: 'Open in Runs' }),
+  ).toHaveAttribute('href', '#/runs/' + nextSession.id + '?file=handoff.md');
+  await page.getByRole('link', { name: 'Back to Inbox' }).click();
   await page.setViewportSize({ width: 320, height: 780 });
   await list.getByRole('link', { name: /답할 플로우/ }).click();
   await expect(

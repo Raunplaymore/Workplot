@@ -8,10 +8,12 @@ import styles from './MarkdownDocument.module.css';
 export function MarkdownDocument({
   text,
   view = 'inline',
+  as: Body = 'article',
   openRelativeLink,
 }: {
   text: string;
   view?: 'inline' | 'preview' | 'source';
+  as?: 'article' | 'section';
   openRelativeLink?: (href: string) => (() => void) | undefined;
 }) {
   if (view === 'source') {
@@ -28,7 +30,7 @@ export function MarkdownDocument({
   }
   return (
     <>
-      <article
+      <Body
         data-markdown-body=""
         aria-label="문서 본문"
         className={styles.body}
@@ -88,7 +90,7 @@ export function MarkdownDocument({
         >
           {formatUiEvidenceMarkdown(text)}
         </Markdown>
-      </article>
+      </Body>
       {view === 'inline' && (
         <details className={styles.source}>
           <summary>View source</summary>

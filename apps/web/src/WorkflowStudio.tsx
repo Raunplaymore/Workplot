@@ -78,6 +78,9 @@ import {
   ArchiveRestore,
   Inbox,
   ClipboardCheck,
+  ArrowUpRight,
+  Pencil,
+  RefreshCw,
   MessageSquare,
   ArrowLeft,
   ArrowRight,
@@ -512,13 +515,19 @@ export function WorkflowStudio({
   const [hiddenDocumentsRun, setHiddenDocumentsRun] = useState(() =>
     inboxRoute() ? (routeRun() ?? '') : '',
   );
-  const showRunDetails = taskFocus
+  const compactPanels = taskFocus || inbox;
+  const showRunDetails = compactPanels
     ? detailsRun === run?.summary.id
     : hiddenDetailsRun !== run?.summary.id;
-  const hasDocumentBrowser =
-    !taskFocus && !interviewOnly && !!run?.results.length;
-  const showDocumentBrowser =
-    hasDocumentBrowser && hiddenDocumentsRun !== run?.summary.id;
+  const [mobileReader, setMobileReader] = useState(
+    () => window.matchMedia('(max-width: 800px)').matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 800px)');
+    const changed = () => setMobileReader(media.matches);
+    media.addEventListener('change', changed);
+    return () => media.removeEventListener('change', changed);
+  }, []);
 
   const [lookup, setLookup] = useState<'jump' | 'documents' | 'workflow'>();
   const [runFile, setRunFile] = useState(readRunFile);
@@ -1047,8 +1056,7 @@ export function WorkflowStudio({
   const checkingRun = runId !== null && run?.summary.id !== runId;
   const reviewReady =
     !run?.results.length ||
-    (previewedGate === run.gate?.id &&
-      (run.gate?.startNextSession || preview?.name === run.results.at(-1)));
+    (previewedGate === run.gate?.id && preview?.name === run.results.at(-1));
 
   async function updateList() {
     setList(await localJson(workflowListSchema, '/workflows'));
@@ -1072,6 +1080,12 @@ export function WorkflowStudio({
     () => (activeWorksheetText ? readWorksheet(activeWorksheetText) : null),
     [activeWorksheetText],
   );
+  const documentReview = !worksheet && run?.gate?.kind === 'review';
+  const separateBrowser =
+    !taskFocus || (documentReview && !mobileReader && !!reviewFile);
+  const hasDocumentBrowser = separateBrowser && !!run?.results.length;
+  const showDocumentBrowser =
+    hasDocumentBrowser && hiddenDocumentsRun !== run?.summary.id;
   const reviewAuthor = executionSteps.find(
     (s) => s.kind === 'task' && s.id + '.md' === reviewFile,
   );
@@ -1162,11 +1176,15 @@ export function WorkflowStudio({
       .then((text) => {
         if (!current()) return;
         if (selection) {
-          const url = '#/runs/' + runId + '?file=' + encodeURIComponent(file);
+          const url =
+            (inboxRoute() ? '#/inbox/' : '#/runs/') +
+            runId +
+            '?file=' +
+            encodeURIComponent(file);
           window.history.replaceState(window.history.state, '', url);
           requestHash = location.hash;
           setRunFile(file);
-          if (taskFocus) setDetailsRun('');
+          if (taskFocus && mobileReader) setDetailsRun('');
         }
         if (
           (selection?.focusOnMobile ?? true) &&
@@ -1199,6 +1217,7 @@ export function WorkflowStudio({
     runId,
     documentSelection,
     taskFocus,
+    mobileReader,
   ]);
   const failedCommit =
     run?.summary.status === 'failed' &&
@@ -2164,51 +2183,76 @@ export function WorkflowStudio({
       setPreview({ name: preview.name, text: preview.text });
       return;
     }
-    if (!taskFocus && !showRunDetails) setHiddenDetailsRun('');
     requestAnimationFrame(() => {
       reviewPrompt.current?.focus({ preventScroll: true });
       reviewPrompt.current?.scrollIntoView({ block: 'center' });
     });
   }
   const gateControls = run?.gate && !run.gate.form && (
-    <div className={styles.gate} data-approval={run.gate.kind === 'review'}>
-      <strong ref={reviewPrompt} tabIndex={-1}>
-        {run.gate.kind === 'review'
-          ? run.gate.startNextSession
-            ? '이번 세션을 마칠까요, 다음 세션을 시작할까요?'
-            : '검토 후 계속할까요?'
-          : 'Codex가 확인을 요청했습니다'}
-      </strong>
-      {taskFocus && reviewFile && run.gate.kind === 'review' ? (
-        <details>
-          <summary>Review instructions</summary>
-          <p>{run.gate.text}</p>
-        </details>
-      ) : (
-        <p>
-          {run.gate.startNextSession
-            ? run.gate.repeatsSession
-              ? '반복 감지 · 이전 세션 ' +
-                run.gate.repeatsSession.slice(0, 8) +
-                '과 이번 세션의 소스와 화면 검사 결과가 같습니다. 계속하면 미달 항목을 다른 방법으로 점검합니다.'
-              : '계획을 확인한 뒤 승인하면 다음 세션이 시작됩니다.'
-            : run.gate.text}
-        </p>
-      )}
-      {run.gate.kind === 'review' &&
+    <div
+      className={styles.gate}
+      data-approval={run.gate.kind === 'review'}
+      data-editing={editing?.gate === run.gate.id}
+    >
+      <div className={styles.gateHeading}>
+        <strong ref={reviewPrompt} tabIndex={-1}>
+          {run.gate.kind === 'review'
+            ? run.gate.startNextSession
+              ? '이번 세션을 마칠까요, 다음 세션을 시작할까요?'
+              : '검토 후 계속할까요?'
+            : 'Codex가 확인을 요청했습니다'}
+        </strong>
+        {reviewFile &&
         !run.gate.startNextSession &&
-        reviewFile && (
+        run.gate.kind === 'review' ? (
+          <details>
+            <summary>Review instructions</summary>
+            <p>{run.gate.text}</p>
+          </details>
+        ) : (
           <p>
-            승인 대상 · <strong>{reviewFile}</strong>
+            {run.gate.startNextSession
+              ? run.gate.repeatsSession
+                ? '반복 감지 · 이전 세션 ' +
+                  run.gate.repeatsSession.slice(0, 8) +
+                  '과 이번 회차의 소스와 화면 검사 결과가 같습니다. 승인하면 다음 회차에서 미달 항목을 다른 방법으로 점검합니다. Finish session은 현재 회차를 완료하고 Decline은 실행을 중단합니다.'
+                : '승인하면 이 계획으로 다음 회차를 시작합니다. Finish session은 현재 회차를 완료하고 Decline은 실행을 중단합니다.'
+              : run.gate.text}
           </p>
         )}
+      </div>
+      {run.gate.kind === 'review' && reviewFile && (
+        <div className={styles.reviewTarget}>
+          {!run.gate.startNextSession &&
+            reviewReady &&
+            preview &&
+            editing?.gate !== run.gate.id && (
+              <IconButton
+                icon={Pencil}
+                label="Edit document"
+                disabled={busy}
+                onClick={() =>
+                  setEditing({
+                    gate: run.gate!.id,
+                    original: preview.text,
+                    text: preview.text,
+                  })
+                }
+              />
+            )}
+          <span>
+            {run.gate.startNextSession ? '다음 회차 계획' : '승인 대상'} ·{' '}
+            <code>{reviewFile}</code> · v{run.summary.workflowVersion}
+          </span>
+        </div>
+      )}
       {run.gate.kind === 'review' &&
         !run.gate.startNextSession &&
         reviewReady &&
         preview &&
         preview.name === reviewFile &&
-        (editing?.gate === run.gate.id ? (
-          <div>
+        editing?.gate === run.gate.id && (
+          <div className={styles.reviewEdits}>
             <label>
               승인할 수정본
               <textarea
@@ -2295,24 +2339,11 @@ export function WorkflowStudio({
             )}
             {button('Cancel edits', () => setEditing(undefined), busy)}
           </div>
-        ) : (
-          button(
-            'Edit document',
-            () =>
-              setEditing({
-                gate: run.gate!.id,
-                original: preview.text,
-                text: preview.text,
-              }),
-            busy,
-          )
-        ))}
+        )}
       {run.gate.kind === 'review' ? (
         <div className={styles.buttons}>
           {run.results.length > 0 &&
-            ((!taskFocus && !run.gate.startNextSession) ||
-              preview?.name !== reviewFile ||
-              !reviewReady) &&
+            !reviewReady &&
             button(
               run.gate.startNextSession
                 ? 'View next session plan'
@@ -2320,12 +2351,15 @@ export function WorkflowStudio({
               () => showFile(run.results.at(-1)!),
               busy,
             )}
-          {run.gate.startNextSession && (
-            <p>
-              Finish session은 이번 회차를 완료합니다. Approve는 인계로 다음
-              회차를 시작하고, Decline은 실행을 중단합니다.
-            </p>
-          )}
+          <ActionButton
+            className={styles.declineReview}
+            disabled={busy || !connected}
+            onClick={() =>
+              decide({ gateId: run.gate!.id, decision: 'decline' })
+            }
+          >
+            Decline
+          </ActionButton>
           {run.gate.startNextSession &&
             button(
               'Finish session',
@@ -2339,7 +2373,7 @@ export function WorkflowStudio({
           <ActionButton
             ref={setReviewAction}
             type="button"
-            emphasis={run.gate.startNextSession ? 'secondary' : 'primary'}
+            emphasis="primary"
             onClick={() => decide({ gateId: run.gate!.id, decision: 'accept' })}
             disabled={
               busy ||
@@ -2348,17 +2382,17 @@ export function WorkflowStudio({
               editing?.gate === run.gate.id
             }
           >
+            {run.gate.startNextSession ? (
+              <ArrowRight size={16} aria-hidden="true" />
+            ) : (
+              <Check size={16} aria-hidden="true" />
+            )}
             {run.gate.startNextSession
               ? run.gate.repeatsSession
                 ? 'Start next session with a new approach'
                 : 'Approve and start next session'
               : 'Approve and continue'}
           </ActionButton>
-          {button(
-            'Decline',
-            () => decide({ gateId: run.gate!.id, decision: 'decline' }),
-            busy || !connected,
-          )}
         </div>
       ) : (
         <RunQuestionAnswer
@@ -2402,6 +2436,20 @@ export function WorkflowStudio({
             result={preview.text}
           />
         )}
+      {inbox && run && (
+        <a
+          href={
+            '#/runs/' +
+            run.summary.id +
+            '?file=' +
+            encodeURIComponent(preview.name)
+          }
+          aria-label="Open in Runs"
+          title="Open in Runs"
+        >
+          <ArrowUpRight size={18} aria-hidden="true" />
+        </a>
+      )}
       {canCompareResults && (
         <a
           href={'#/runs/' + run.summary.id + '/compare'}
@@ -2982,7 +3030,7 @@ export function WorkflowStudio({
                     />
                     {run.results.length > 0 &&
                       !showDocumentBrowser &&
-                      (!taskFocus || !showRunDetails) && (
+                      (separateBrowser || !showRunDetails) && (
                         <IconButton
                           icon={Search}
                           label="Search documents"
@@ -3025,7 +3073,7 @@ export function WorkflowStudio({
                       aria-controls="run-inspector"
                       aria-expanded={showRunDetails}
                       onClick={() => {
-                        if (taskFocus)
+                        if (compactPanels)
                           setDetailsRun(showRunDetails ? '' : run.summary.id);
                         else
                           setHiddenDetailsRun(
@@ -3393,10 +3441,10 @@ export function WorkflowStudio({
             />
           )}
           {surface === 'compare' && runId && (
-            <DocumentComparison key={runId} runId={runId} />
+            <DocumentComparison key={runId} runId={runId} name={runTitle} />
           )}
           {surface === 'master' && masterId && (
-            <MasterRun key={masterId} id={masterId} />
+            <MasterRun key={masterId} id={masterId} rows={rows} />
           )}
           {surface === 'monitor' && (
             <>
@@ -4880,12 +4928,13 @@ export function WorkflowStudio({
           )}
           {inbox && (
             <nav className={styles.inboxQueue} aria-label="Pending items">
-              <h2>Pending{pending ? ' · ' + pending.length : ''}</h2>
+              <h2>Pending {pending && <small>{pending.length}</small>}</h2>
               {pending?.length ? (
                 <ul role="list">
                   {pending.map((row) => {
-                    const GateIcon =
-                      row.gateKind === 'review'
+                    const GateIcon = row.gateStartsNextSession
+                      ? RefreshCw
+                      : row.gateKind === 'review'
                         ? ClipboardCheck
                         : MessageSquare;
                     return (
@@ -4898,13 +4947,27 @@ export function WorkflowStudio({
                               : undefined
                           }
                         >
-                          <GateIcon size={17} aria-hidden="true" />
-                          <span>
-                            <strong>{row.name}</strong>
-                            <small>
-                              {pendingStatus(row)} · v{row.workflowVersion}
-                            </small>
-                          </span>
+                          <FlowIcon name={row.name} />
+                          <strong>{row.name}</strong>
+                          <time
+                            dateTime={row.recordedAt}
+                            title={new Date(row.recordedAt).toLocaleString(
+                              'ko-KR',
+                            )}
+                          >
+                            {new Date(row.recordedAt).toLocaleTimeString(
+                              'ko-KR',
+                              {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hourCycle: 'h23',
+                              },
+                            )}
+                          </time>
+                          <small>
+                            <GateIcon size={14} aria-hidden="true" />
+                            {pendingStatus(row)} · v{row.workflowVersion}
+                          </small>
                         </a>
                       </li>
                     );
@@ -4936,6 +4999,7 @@ export function WorkflowStudio({
               className={styles.execution}
               aria-label="실행 상세"
               data-task-focus={taskFocus}
+              data-review-document={documentReview}
               data-form-active={Boolean(worksheet || hasForm)}
               data-details-open={showRunDetails}
             >
@@ -5044,7 +5108,7 @@ export function WorkflowStudio({
                   className={styles.documentWorkspace}
                   data-documents={showDocumentBrowser}
                 >
-                  {!taskFocus && !interviewOnly && run && (
+                  {separateBrowser && !interviewOnly && run && (
                     <div
                       className={styles.documentSidebar}
                       id="run-document-browser"
@@ -5194,6 +5258,12 @@ export function WorkflowStudio({
                           )
                         }
                       >
+                        {run && (
+                          <div className={styles.documentOrigin}>
+                            <FlowIcon name={runTitle} bare />
+                            {runTitle} · v{run.summary.workflowVersion}
+                          </div>
+                        )}
                         {preview.evidenceQuote && (
                           <blockquote aria-label="선택한 검사 근거">
                             {preview.evidenceQuote}
@@ -5217,10 +5287,7 @@ export function WorkflowStudio({
                       </RunDocumentReader>
                     )}
 
-                    {!worksheet &&
-                      taskFocus &&
-                      run?.gate?.kind === 'review' &&
-                      gateControls}
+                    {documentReview && gateControls}
                     {readingResult &&
                       chosenFile &&
                       !availableFile(chosenFile) && (
@@ -5298,7 +5365,7 @@ export function WorkflowStudio({
                     >
                       <p aria-live="polite">
                         {run
-                          ? `버전 ${run.summary.workflowVersion} · ${run.quotaRetryAt ? '한도 대기' : run.gate ? waitingRunLabels[run.gate.kind].status : runLabels[run.summary.status]}`
+                          ? `버전 ${run.summary.workflowVersion} · ${run.quotaRetryAt ? '한도 대기' : run.gate?.startNextSession ? '다음 회차 승인 대기' : run.gate ? waitingRunLabels[run.gate.kind].status : runLabels[run.summary.status]}`
                           : checkingRun
                             ? '실행 기록을 불러오는 중…'
                             : '선택한 실행이 없습니다.'}
@@ -5463,10 +5530,10 @@ export function WorkflowStudio({
                 {taskFocus && (
                   <>
                     {run?.gate && stopRunButton}
-                    {documentNavigation}
+                    {!separateBrowser && documentNavigation}
                   </>
                 )}
-                {!taskFocus && gateControls}
+                {!taskFocus && !documentReview && gateControls}
                 <RunHistory
                   onLastStep={setEndedStep}
                   openEvidence={(file, quote) => showFile(file, true, quote)}

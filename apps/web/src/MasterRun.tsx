@@ -1,6 +1,6 @@
 // Master run page for parallel development and integration.
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, GitBranch, GitMerge } from 'lucide-react';
+import { ArrowLeft, ChevronRight, GitBranch, GitMerge } from 'lucide-react';
 import {
   workflowIdSchema,
   type MasterPlan,
@@ -11,6 +11,7 @@ import {
   type RunView,
   type RunList,
 } from '@studio/contracts';
+import { FlowIcon, RunProgress, RunStatus } from './FlowSummary';
 import { localRequest } from './local-request';
 import styles from './MasterRun.module.css';
 
@@ -63,15 +64,6 @@ type Master = {
   gitQueue?: GitIntegrationEntry[];
   gitVerifiedHead?: string | null;
   gitPromotion?: GitPromotion | null;
-};
-const states: Record<RunView['summary']['status'], string> = {
-  queued: '시작 대기',
-  running: '실행 중',
-  waiting: '사용자 확인 대기',
-  failed: '실패',
-  stopped: '중단',
-  completed: '완료',
-  unknown: '상태 미확인',
 };
 const reports: Record<string, string> = {
   verified: '검증 통과',
@@ -317,7 +309,7 @@ function PromotionReview({
     </>
   );
 }
-export function MasterRun({ id }: { id: string }) {
+export function MasterRun({ id, rows }: { id: string; rows: RunList | null }) {
   const [data, setData] = useState<Master | null>(null),
     [error, setError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
@@ -405,26 +397,54 @@ export function MasterRun({ id }: { id: string }) {
             )}
           <div className={styles.wire} aria-label="병렬 실행 와이어">
             <div className={styles.endpoint}>
-              <GitBranch aria-hidden="true" /> 병렬 시작
+              <GitBranch aria-hidden="true" /> 병렬 시작 · 완료{' '}
+              {
+                data.children.filter(
+                  (c) => c.view.summary.status === 'completed',
+                ).length
+              }
+              /{data.children.length}
             </div>
             <ul className={styles.branches}>
               {data.children.map((child) => {
                 const task = data.plan.tasks.find((t) => t.id === child.taskId);
+                const row = rows?.find((r) => r.id === child.runId);
+                const { summary, gate, quotaRetryAt, results, worktree } =
+                  child.view;
+                const childRow = {
+                  ...summary,
+                  name: row?.name ?? task?.documents.output ?? child.taskId,
+                  quotaRetryAt,
+                  gateKind: gate?.kind,
+                  gateStartsNextSession: gate?.startNextSession,
+                };
                 return (
                   <li key={child.runId}>
                     <a className={styles.node} href={'#/runs/' + child.runId}>
-                      <strong>{task?.documents.output ?? child.taskId}</strong>
-                      <span>
-                        {child.taskId} · {states[child.view.summary.status]}
-                      </span>
-                      <small>{task?.doneWhen}</small>
-                      {child.view.worktree && (
-                        <small>
-                          작업 커밋 {child.view.worktree.head.slice(0, 12)}
-                        </small>
+                      <FlowIcon name={childRow.name} />
+                      <strong>
+                        {childRow.name}{' '}
+                        <small>v{summary.workflowVersion}</small>
+                      </strong>
+                      <RunStatus row={childRow} />
+                      {row?.progress && row.status === summary.status ? (
+                        <RunProgress row={row} />
+                      ) : (
+                        <small>문서 {results.length}개</small>
                       )}
-                      <ArrowUpRight size={15} aria-hidden="true" />
+                      <ChevronRight size={16} aria-hidden="true" />
                     </a>
+                    <details>
+                      <summary>
+                        {child.taskId}
+                        {task && ' · ' + task.documents.output}
+                      </summary>
+                      {row?.projectName && <p>{row.projectName}</p>}
+                      <p>{task?.doneWhen}</p>
+                      {worktree && (
+                        <p>작업 커밋 {worktree.head.slice(0, 12)}</p>
+                      )}
+                    </details>
                     {!data.stopped && active(child.view.summary.status) && (
                       <RunAction
                         path={'/runs/' + child.runId + '/stop'}

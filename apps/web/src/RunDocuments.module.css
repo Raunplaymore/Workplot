@@ -3,7 +3,7 @@
   margin-block: var(--run-tree-margin, 0.75rem 1rem);
   border: var(--run-frame-width, 1px) solid var(--border);
   border-radius: var(--run-frame-radius, 8px);
-  background: var(--page);
+  background: var(--run-pane-bar, var(--page));
 }
 
 .tree button,
@@ -38,7 +38,7 @@
 }
 
 .tree button[aria-pressed='true'] {
-  border-color: var(--selected-outline);
+  color: var(--focus);
 }
 
 .tree button[aria-disabled='true'] {
@@ -64,13 +64,19 @@
   background: var(--wash);
 }
 .tree .group {
-  font-weight: 620;
+  font-weight: 500;
 }
 
 .tree svg {
   flex: none;
 }
 
+.tree button.file {
+  font: var(--type-caption) var(--font-mono, monospace);
+}
+.file[aria-pressed='true'] svg {
+  color: inherit;
+}
 .file > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -80,7 +86,7 @@
 }
 
 .folder {
-  color: var(--document-wire);
+  color: var(--blue, var(--document-wire));
 }
 
 .chevron,
@@ -102,7 +108,7 @@ button[aria-expanded='true'] .chevron {
 }
 
 .children {
-  margin: 0 0 0.2rem 1rem;
+  margin: 0 0 0.2rem 0.7rem;
   padding: 0.25rem 0.4rem 0.25rem 0.6rem;
   border-inline-start: 1px solid var(--border);
   list-style: none;

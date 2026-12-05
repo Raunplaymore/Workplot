@@ -1,6 +1,6 @@
 .reader {
   min-width: 0;
-  background: var(--surface);
+  background: var(--page);
   border: var(--run-frame-width, 1px) solid var(--border);
   border-radius: var(--run-frame-radius, 8px);
 }
@@ -19,7 +19,7 @@
   border-bottom: 1px solid var(--border);
   border-start-start-radius: var(--run-frame-radius, 7px);
   border-start-end-radius: var(--run-frame-radius, 7px);
-  background: var(--run-pane-bar, var(--page));
+  background: var(--page);
 }
 
 .file {
@@ -33,7 +33,7 @@
 
 .file svg {
   flex: none;
-  color: var(--document-wire);
+  color: var(--focus);
 }
 
 .toolbar .file h2 {
@@ -42,7 +42,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--type-ui);
+  font: 550 var(--type-caption) var(--font-mono, monospace);
 }
 
 .tools {
@@ -76,10 +76,10 @@
 
 .content,
 .handoff {
-  max-width: 54rem;
+  max-width: 49rem;
   min-width: 0;
   margin-inline: auto;
-  padding: clamp(14px, 2.5cqw, 34px);
+  padding: clamp(20px, 6cqw, 46px) clamp(18px, 6.4cqw, 52px);
 }
 
 .content article > :first-child {
@@ -112,7 +112,7 @@
 }
 .summary strong {
   font-size: var(--type-caption);
-  color: var(--document-wire);
+  color: var(--focus);
 }
 .summary p {
   max-width: 70ch;
