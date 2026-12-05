@@ -45,6 +45,7 @@ export class RunnerError extends Error {
     public readonly exitSignal?: string,
     public readonly quotaRetryAt?: number,
     public readonly deadline?: DeadlineReason,
+    public readonly detail?: string,
   ) {
     super(reason);
   }
@@ -214,6 +215,10 @@ export function skillTrialPermissions(workspace: string, projectRoot: string) {
     '--disable',
     'request_permissions_tool',
   ];
+}
+
+function invalidOutput(detail: string) {
+  return new RunnerError('output', undefined, undefined, undefined, detail);
 }
 
 export async function runCodexJson(
@@ -457,14 +462,24 @@ export async function runCodexJson(
     if (signal.aborted) throw new RunnerError('cli');
     if (timedOut)
       throw new RunnerError('timeout', undefined, undefined, timedOut);
-    if (overflow) throw new RunnerError('output');
+    if (overflow)
+      throw invalidOutput(
+        'Codex가 반환한 이벤트가 응답 크기 제한을 초과했습니다.',
+      );
     const quotaAt = exitSignal ? undefined : quotaRetryTime(output);
     if (quotaAt) throw new RunnerError('quota', undefined, quotaAt);
     if (result.code !== 0) throw new RunnerError('cli', exitSignal);
     let text: string | undefined;
     let completed = false;
     for (const line of output.split('\n').filter(Boolean)) {
-      const event = JSON.parse(line);
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        throw invalidOutput(
+          'Codex 실행 기록에 읽을 수 없는 JSON 이벤트가 있습니다.',
+        );
+      }
       if (
         event.type === 'thread.started' &&
         typeof event.thread_id === 'string'
@@ -504,8 +519,17 @@ export async function runCodexJson(
           ['command_execution', 'file_change'].includes(event.item?.type)
         )
           continue;
-        if (!['agent_message', 'reasoning'].includes(event.item?.type))
-          throw new RunnerError('output');
+        if (event.item?.type === 'todo_list') continue;
+        if (!['agent_message', 'reasoning'].includes(event.item?.type)) {
+          const kind = event.item?.type;
+          const label =
+            typeof kind === 'string' && /^[a-z_]{1,48}$/.test(kind)
+              ? ` (${kind})`
+              : '';
+          throw invalidOutput(
+            'Codex 응답에 지원하지 않는 이벤트가 있습니다' + label + '.',
+          );
+        }
         if (
           event.type === 'item.completed' &&
           event.item.type === 'agent_message'
@@ -513,8 +537,16 @@ export async function runCodexJson(
           text = event.item.text;
       }
     }
-    if (!completed || !text) throw new RunnerError('output');
-    return JSON.parse(text);
+    if (!completed) throw invalidOutput('Codex 응답에 완료 이벤트가 없습니다.');
+    if (!text)
+      throw invalidOutput(
+        'Codex가 실행을 완료했지만 최종 응답을 반환하지 않았습니다.',
+      );
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw invalidOutput('Codex의 최종 응답을 JSON으로 읽을 수 없습니다.');
+    }
   } finally {
     await rm(cwd, { recursive: true, force: true }).catch(() => {});
   }

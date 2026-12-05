@@ -1811,7 +1811,7 @@ export function createRunService(
                 ? '4분 동안 Codex의 명령 성공 또는 파일 변경 완료 기록이 없어 개발 작업을 중단했습니다.'
                 : error.deadline === 'maximum'
                   ? 'Codex 개발 작업이 한 호출의 최대 실행 시간인 8분에 도달했습니다.'
-                  : failureText[reason]
+                  : (error.detail ?? failureText[reason])
             : error instanceof CommitCheckError
               ? error.summary
               : error instanceof AttachmentError
