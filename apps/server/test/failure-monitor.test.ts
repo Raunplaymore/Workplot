@@ -25,6 +25,16 @@ it.each([false, true])(
     const flow = installFailureMonitor(db, store),
       id = randomUUID();
     expect(installFailureMonitor(db, store)).toBe(flow);
+    const saved = store.workflow(flow);
+    const lesson = '저장된 최신 복구 지침';
+    const updated = store.updateWorkflow(flow, saved.version, {
+      ...saved.definition,
+      steps: saved.definition.steps.map((step) =>
+        step.kind === 'task' && step.id === 'diagnosis'
+          ? { ...step, instructions: lesson }
+          : step,
+      ),
+    });
     let originals = 0;
     const models: string[] = [];
     const runs = createRunService(
@@ -32,7 +42,8 @@ it.each([false, true])(
       {
         ready: async () => '1.0.0',
         async write(prompt) {
-          const step = JSON.parse(prompt).currentStepId;
+          const { currentStepId: step, instructions } = JSON.parse(prompt);
+          if (step === 'diagnosis') expect(instructions).toBe(lesson);
           if (step === 'original') {
             if (++originals === 1) throw new RunnerError('output');
           } else {
@@ -71,6 +82,9 @@ it.each([false, true])(
       await Promise.all([monitor.tick(), monitor.tick()]);
       const report = store.recoveryReport(id)!;
       expect(report.state).toBe('복구 실행 중');
+      expect(runs.view(report.repair).summary.workflowVersion).toBe(
+        updated.version,
+      );
       await vi.waitFor(() =>
         expect(runs.view(report.repair).summary.status).toBe(
           failRepair ? 'failed' : 'completed',

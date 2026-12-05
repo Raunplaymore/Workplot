@@ -2007,11 +2007,11 @@ export function createRunService(
         !s.master &&
         s.developmentTaskId &&
         store.worktree(s.developmentTaskId)?.ready;
-      const version = store.workflow(flow, 1);
+      const version = store.workflow(flow);
       const summary = store.recordRun(
         {
           workflowId: flow,
-          workflowVersion: 1,
+          workflowVersion: version.version,
           cliVersion: s.cliVersion,
           status: 'queued',
           sessionId: null,
