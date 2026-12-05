@@ -18,14 +18,17 @@ export function FlowChangeChat({
   disabled,
   chatDisabled,
   selectedStep,
+  open,
+  setOpen,
 }: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
   base: WorkflowDefinition;
   disabled: boolean;
   chatDisabled: boolean;
   selectedStep?: { title: string; openChat: () => void };
   apply: (definition: WorkflowDefinition) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [skill, setSkill] = useState<DesignSkill | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -137,20 +140,10 @@ export function FlowChangeChat({
           ) : null
         }
         error={error}
-        action={
-          selectedStep && (
-            <ActionButton
-              title={selectedStep.title}
-              disabled={chatDisabled}
-              onClick={() => {
-                setOpen(false);
-                selectedStep.openChat();
-              }}
-            >
-              Ask about step
-            </ActionButton>
-          )
+        switchScope={
+          selectedStep && !chatDisabled ? selectedStep.openChat : undefined
         }
+        otherTarget={selectedStep?.title}
       >
         {proposal && (
           <section className={styles.proposal} aria-label="Change proposal">

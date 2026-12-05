@@ -1,65 +1,88 @@
 .picker {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
-.picker > :is(input, select) {
+.picker input,
+.choice {
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  text-overflow: ellipsis;
+}
+.choice {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 4px;
+  border-radius: 6px;
+}
+.choice small,
+.choice svg {
+  color: var(--muted);
+}
+.choice strong {
+  overflow-wrap: anywhere;
+  font-size: var(--type-section);
+}
+.choice svg {
+  grid-area: 1 / 2 / 3;
+}
+.choice select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.choice:hover {
+  background: var(--surface);
+}
+.choice:focus-within {
+  outline: 2px solid var(--focus);
 }
 
 button.pickerButton {
   flex: none;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
+  background: transparent;
+  color: var(--muted);
 }
 
-.panels {
-  display: grid;
-  gap: 12px;
+.panels,
+.section,
+.content > * {
   min-width: 0;
 }
-
-.sections {
-  display: flex;
-  gap: 4px;
-  border-block-end: 1px solid var(--border);
+.section + .section {
+  border-top: 1px solid var(--border);
 }
-
-.sections button {
+.section > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
   min-height: 44px;
-  padding: 6px 10px;
+  padding: 8px 0;
   background: transparent;
   color: var(--muted);
   border: 0;
-  border-block-end: 2px solid transparent;
-  font: inherit;
-  font-size: var(--type-ui);
 }
-
-.sections button[aria-expanded='true'] {
-  border-block-end-color: var(--focus);
+.section > button[aria-expanded='true'] {
   color: var(--text);
   font-weight: 650;
 }
-
-.sections button:hover {
-  color: var(--text);
-  background: var(--wash);
+.section > button[aria-expanded='false'] svg:last-child {
+  margin-inline-start: auto;
 }
-
+.section > button:hover {
+  color: var(--focus);
+}
 .content:not([hidden]) {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   min-width: 0;
-}
-
-.content > * {
-  min-width: 0;
+  padding-bottom: 20px;
 }

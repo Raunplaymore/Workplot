@@ -21,12 +21,14 @@ type Action = 'draft' | 'export' | 'update';
 export function SkillAdaptation({
   target,
   active,
+  preview,
   updatePath,
   onUpdated,
   hasBindings,
 }: {
   target: SkillSubject & { digest: string };
   active: boolean;
+  preview: boolean;
   updatePath?: string;
   onUpdated: () => void;
   hasBindings: boolean;
@@ -146,8 +148,9 @@ export function SkillAdaptation({
       timeout: 100,
     });
   return (
-    <div className={styles.adaptation} hidden={!active}>
+    <div className={styles.adaptation} hidden={!active && !preview}>
       <form
+        hidden={!active}
         onSubmit={(event) => {
           event.preventDefault();
           if (request.trim()) void submit('draft');
@@ -183,9 +186,10 @@ export function SkillAdaptation({
               setCompare(true);
             }}
           >
-            <Split size={16} aria-hidden="true" /> Compare runs
+            <Split size={16} aria-hidden="true" />{' '}
+            {active ? 'Compare runs' : 'Compare A/B'}
           </button>
-          {updatePath && (
+          {active && updatePath && (
             <button
               type="button"
               disabled={Boolean(busy)}
@@ -197,7 +201,7 @@ export function SkillAdaptation({
               <History size={16} aria-hidden="true" /> Restore version
             </button>
           )}
-          {comparisonId && canApply && (
+          {active && comparisonId && canApply && (
             <button type="button" onClick={() => setComparisonId(undefined)}>
               Clear comparison
             </button>
@@ -248,7 +252,7 @@ export function SkillAdaptation({
           );
         })()}
       {busy === 'draft' && <p role="status">스킬 수정안을 작성하는 중…</p>}
-      {backupPath && (
+      {active && backupPath && (
         <div className={styles.skillConfirmation}>
           <p role="status">
             {restored
@@ -269,7 +273,7 @@ export function SkillAdaptation({
           </div>
         </div>
       )}
-      {draft && (
+      {active && draft && (
         <>
           <h4 ref={draftHeading} tabIndex={-1}>
             {draft.originalName}/SKILL.md

@@ -16,12 +16,14 @@ export type ChatTarget = {
 export function EditorChat({
   target,
   open,
+  openFlow,
   close,
   apply,
   currentPrompt,
 }: {
   target: ChatTarget;
   open: boolean;
+  openFlow: () => void;
   close: () => void;
   currentPrompt: string | null;
   apply: (value: string) => void;
@@ -109,6 +111,7 @@ export function EditorChat({
       title={title}
       target={target.label}
       open={open}
+      switchScope={title === 'Step chat' ? openFlow : undefined}
       close={close}
       messages={messages}
       value={request}

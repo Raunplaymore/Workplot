@@ -100,7 +100,13 @@ import {
   Scissors,
   Settings,
   Settings2,
-  SlidersHorizontal,
+  ScanLine,
+  Check,
+  AlignLeft,
+  FileText,
+  FileInput,
+  FileCheck2,
+  Split,
   Square,
   Trash2,
   Undo2,
@@ -122,6 +128,7 @@ import {
 import {
   Background,
   Controls,
+  useViewport,
   MarkerType,
   Position,
   ReactFlow,
@@ -204,6 +211,46 @@ function chain(steps: Step[]) {
 }
 function message(error: unknown) {
   return error instanceof Error ? error.message : '작업을 완료할 수 없습니다.';
+}
+
+function stepType(step: Step) {
+  if (step.kind === 'review') return 'User review';
+  if (step.workflowRef) return 'Linked flow · v' + step.workflowRef.version;
+  const role = step.agent === 'codex' ? 'Codex' : '담당 미지정';
+  const tool =
+    step.tool === 'market-calendar'
+      ? ' · 공식 웹 조회'
+      : step.tool === 'workplot-ui'
+        ? ' · 화면 작업본'
+        : '';
+  return 'AI task · ' + role + tool;
+}
+
+function StepIcon({ item, first }: { item: Step; first: boolean }) {
+  const Icon =
+    item.kind === 'review'
+      ? FileCheck2
+      : item.workflowRef
+        ? Workflow
+        : item.improvementRoutes
+          ? Split
+          : first
+            ? FileInput
+            : ScanLine;
+  return (
+    <span
+      className={styles.stepIcon}
+      data-kind={item.kind === 'review' ? 'review' : first ? 'input' : 'task'}
+      aria-hidden="true"
+    >
+      <Icon size={18} />
+    </span>
+  );
+}
+
+function ZoomPercent() {
+  const { zoom } = useViewport();
+  return <span className={styles.zoom}>{Math.round(zoom * 100)}%</span>;
 }
 
 function instructionPreview(instructions: string) {
@@ -645,6 +692,13 @@ export function WorkflowStudio({
     );
     if (dx || dy) void flow.current.setViewport({ x: x + dx, y: y + dy, zoom });
   }, [draft, nodeSizes]);
+  const mobileSelection = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    mobileSelection.current?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+    });
+  }, [surface, selected, properties, flowSettings]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   useLayoutEffect(() => {
     if (designTarget() && designTarget() !== saved?.id) return;
@@ -1779,24 +1833,31 @@ export function WorkflowStudio({
     id: item.id,
     data: {
       label: (
-        <>
-          <small>
-            {joined ? String(index + 1).padStart(2, '0') + ' / ' : ''}
-            {item.kind === 'review'
-              ? '사용자 검토'
-              : item.workflowRef
-                ? '워크플롯 ↗ v' + item.workflowRef.version
-                : item.agent === 'codex'
-                  ? 'Codex'
-                  : '담당 미지정'}
-            {item.kind === 'task' &&
-              item.tool === 'market-calendar' &&
-              ' · 공식 웹 조회'}
-            {item.kind === 'task' &&
-              item.tool === 'workplot-ui' &&
-              ' · 화면 작업본'}
-          </small>
-          <strong>{item.title || 'Untitled'}</strong>
+        <div
+          className={styles.nodeBody}
+          title={[
+            item.title,
+            stepType(item),
+            item.kind === 'task' && instructionPreview(item.instructions),
+          ]
+            .filter(Boolean)
+            .join('\n')}
+        >
+          <StepIcon item={item} first={index === 0} />
+          <div>
+            <strong>{item.title || 'Untitled'}</strong>
+            {item.kind === 'review' ? (
+              <code>User review</code>
+            ) : (
+              <>
+                <small className={styles.srOnly}>
+                  {stepType(item)} · Role ·{' '}
+                  {instructionPreview(item.instructions)}
+                </small>
+                {documentButton(item)}
+              </>
+            )}
+          </div>
           {item.kind === 'task' && item.improvementRoutes && (
             <div
               className={styles.routerPaths}
@@ -1806,25 +1867,12 @@ export function WorkflowStudio({
               <span>↘ 기능 개선</span>
             </div>
           )}
-          {item.kind === 'task' && (
-            <small
-              title={item.instructions.trim() || undefined}
-              style={{ display: 'block', overflowWrap: 'anywhere' }}
-            >
-              Role · {instructionPreview(item.instructions)}
-            </small>
-          )}
           {item.kind === 'task' && item.codexSkill && (
             <small className={styles.boundSkill} title={item.codexSkill.title}>
               ${item.codexSkill.title}
             </small>
           )}
-          {item.kind === 'review' ? (
-            <code>승인 후 계속</code>
-          ) : (
-            documentButton(item)
-          )}
-        </>
+        </div>
       ),
     },
     position: dragging?.id === item.id ? dragging.position : item.position,
@@ -1874,6 +1922,10 @@ export function WorkflowStudio({
       source: from,
       target: to,
       selected: selectedWire === from + ':' + to,
+      className:
+        !selectedWire && !flowSettings && (step?.id === from || step?.id === to)
+          ? styles.stepWire
+          : undefined,
       ariaLabel:
         titleFor(from) +
         (afterApproval ? ' → 승인 후 → ' : ' → ') +
@@ -1881,7 +1933,7 @@ export function WorkflowStudio({
       label: afterApproval ? '승인 후' : undefined,
       labelStyle: { fontSize: 12, fontWeight: 600 },
       interactionWidth: 28,
-      markerEnd: { type: MarkerType.ArrowClosed },
+      markerEnd: { type: MarkerType.Arrow, color: 'context-stroke' },
     };
   });
   const chosenWire = edges.find((edge) => edge.id === selectedWire);
@@ -1975,22 +2027,6 @@ export function WorkflowStudio({
   const startHint = startDisabledReason(!!saved?.definition.projectFolder);
   const saveDisabled = !connected || busy || (!!saved && !dirty);
   const saveTrigger = useRef<HTMLButtonElement>(null);
-  const saveButton = (
-    <ActionButton
-      className={styles.saveButton}
-      emphasis={!saved || dirty ? 'primary' : 'secondary'}
-      type="button"
-      aria-disabled={saveDisabled}
-      ref={saveTrigger}
-      aria-keyshortcuts="Meta+S Control+S"
-      title="Save flow (⌘S / Ctrl+S)"
-      onClick={() => {
-        if (!saveDisabled) save();
-      }}
-    >
-      <Save size={15} aria-hidden="true" /> Save
-    </ActionButton>
-  );
   const impactVersion = dirty
     ? (saved?.version ?? 0) + 1
     : saved && lastSaved?.id === saved.id && lastSaved.version === saved.version
@@ -2013,6 +2049,31 @@ export function WorkflowStudio({
             ? `Saved · v${saved.version}`
             : 'Unsaved'}
     </span>
+  );
+  const saveButton = (
+    <ActionButton
+      className={styles.saveButton}
+      emphasis={!saved || dirty ? 'primary' : 'secondary'}
+      type="button"
+      aria-disabled={saveDisabled}
+      aria-label="Save"
+      ref={saveTrigger}
+      aria-keyshortcuts="Meta+S Control+S"
+      title="Save flow (⌘S / Ctrl+S)"
+      onClick={() => {
+        if (!saveDisabled) save();
+      }}
+    >
+      {saved && !dirty ? (
+        <>
+          <Check size={15} aria-hidden="true" /> {saveStatus}
+        </>
+      ) : (
+        <>
+          <Save size={15} aria-hidden="true" /> Save
+        </>
+      )}
+    </ActionButton>
   );
   const actionIcons = {
     'Move earlier': ArrowLeft,
@@ -2500,6 +2561,7 @@ export function WorkflowStudio({
               key={target.key}
               target={target}
               open={openChat === target.key}
+              openFlow={() => setOpenChat('flow')}
               close={() => setOpenChat('')}
               currentPrompt={editable?.instructions ?? null}
               apply={(instructions) => {
@@ -2712,7 +2774,7 @@ export function WorkflowStudio({
             {surface === 'design' && !waitingForDesign && (
               <>
                 <div className={styles.headerSave}>
-                  {saveStatus}
+                  {(!saved || dirty) && saveStatus}
                   {saveButton}
                   <span
                     className={styles.startControl}
@@ -2759,10 +2821,7 @@ export function WorkflowStudio({
                     className={styles.versionImpact}
                     title={impactMessage}
                   >
-                    <span
-                      className={styles.versionImpactShort}
-                      aria-hidden="true"
-                    >
+                    <span aria-hidden="true">
                       {dirty ? '저장 시 · ' : ''}새 실행 v{impactVersion}
                     </span>
                     <span className={styles.versionImpactDetail}>
@@ -2814,14 +2873,6 @@ export function WorkflowStudio({
                     <ListTree size={16} aria-hidden="true" />
                     <span className={styles.editorToolLabel}>Flow list</span>
                   </button>
-                  {draft.projectFolder && (
-                    <ProjectStructure
-                      key={draft.projectFolder.folderKey}
-                      folder={draft.projectFolder}
-                      navigationBlocked={dirty}
-                      openStep={openWorkflow}
-                    />
-                  )}
                   <div className={styles.buttons} data-compact-tools>
                     <div className={styles.runOptions}>
                       <details
@@ -3674,12 +3725,56 @@ export function WorkflowStudio({
                 aria-label="와이어 편집기"
               >
                 <div id="workflow-wire-canvas" className={styles.canvas}>
-                  <div className={styles.canvasContent}>
+                  <div
+                    className={styles.canvasContent}
+                    data-grid={editorPreferences.grid}
+                  >
                     <div className={styles.canvasTitle}>
-                      <div>
-                        <small>플로우 설계</small>
-                        <h2>와이어 편집기</h2>
+                      <div className={styles.addRow}>
+                        <button
+                          type="button"
+                          aria-label="Add"
+                          title="선택한 단계 다음에 추가"
+                          disabled={busy || !joined || steps.length >= 32}
+                          onClick={() => add(newKind, chosenWire?.source)}
+                        >
+                          <Plus size={16} aria-hidden="true" />
+                          {newKind === 'task'
+                            ? 'Step'
+                            : newKind === 'review'
+                              ? 'Review'
+                              : 'AI review'}
+                        </button>
+                        <div title="추가할 단계 유형">
+                          <ChevronDown size={15} aria-hidden="true" />
+                          <select
+                            aria-label="추가할 단계 유형"
+                            value={newKind}
+                            disabled={busy}
+                            onChange={(event) =>
+                              setNewKind(event.target.value as typeof newKind)
+                            }
+                          >
+                            <option value="task">작업 단계</option>
+                            <option value="ai-review">AI 검토</option>
+                            <option value="review">사용자 검토</option>
+                          </select>
+                        </div>
                       </div>
+                      <IconButton
+                        icon={FolderOpen}
+                        label="My nodes"
+                        disabled={busy || !step || !joined}
+                        onClick={() => setShelf('browse')}
+                      />
+                      {draft.projectFolder && (
+                        <ProjectStructure
+                          key={draft.projectFolder.folderKey}
+                          folder={draft.projectFolder}
+                          navigationBlocked={dirty}
+                          openStep={openWorkflow}
+                        />
+                      )}
                       {chosenWire && (
                         <ActionMenuButton
                           label="Wire menu"
@@ -3734,19 +3829,16 @@ export function WorkflowStudio({
                           <Scissors size={16} aria-hidden="true" /> Disconnect
                         </button>
                       )}
-                      <button
+                      <IconButton
                         className={styles.canvasProperties}
+                        icon={PanelRight}
+                        alignTip="end"
                         onClick={() => setProperties(!properties)}
                         aria-expanded={properties}
-                        aria-label={
+                        label={
                           properties ? 'Hide properties' : 'Show properties'
                         }
-                      >
-                        <PanelRight size={16} aria-hidden="true" />{' '}
-                        <span>
-                          {properties ? 'Hide properties' : 'Show properties'}
-                        </span>
-                      </button>
+                      />
                     </div>
                     {!joined && (
                       <strong>
@@ -3866,9 +3958,14 @@ export function WorkflowStudio({
                         nodesDraggable={!busy}
                       >
                         {editorPreferences.grid && (
-                          <Background color="var(--border)" gap={24} />
+                          <Background color="var(--field-border)" gap={20} />
                         )}
-                        <Controls showInteractive={false} />
+                        <Controls
+                          showInteractive={false}
+                          orientation="horizontal"
+                        >
+                          <ZoomPercent />
+                        </Controls>
                       </ReactFlow>
                     </div>
                     <div className={styles.mobileSteps} aria-label="작업 순서">
@@ -3880,26 +3977,27 @@ export function WorkflowStudio({
                             </small>
                           )}
                           {path.map((item, i) => (
-                            <div key={item.id} style={{ minWidth: 0 }}>
+                            <div
+                              key={item.id}
+                              className={styles.mobileNode}
+                              ref={
+                                item.id === selected ? mobileSelection : null
+                              }
+                            >
                               <button
                                 aria-pressed={
                                   !flowSettings && item.id === step?.id
                                 }
-                                style={{
-                                  maxWidth: '100%',
-                                  whiteSpace: 'normal',
-                                  overflowWrap: 'anywhere',
-                                  textAlign: 'start',
-                                }}
                                 onClick={() => {
                                   inspect(item.id);
                                   stepPanel.current?.scrollTo({ top: 0 });
                                 }}
                               >
+                                <StepIcon item={item} first={i === 0} />
                                 <span>
                                   {i + 1}. {item.title || 'Untitled'}
                                   {item.kind === 'task' && (
-                                    <small>
+                                    <small className={styles.srOnly}>
                                       Role ·{' '}
                                       {instructionPreview(item.instructions)}
                                     </small>
@@ -3919,7 +4017,8 @@ export function WorkflowStudio({
                                     item.title + ' → ' + path[i + 1]!.title
                                   }
                                 >
-                                  ↓ {item.kind === 'review' && '승인 후'}
+                                  <span>↓</span>{' '}
+                                  {item.kind === 'review' && '승인 후'}
                                 </div>
                               )}
                             </div>
@@ -3931,7 +4030,9 @@ export function WorkflowStudio({
                   <div className={styles.canvasActions}>
                     <Dialog.Root>
                       <Dialog.Trigger asChild>
-                        <ActionButton>Brief</ActionButton>
+                        <ActionButton>
+                          <AlignLeft size={16} aria-hidden="true" /> Brief
+                        </ActionButton>
                       </Dialog.Trigger>
                       <WorkspaceDialogSurface title="Flow brief" compact>
                         <div className={styles.planBody}>
@@ -3990,6 +4091,8 @@ export function WorkflowStudio({
                     </Dialog.Root>
                     <FlowChangeChat
                       key={editSession}
+                      open={openChat === 'flow'}
+                      setOpen={(open) => setOpenChat(open ? 'flow' : '')}
                       base={draft}
                       chatDisabled={busy || !connected || !codexAvailable}
                       selectedStep={
@@ -4025,17 +4128,18 @@ export function WorkflowStudio({
                   >
                     <div className={styles.switches}>
                       <button
+                        aria-label="Step properties"
                         aria-pressed={!flowSettings}
                         onClick={() => setFlowSettings(false)}
                       >
-                        <SlidersHorizontal size={16} aria-hidden="true" /> Step
-                        properties
+                        Step
                       </button>
                       <button
+                        aria-label="Flow settings"
                         aria-pressed={flowSettings}
                         onClick={() => setFlowSettings(true)}
                       >
-                        <Workflow size={16} aria-hidden="true" /> Flow settings
+                        Flow
                       </button>
                     </div>{' '}
                     <fieldset className={styles.settings} disabled={busy}>
@@ -4177,6 +4281,8 @@ export function WorkflowStudio({
                           key={'picker:' + step.id}
                           value={step.id}
                           title={step.title}
+                          icon={<StepIcon item={step} first={index === 0} />}
+                          kind={stepType(step)}
                           select={inspect}
                           rename={(title) => replaceStep({ ...step, title })}
                           save={() => setShelf('save')}
@@ -4275,8 +4381,31 @@ export function WorkflowStudio({
                                     )}
                                   </fieldset>
                                 )}
-                              {step.kind === 'task' && saved && (
-                                <section aria-label="실행 결과">
+                              {step.kind === 'task' && (
+                                <section
+                                  className={styles.nodeIO}
+                                  aria-label="실행 결과"
+                                >
+                                  <span>Input</span>
+                                  <div>
+                                    {connectedInputs.length
+                                      ? connectedInputs.map((id) => (
+                                          <button
+                                            type="button"
+                                            key={id}
+                                            onClick={() => inspect(id)}
+                                            title={titleFor(id)}
+                                          >
+                                            <FileText
+                                              size={14}
+                                              aria-hidden="true"
+                                            />
+                                            <span>{id}.md</span>
+                                          </button>
+                                        ))
+                                      : '원본 자료'}
+                                  </div>
+                                  <span>Output</span>
                                   {documentButton(step)}
                                 </section>
                               )}
@@ -4742,36 +4871,6 @@ export function WorkflowStudio({
                             ) : undefined
                           }
                         />
-                      )}
-                      {!flowSettings && (
-                        <div className={styles.addRow}>
-                          <IconButton
-                            icon={FolderOpen}
-                            label="My nodes"
-                            className={styles.nodeShelfButton}
-                            disabled={!step || !joined}
-                            onClick={() => setShelf('browse')}
-                          />
-                          <select
-                            aria-label="추가할 단계 유형"
-                            value={newKind}
-                            onChange={(event) =>
-                              setNewKind(event.target.value as typeof newKind)
-                            }
-                          >
-                            <option value="task">작업 단계</option>
-                            <option value="ai-review">AI 검토</option>
-                            <option value="review">사용자 검토</option>
-                          </select>
-                          <button
-                            type="button"
-                            className={styles.primary}
-                            disabled={!joined || steps.length >= 32}
-                            onClick={() => add(newKind)}
-                          >
-                            <Plus size={16} aria-hidden="true" /> Add
-                          </button>
-                        </div>
                       )}
                     </fieldset>
                   </aside>

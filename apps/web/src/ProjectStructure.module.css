@@ -62,9 +62,9 @@
   flex: none;
 }
 .sidebar .row[aria-current='true'] {
-  background: var(--wash);
-  border-color: var(--border);
-  font-weight: 700;
+  background: var(--selection);
+  color: var(--focus);
+  font-weight: 600;
 }
 .header {
   display: flex;
@@ -268,18 +268,77 @@
   }
 }
 
-main :global([data-compact-tools]) > button.projectTrigger[aria-label] {
-  min-inline-size: 44px;
-  min-block-size: 44px;
+.skillMap {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 16rem);
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  margin-block: 1rem;
+  padding: 1.5rem 1rem;
+  background: radial-gradient(var(--border) 1px, transparent 1px) var(--rail);
+  background-size: 18px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
-.projectTrigger > span {
-  max-inline-size: 9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.skillMap strong,
+.skillMap .references .reference {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  min-width: 0;
+  font: var(--type-caption) var(--font-mono);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+  background: var(--surface);
 }
-@media (max-width: 660px) {
-  .projectTrigger > span {
+.skillMap strong {
+  background: var(--selection);
+  border-color: var(--focus);
+  position: relative;
+}
+.skillMap strong::after,
+.skillMap li::before {
+  content: '';
+  width: 16px;
+  border-top: 1px solid var(--wire);
+}
+.skillMap strong::after {
+  position: absolute;
+  left: 100%;
+}
+.skillMap svg {
+  flex: none;
+  color: var(--focus);
+}
+.skillMap li svg {
+  color: var(--blue);
+}
+.skillMap .references {
+  margin-inline-start: 16px;
+  border-inline-start: 1px solid var(--wire);
+  overflow: auto;
+  max-height: 180px;
+}
+.skillMap li {
+  gap: 0;
+  padding: 4px 4px 4px 0;
+}
+.skillMap li code {
+  color: var(--text);
+  min-width: 0;
+}
+.skillMap .references .reference:enabled:hover {
+  border-color: var(--focus);
+}
+@media (max-width: 540px) {
+  .skillMap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .skillMap strong::after {
     display: none;
   }
 }

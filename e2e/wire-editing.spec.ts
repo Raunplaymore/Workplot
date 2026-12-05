@@ -302,6 +302,33 @@ test('wire endpoints follow a dragged node and support reconnect, cancel, cycle 
   await expect(edge('review:revision')).toHaveCount(1);
 });
 
+test('expanded editing and both chat scopes keep their own drafts', async ({
+  page,
+}) => {
+  await prepareThreeStepDraft(page);
+  await page.goto('/#/design');
+  await page.getByRole('button', { name: 'Expand instructions' }).click();
+  const expanded = page.getByRole('dialog', { name: /^Prompt/ });
+  await expanded.getByRole('textbox').fill('첫 지침');
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('textbox', { name: 'Prompt', exact: true }),
+  ).toHaveValue('첫 지침');
+  const ask = page.getByRole('button', { name: 'Ask AI', exact: true });
+  await ask.click();
+  const flow = page.getByRole('dialog', { name: 'Flow chat' });
+  const step = page.getByRole('dialog', { name: 'Step chat' });
+  await flow.getByRole('textbox').fill('이 플로우의 자료');
+  await flow.getByRole('button', { name: 'Ask about step' }).click();
+  await step.getByRole('textbox').fill('첫 단계의 역할');
+  await step.getByRole('button', { name: 'Ask about flow' }).click();
+  await expect(flow.getByRole('textbox')).toHaveValue('이 플로우의 자료');
+  await flow.getByRole('button', { name: 'Ask about step' }).click();
+  await expect(step.getByRole('textbox')).toHaveValue('첫 단계의 역할');
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeFocused();
+});
+
 test('selected task instructions can be refined and applied without changing another task', async ({
   page,
 }) => {

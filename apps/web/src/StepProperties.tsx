@@ -1,5 +1,12 @@
 import { createContext, useId, useRef, useState, type ReactNode } from 'react';
-import { Check, X } from 'lucide-react';
+import {
+  Check,
+  ChevronsUpDown,
+  ChevronRight,
+  Cable,
+  Terminal,
+  X,
+} from 'lucide-react';
 import { ActionMenu, ActionMenuButton, type MenuPosition } from './ActionMenu';
 import { IconButton } from './IconButton';
 import styles from './StepProperties.module.css';
@@ -9,6 +16,8 @@ export const ConnectionsOpen = createContext(false);
 export function StepPicker({
   value,
   title,
+  kind,
+  icon,
   options,
   select,
   rename,
@@ -18,6 +27,8 @@ export function StepPicker({
 }: {
   value: string;
   title: string;
+  kind: string;
+  icon: ReactNode;
   options: ReactNode;
   select: (id: string) => void;
   rename: (title: string) => void;
@@ -36,14 +47,20 @@ export function StepPicker({
 
   return name === null ? (
     <div className={styles.picker}>
-      <select
-        ref={picker}
-        aria-label="편집할 단계"
-        value={value}
-        onChange={(event) => select(event.target.value)}
-      >
-        {options}
-      </select>
+      {icon}
+      <div className={styles.choice}>
+        <small>{kind}</small>
+        <strong aria-hidden="true">{title || 'Untitled'}</strong>
+        <ChevronsUpDown size={16} aria-hidden="true" />
+        <select
+          ref={picker}
+          aria-label="편집할 단계"
+          value={value}
+          onChange={(event) => select(event.target.value)}
+        >
+          {options}
+        </select>
+      </div>
       {!disabled && (
         <ActionMenuButton
           label="Step actions"
@@ -128,34 +145,33 @@ export function StepProperties({
   const prefix = useId();
   const [active, setActive] = useState('role');
   return (
-    <div className={styles.panels}>
-      <div className={styles.sections} role="group" aria-label="단계 속성 항목">
-        {sections.map(({ id, title }) => (
+    <div className={styles.panels} role="group" aria-label="단계 속성 항목">
+      {sections.map(({ id, title, content }) => (
+        <div className={styles.section} key={id}>
           <button
-            key={id}
             type="button"
             aria-expanded={active === id}
             aria-controls={prefix + '-' + id}
             onClick={() => setActive(id)}
           >
+            {id === 'connections' && <Cable size={16} aria-hidden="true" />}
+            {id === 'tools' && <Terminal size={16} aria-hidden="true" />}
             {title}
+            {active !== id && <ChevronRight size={15} aria-hidden="true" />}
           </button>
-        ))}
-      </div>
-      {sections.map(({ id, content }) => (
-        <div
-          key={id}
-          id={prefix + '-' + id}
-          className={styles.content}
-          hidden={active !== id}
-        >
-          {id === 'connections' ? (
-            <ConnectionsOpen.Provider value={active === id}>
-              {content}
-            </ConnectionsOpen.Provider>
-          ) : (
-            content
-          )}
+          <div
+            id={prefix + '-' + id}
+            className={styles.content}
+            hidden={active !== id}
+          >
+            {id === 'connections' ? (
+              <ConnectionsOpen.Provider value={active === id}>
+                {content}
+              </ConnectionsOpen.Provider>
+            ) : (
+              content
+            )}
+          </div>
         </div>
       ))}
     </div>

@@ -564,7 +564,6 @@
   margin: 0;
   flex: 1;
 }
-.canvasTitle h2,
 .docTitle h2 {
   font-size: var(--type-title);
   letter-spacing: -0.04em;
@@ -600,7 +599,7 @@
 }
 @media (min-width: 801px) {
   .editor[data-panel='true'] {
-    grid-template-columns: minmax(0, 1fr) 12px var(--design-panel-width, 40%);
+    grid-template-columns: minmax(0, 1fr) 12px var(--design-panel-width, 30%);
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: 'canvas divider properties';
   }
@@ -646,7 +645,8 @@
 }
 .canvas {
   position: relative;
-  background: light-dark(#f1f5ed, var(--page));
+  container: canvas / inline-size;
+  background: var(--page);
   min-height: 0;
   min-width: 0;
   overflow: hidden;
@@ -657,10 +657,19 @@
   height: 100%;
 }
 .canvasTitle {
-  justify-content: space-between;
-  padding: 15px 21px 5px;
+  position: absolute;
+  inset: 18px 20px auto;
+  z-index: 5;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: none;
 }
-.canvasTitle small,
+.canvasTitle > * {
+  pointer-events: auto;
+}
+.canvasTitle .canvasProperties {
+  margin-inline-start: auto;
+}
 .docTitle small,
 .inspector > small {
   font-size: var(--type-caption);
@@ -691,6 +700,103 @@
   border-radius: 0;
   background: transparent;
 }
+.graph :global(.react-flow__node) {
+  width: 180px;
+  padding: 14px 12px;
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: 11px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+}
+.graph :global(.react-flow__node.selected) {
+  background: var(--selection);
+  border-color: var(--focus);
+  outline: 3px solid color-mix(in srgb, var(--focus) 15%, transparent);
+}
+.graph :global(.react-flow__handle) {
+  background: var(--surface);
+  border: 1.5px solid var(--muted);
+  width: 10px;
+  height: 10px;
+}
+.graph :global(.selected .react-flow__handle) {
+  background: var(--focus);
+  border-color: var(--focus);
+}
+.graph :global(.react-flow__edge-textbg) {
+  fill: var(--page);
+}
+.graph :global(.react-flow__edge-text) {
+  fill: var(--text);
+}
+.nodeBody {
+  display: grid;
+  align-items: center;
+  min-height: 48px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 10px;
+}
+.nodeBody strong {
+  font-size: 14px;
+  font-weight: 620;
+  line-height: 1.35;
+  word-break: keep-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.nodeBody :is(.routerPaths, .boundSkill) {
+  grid-column: 1 / -1;
+}
+.stepIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  color: var(--focus);
+  background: color-mix(in srgb, currentColor 11%, var(--surface));
+  border-radius: 9px;
+}
+.stepIcon[data-kind='review'] {
+  color: var(--attention);
+}
+.stepIcon[data-kind='input'] {
+  color: var(--blue);
+}
+.graph :global(.react-flow__controls) {
+  align-items: center;
+  margin: 20px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: 9px;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 10%);
+}
+.graph :global(.react-flow__controls-button) {
+  background: transparent;
+  color: inherit;
+  width: 40px;
+  height: 42px;
+  padding: 12px;
+  border: 0;
+}
+.graph :global(.react-flow__controls-button:hover) {
+  color: var(--focus);
+}
+.zoom {
+  order: -1;
+  width: 38px;
+  text-align: center;
+  font: var(--type-caption) var(--font-mono);
+}
+.graph :global(.react-flow__controls-zoomout) {
+  order: -2;
+}
+.graph :global(.react-flow__controls-fitview) {
+  border-inline-start: 1px solid var(--border);
+}
 .mobileSteps {
   display: none;
 }
@@ -705,8 +811,13 @@
 .editor[data-panel='true'] > .canvas {
   grid-area: canvas;
 }
-.editorInspector {
+.inspector.editorInspector {
   grid-area: properties;
+  padding: 0 clamp(14px, 1.6vw, 24px) 24px;
+  background: var(--panel);
+}
+.editorInspector .settings {
+  margin: 0;
 }
 .headerSave,
 .headerActions {
@@ -718,51 +829,59 @@
   margin-inline-start: auto;
   flex: none;
 }
-.headerSave .saveButton {
-  width: 80px;
+.headerSave .version {
+  background: transparent;
+  padding: 0;
+}
+.headerSave .saveButton:has(.version) {
+  background: transparent;
+  border-color: transparent;
 }
 .headerActions {
   flex: 0 0 100%;
   flex-wrap: wrap;
 }
 .versionImpact {
-  flex-basis: 100%;
+  color: var(--muted);
+  white-space: nowrap;
 }
-.versionImpactShort {
-  display: none;
+.versionImpactDetail {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
-@media (min-width: 1120px) {
-  .header[data-editor='true'] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content max-content max-content;
-    column-gap: 10px;
-    padding-block: 7px;
-  }
-  .header[data-editor='true'] .identity {
-    grid-area: 1 / 1;
-  }
-  .header[data-editor='true'] .headerActions {
-    grid-area: 1 / 2;
-    flex-wrap: nowrap;
-  }
-  .header[data-editor='true'] .versionImpact {
-    grid-area: 1 / 3;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  .header[data-editor='true'] .versionImpactShort {
-    display: inline;
-  }
-  .header[data-editor='true'] .versionImpactDetail {
+@media (max-width: 1119px) {
+  .headerSave > .version {
     position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
+}
+@media (min-width: 801px) {
+  .header[data-editor='true'] .headerActions {
+    flex: none;
+    gap: 2px;
+  }
+  .header[data-editor='true'] .versionImpact {
+    order: 1;
+  }
   .header[data-editor='true'] .headerSave {
-    grid-area: 1 / 4;
+    order: 2;
     margin-inline-start: 0;
+  }
+  .headerActions .editorToolLabel {
+    display: none;
+  }
+  .workspace .headerActions :is(.workflowListTool, .buttons > button) {
+    padding: 6px;
+    min-height: 36px;
+    min-width: 36px;
+    border-color: transparent;
+    background: transparent;
   }
   .header[data-editor='true'] .recoveryNotice {
     max-inline-size: 10rem;
@@ -797,6 +916,42 @@
   display: grid;
   gap: 8px;
 }
+.promptEditor {
+  position: relative;
+  min-width: 0;
+}
+.promptEditor .expandPrompt {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  width: 40px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.expandPrompt:hover {
+  color: var(--focus);
+}
+.settings .promptEditor > label > textarea,
+.expandedPrompt textarea {
+  height: clamp(180px, 27dvh, 310px);
+  width: 100%;
+  color: var(--text);
+  background: var(--rail);
+  border: 1px solid var(--field-border);
+  border-radius: 9px;
+  font-weight: 400;
+  line-height: 1.76;
+  padding: 14px 16px;
+  word-break: keep-all;
+}
+.expandedPrompt textarea {
+  font-size: var(--type-reading);
+  height: 61dvh;
+}
 .promptActions {
   display: flex;
   align-items: center;
@@ -812,7 +967,7 @@
   margin: 18px 0 8px;
 }
 .mobileSteps button[aria-pressed='true'] {
-  background: light-dark(#e3edde, var(--selection));
+  background: var(--selection);
   border-color: var(--focus);
 }
 .settings {
@@ -1432,11 +1587,30 @@
     grid-template-rows: minmax(0, 1fr);
   }
   .editor[data-panel='true'] {
-    grid-template-rows: minmax(0, min(34%, 9rem)) minmax(0, 1fr);
+    grid-template-rows: minmax(0, min(38%, 16rem)) minmax(0, 1fr);
     grid-template-areas: 'canvas' 'properties';
   }
   .headerActions {
+    flex: 1 1 235px;
     gap: 4px;
+  }
+  .header[data-editor='true'] .identity {
+    flex-basis: calc(100% - 15rem);
+  }
+  .headerSave {
+    gap: 2px;
+  }
+  .headerSave .saveButton svg,
+  .headerSave .startControl svg {
+    display: none;
+  }
+  .versionImpact {
+    order: 1;
+    font-size: var(--type-caption);
+  }
+  .settings .promptEditor > label > textarea {
+    height: clamp(120px, 18dvh, 180px);
+    padding: 10px 12px;
   }
   .headerActions .buttons {
     width: auto;
@@ -1488,40 +1662,119 @@
     border-top: 1px solid var(--border);
     padding: 14px;
   }
+  .canvas {
+    display: flex;
+    flex-direction: column;
+  }
   .canvasContent {
+    flex: 1;
+    min-height: 0;
     overflow: auto;
-    background: inherit;
+  }
+  .canvasContent[data-grid='true'] {
+    background-image: radial-gradient(var(--border) 1px, transparent 1px);
+    background-size: 20px 20px;
   }
   .canvasTitle {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 5;
-    background: inherit;
-    min-height: 60px;
-    box-sizing: border-box;
+    position: relative;
+    inset: auto;
     gap: 6px;
-    padding: 8px 166px 8px 12px;
+    padding: 6px 12px;
   }
-  .workspace .canvasProperties {
-    flex: none;
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .canvasProperties span {
-    display: none;
-  }
-  .canvasTitle > div:first-child > small,
   .graph {
     display: none;
   }
   .mobileSteps {
     display: grid;
     gap: 4px;
-    padding: 3px 12px;
+    padding: 4px 12px 12px;
   }
-  .mobileSteps button {
-    font-size: var(--type-node-title);
-    text-align: left;
+  .mobileNode {
+    min-width: 0;
+    width: min(100%, 252px);
+    margin-inline: auto;
+  }
+  .mobileNode > button:first-child {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 10px;
+    text-align: start;
+    padding: 10px 14px;
+    font-weight: 600;
+    border-radius: 10px;
+  }
+  .mobileNode:has(.nodeFile) > button:first-child {
+    border-radius: 10px 10px 0 0;
+    border-bottom: 0;
+  }
+  .workspace .mobileNode button.nodeFile {
+    margin: 0;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 14px 8px 61px;
+    border: 1px solid var(--border);
+    border-top: 0;
+    border-radius: 0 0 10px 10px;
+    background: var(--surface);
+  }
+  .workspace .mobileNode [aria-pressed='true'] + button.nodeFile {
+    background: var(--selection);
+    border-color: var(--focus);
+  }
+  .pathArrow {
+    padding-block: 6px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .editor[data-panel='true'] .mobilePath {
+    display: flex;
+    overflow-x: auto;
+    align-items: center;
+    padding: 4px;
+  }
+  .editor[data-panel='true'] .mobileNode {
+    flex: none;
+    width: auto;
+    display: grid;
+    align-items: center;
+    grid-template-columns: 156px auto;
+    margin-inline: 0;
+  }
+  .editor[data-panel='true'] .mobileNode:only-child {
+    margin-inline: auto;
+  }
+  .editor[data-panel='true'] .mobileNode > button:first-child {
+    gap: 8px;
+    padding: 8px 10px;
+    word-break: keep-all;
+  }
+  .editor[data-panel='true']
+    .mobileNode
+    > button:first-child
+    > span:last-child {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .editor[data-panel='true'] .mobileNode button.nodeFile {
+    grid-column: 1;
+    padding-inline: 10px;
+    text-align: center;
+  }
+  .editor[data-panel='true'] .pathArrow {
+    grid-area: 1 / 2 / 3;
+    font-size: var(--type-caption);
+    width: 40px;
+  }
+  .editor[data-panel='true'] .pathArrow span {
+    display: block;
+    transform: rotate(-90deg);
+    font-size: var(--type-section);
+  }
+  .mobileNode:has([aria-pressed='true']) .pathArrow {
+    color: var(--focus);
   }
 
   .library {
@@ -1657,13 +1910,13 @@
 }
 .switches {
   display: flex;
-  gap: 4px;
-  margin-block-end: 12px;
+  gap: 20px;
+  margin-block-end: 20px;
   border-block-end: 1px solid var(--border);
 }
 .switches button {
-  min-height: 44px;
-  padding-inline: 8px;
+  min-height: 50px;
+  padding-inline: 2px;
   background: transparent;
   color: var(--muted);
   border: 0;
@@ -1677,20 +1930,37 @@
 }
 .addRow {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-}
-.addRow button {
-  flex: none;
-  white-space: nowrap;
-}
-.workspace .nodeShelfButton {
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  align-items: stretch;
   background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--field-border);
+  border-radius: 8px;
+}
+.workspace .canvasTitle .addRow button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding-inline: 12px;
+  white-space: nowrap;
+  border: 0;
+  font-weight: 600;
+}
+.addRow > div {
+  position: relative;
+  width: 32px;
+  display: grid;
+  place-items: center;
+  border-inline-start: 1px solid var(--border);
+  color: var(--muted);
+}
+.addRow > div:focus-within {
+  outline: 2px solid var(--focus);
+}
+.addRow select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 .editorSetup {
   flex: none;
@@ -1720,6 +1990,39 @@
   inset-inline-end: 19px;
   inset-block-end: 20px;
 }
+.canvasActions button[data-action-emphasis],
+.workspace .canvasTitle > button {
+  background: var(--surface);
+  border: 1px solid var(--field-border);
+  border-radius: 9px;
+}
+.canvasActions button:last-of-type:enabled {
+  color: var(--focus);
+}
+@container canvas (max-width: 450px) {
+  .graph :global(.react-flow__controls) {
+    margin: 12px;
+  }
+  .graph :global(.react-flow__controls-button) {
+    width: 32px;
+    padding: 9px;
+  }
+  .canvasActions {
+    inset-inline-end: 12px;
+    inset-block-end: 12px;
+  }
+  @media (min-width: 801px) {
+    .canvasTitle {
+      inset-inline: 12px;
+    }
+  }
+}
+@container canvas (max-width: 370px) {
+  .graph .zoom,
+  .canvasActions button:first-of-type svg {
+    display: none;
+  }
+}
 .graph
   :global(
     .react-flow__edge:is(.selected, :hover, :focus) .react-flow__edgeupdater
@@ -1728,6 +2031,9 @@
   stroke: var(--focus);
   stroke-width: 1.5;
   cursor: grab;
+}
+.graph .stepWire :global(.react-flow__edge-path) {
+  stroke: var(--focus);
 }
 .graph :global(.react-flow__edge.selected .react-flow__edge-path),
 .graph :global(.react-flow__edge:focus .react-flow__edge-path) {
@@ -1739,8 +2045,10 @@
     flex-shrink: 0;
   }
   .canvasActions {
-    inset-inline-end: 12px;
-    inset-block: 8px auto;
+    position: static;
+    justify-content: end;
+    padding: 4px 12px;
+    background: var(--page);
   }
 }
 
@@ -1907,40 +2215,69 @@
   display: block;
   background: transparent;
   border: 0;
+  margin-top: 4px;
   padding: 0;
   min-height: 0;
   max-width: 100%;
+  text-align: start;
+  color: var(--focus);
+  font: var(--type-node-meta) var(--font-mono);
+}
+.workspace button.nodeFile:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+.workspace button.nodeFile:hover:enabled span {
+  text-decoration: underline;
+}
+.workspace button.nodeFile span,
+.nodeIO button span {
+  display: block;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--focus);
-  font: inherit;
-  font-family: monospace;
-  text-decoration: underline;
-  cursor: pointer;
 }
-
-.workspace button.nodeFile span,
 .workspace button.nodeFile small {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.workspace button.nodeFile {
-  border-top: 1px solid var(--border);
   margin-top: 3px;
-  padding-top: 3px;
-  text-decoration: none;
-  text-align: start;
+  font-family: var(--font-ui);
+  color: var(--muted);
 }
-.workspace button.nodeFile:not(:disabled) span {
-  text-decoration: underline;
+.workspace .nodeBody button.nodeFile small {
+  display: none;
 }
-.workspace button.nodeFile small {
-  white-space: normal;
-  text-wrap: pretty;
-  font-family: inherit;
-  font-size: 0.9em;
+.nodeIO {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  color: var(--muted);
+}
+.nodeIO > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 6px;
+}
+.workspace .nodeIO button,
+.workspace .nodeIO button.nodeFile {
+  max-width: 100%;
+  justify-self: end;
+  margin: 0;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wash);
+  font: var(--type-caption) var(--font-mono);
+  color: var(--text);
+}
+.nodeIO > div button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.workspace .nodeIO button:enabled:hover {
+  color: var(--focus);
 }
 
 .runOptions summary {
@@ -1968,9 +2305,6 @@
   padding-block: 0.4rem;
 }
 @media (max-width: 350px) {
-  .canvasTitle h2 {
-    font-size: var(--type-section);
-  }
   .runOptions summary {
     padding-inline: 0.25rem;
     gap: 0.25rem;
@@ -2004,10 +2338,6 @@
 }
 .mobilePath small {
   display: block;
-}
-.pathArrow {
-  margin-inline-start: 12px;
-  font-weight: 600;
 }
 
 .startControl {
@@ -2152,11 +2482,6 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  .inspector.editorInspector {
-    background: var(--page);
-  }
-}
 .stepNavigation {
   display: flex;
   justify-content: space-between;

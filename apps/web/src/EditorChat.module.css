@@ -1,24 +1,25 @@
 .panel {
   box-sizing: border-box;
-  width: min(46rem, calc(100% - 24px));
-  height: min(46rem, calc(100dvh - 32px));
+  width: min(48rem, calc(100% - 24px));
+  height: min(40rem, calc(100dvh - 32px));
   max-width: none;
   max-height: none;
   padding: 0;
   overflow: hidden;
   color: var(--text);
-  background: var(--page);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 18px 72px rgb(0 0 0 / 28%);
   font: var(--type-ui)/1.55 var(--font-ui);
 }
 .panel::backdrop {
-  background: rgb(12 14 19 / 68%);
+  background: rgb(0 0 0 / 55%);
+  backdrop-filter: blur(3px);
 }
 .panel[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .header {
   display: flex;
@@ -39,18 +40,42 @@
 .header h2 {
   font-size: var(--type-section);
 }
-.header > div {
-  flex: 1;
-  min-width: 0;
-}
-.header p {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
 .header .close {
   flex: none;
   width: 44px;
   padding: 0;
+  border-color: transparent;
+}
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px clamp(12px, 3vw, 24px) 0;
+}
+.scope > div {
+  display: flex;
+  flex: none;
+  background: var(--rail);
+  border-radius: 8px;
+  padding: 3px;
+}
+.scope button {
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 16px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.scope button[aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--text);
+}
+.scope > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .thread {
   overflow: auto;
@@ -66,17 +91,21 @@
   max-width: min(90%, 60ch);
   min-width: 0;
   padding: 0.65rem 0.85rem;
-  border-inline-start: 2px solid var(--document-wire);
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
 }
 .message[data-role='user'] {
   justify-self: end;
   background: var(--wash);
-  border-inline-start: 0;
+  display: block;
   border-radius: 10px;
 }
 .message > strong {
-  font-size: var(--type-caption);
-  color: var(--muted);
+  color: var(--focus);
+}
+.message[data-role='user'] strong {
+  display: none;
 }
 .message[data-role='user'] p,
 .proposal p,
@@ -103,13 +132,13 @@
   padding: 0.85rem;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--page);
 }
 .proposal h3 {
   font-size: var(--type-ui);
 }
 .proposal > button {
-  justify-self: end;
+  justify-self: start;
 }
 .proposal pre {
   margin: 0.5rem 0;
@@ -127,8 +156,7 @@
 }
 .compose {
   padding: 0.75rem clamp(12px, 3vw, 24px);
-  border-block-start: 1px solid var(--border);
-  background: var(--page);
+  background: var(--surface);
 }
 .compose form div:has(> textarea:focus-visible) {
   outline: 2px solid var(--focus);

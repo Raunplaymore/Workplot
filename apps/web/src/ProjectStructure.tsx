@@ -14,7 +14,7 @@ import {
   FileCode2,
   FileText,
   Folder,
-  FolderTree,
+  Component,
   Info,
   Package,
   Search,
@@ -37,7 +37,7 @@ import { SkillAdaptation } from './SkillAdaptation';
 import { localRequest } from './local-request';
 import styles from './ProjectStructure.module.css';
 
-const icons = { skill: FileText, agent: Bot, plugin: Package, hook: Zap };
+const icons = { skill: Component, agent: Bot, plugin: Package, hook: Zap };
 type Selection = { entry: StructureEntry; file?: string };
 type Folder = NonNullable<WorkflowDefinition['projectFolder']>;
 
@@ -73,10 +73,8 @@ export function ProjectStructure({
         </button>
       ) : (
         <IconButton
-          icon={FolderTree}
+          icon={Component}
           label={'Project structure · ' + folder.folder}
-          indicator={folder.folder}
-          className={styles.projectTrigger}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={show}
@@ -408,6 +406,8 @@ function StructureBrowser({
 
   const markdown = Boolean(detail && /\.md$/i.test(detail.path));
   const canInspectDocument = markdown || Boolean(selection?.file || binding);
+  const showMap =
+    selection?.entry.kind === 'skill' && panel === 'source' && !raw;
   const text = detail?.text ?? '';
   const previewText =
     detail?.path.endsWith('/SKILL.md') || detail?.path === 'SKILL.md'
@@ -673,6 +673,7 @@ function StructureBrowser({
           {!binding && !selection.file && detail?.skillSource && (
             <SkillAdaptation
               active={panel === 'adapt'}
+              preview={panel === 'source' && !raw}
               updatePath={detail.skillUpdatePath}
               hasBindings={detail.usedIn.length > 0}
               onUpdated={() => setRetry((value) => value + 1)}
@@ -689,12 +690,6 @@ function StructureBrowser({
             <>
               {(!canInspectDocument || panel === 'details') && (
                 <code className={styles.path}>{detail.path}</code>
-              )}
-              {detail.skillDescription && !raw && panel === 'source' && (
-                <dl className={styles.hook}>
-                  <dt>When to use</dt>
-                  <dd>{detail.skillDescription}</dd>
-                </dl>
               )}
               {detail.hook && (
                 <dl className={styles.hook}>
@@ -766,9 +761,19 @@ function StructureBrowser({
                   </section>
                 )}
               {detail.relations.length > 0 &&
-                (!canInspectDocument || panel === 'details') && (
-                  <section className={styles.group} aria-label="References">
-                    <h4>References</h4>
+                (!canInspectDocument || panel === 'details' || showMap) && (
+                  <section
+                    className={showMap ? styles.skillMap : styles.group}
+                    aria-label="References"
+                  >
+                    {showMap ? (
+                      <strong>
+                        <Component size={16} aria-hidden="true" />
+                        {detail.path.split('/').at(-1)}
+                      </strong>
+                    ) : (
+                      <h4>References</h4>
+                    )}
                     <ul className={styles.references}>
                       {detail.relations.map((ref, index) => (
                         <li key={index}>
@@ -778,26 +783,38 @@ function StructureBrowser({
                             disabled={!ref.available}
                             onClick={() => openFile(ref.file)}
                           >
-                            <span>{ref.command ?? ref.label}</span>
+                            {showMap ? (
+                              <FileText size={16} aria-hidden="true" />
+                            ) : (
+                              <span>{ref.command ?? ref.label}</span>
+                            )}
                             <code>{ref.file}</code>
                             {!ref.available && <small>Unavailable</small>}
                           </button>
-                          <IconButton
-                            icon={FileCode2}
-                            label={'View declaration at line ' + ref.line}
-                            onClick={() => {
-                              setRaw(true);
-                              if (line === ref.line)
-                                highlighted.current?.focus();
-                              setLine(ref.line);
-                              setPanel('source');
-                            }}
-                          />
+                          {!showMap && (
+                            <IconButton
+                              icon={FileCode2}
+                              label={'View declaration at line ' + ref.line}
+                              onClick={() => {
+                                setRaw(true);
+                                if (line === ref.line)
+                                  highlighted.current?.focus();
+                                setLine(ref.line);
+                                setPanel('source');
+                              }}
+                            />
+                          )}
                         </li>
                       ))}
                     </ul>
                   </section>
                 )}
+              {detail.skillDescription && !raw && panel === 'source' && (
+                <dl className={styles.hook}>
+                  <dt>When to use</dt>
+                  <dd>{detail.skillDescription}</dd>
+                </dl>
+              )}
               {!detail.hook && panel === 'source' && (
                 <div
                   id={bodyId}

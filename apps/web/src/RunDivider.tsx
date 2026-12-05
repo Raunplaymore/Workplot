@@ -18,7 +18,7 @@ function preference(storageKey: string, defaultSize: number, pixels: boolean) {
 
 const panels = {
   editor: {
-    defaultSize: 0.4,
+    defaultSize: 0.3,
     storageKey: editorPanelWidthKey,
     property: '--design-panel-width',
     label: '와이어와 속성 패널 사이 너비 조절',

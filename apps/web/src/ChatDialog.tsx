@@ -18,7 +18,8 @@ export function ChatDialog(
     messages: ChatMessage[];
     busy: boolean;
     error: string;
-    action?: ReactNode;
+    switchScope?: () => void;
+    otherTarget?: string;
     children?: ReactNode;
   } & (
     | { composer: ReactNode }
@@ -33,7 +34,8 @@ export function ChatDialog(
     messages,
     busy,
     error,
-    action,
+    switchScope,
+    otherTarget,
     children,
   } = props;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -59,11 +61,7 @@ export function ChatDialog(
       }}
     >
       <header className={styles.header}>
-        <div>
-          <h2>{title}</h2>
-          <p>{target}</p>
-        </div>
-        {action}
+        <h2>Ask AI</h2>
         <ActionButton
           className={styles.close}
           aria-label="Close"
@@ -73,6 +71,30 @@ export function ChatDialog(
           <X size={18} aria-hidden="true" />
         </ActionButton>
       </header>
+      <div className={styles.scope}>
+        {open && switchScope ? (
+          <div role="group" aria-label="Chat scope">
+            {['Step', 'Flow'].map((scope) => {
+              const current = title === scope + ' chat';
+              return (
+                <button
+                  type="button"
+                  key={scope}
+                  title={current ? target : otherTarget}
+                  aria-pressed={current}
+                  aria-label={'Ask about ' + scope.toLowerCase()}
+                  onClick={current ? undefined : switchScope}
+                >
+                  {scope}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <strong>{title.replace(' chat', '')}</strong>
+        )}
+        <span title={target}>{target}</span>
+      </div>
       <div className={styles.thread}>
         <div role="log" aria-label="Conversation" className={styles.messages}>
           {messages.map((message, index) => (

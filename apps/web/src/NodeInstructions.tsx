@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { Maximize } from 'lucide-react';
+import { WorkspaceDialogSurface } from './WorkspaceDialogSurface';
 import { ActionButton } from './ActionButton';
 import { localRequest } from './local-request';
 import styles from './WorkflowStudio.module.css';
@@ -70,18 +73,31 @@ export function NodeInstructions({
       if (!controller.signal.aborted) setPending(false);
     }
   }
+  const prompt = (
+    <textarea
+      aria-label="Prompt"
+      placeholder="AI가 어떤 자료로 무엇을 하고, 어떤 결과를 내야 하는지 적어 주세요."
+      rows={5}
+      maxLength={8000}
+      value={value}
+      onChange={(e) => change(e.target.value)}
+    />
+  );
   return (
     <div className={styles.promptEditor}>
-      <label>
-        <span className={styles.srOnly}>Prompt</span>
-        <textarea
-          placeholder="AI가 어떤 자료로 무엇을 하고, 어떤 결과를 내야 하는지 적어 주세요."
-          rows={5}
-          maxLength={8000}
-          value={value}
-          onChange={(e) => change(e.target.value)}
-        />
-      </label>
+      <Dialog.Root>
+        <Dialog.Trigger
+          className={styles.expandPrompt}
+          aria-label="Expand instructions"
+          title="Expand instructions"
+        >
+          <Maximize size={16} aria-hidden="true" />
+        </Dialog.Trigger>
+        <WorkspaceDialogSurface title={'Prompt · ' + title}>
+          <div className={styles.expandedPrompt}>{prompt}</div>
+        </WorkspaceDialogSurface>
+      </Dialog.Root>
+      <label>{prompt}</label>
       <div className={styles.promptActions}>
         <ActionButton
           aria-expanded={refining}
