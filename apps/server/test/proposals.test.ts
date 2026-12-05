@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   buildProposal,
+  buildFlowEditChatReply,
   buildNewProposal,
   proposalRequestSchema,
   workflowDefinitionSchema,
@@ -299,4 +300,39 @@ test('removing steps reconnects surviving stages and clears removed inputs', () 
     expect(() =>
       buildProposal(expanded.definition, { ...patch, removals }),
     ).toThrow();
+});
+
+test('flow chat separates an answer, a clarification and an actionable change', () => {
+  const noEdits = {
+    clarification: '',
+    removals: [],
+    additions: [],
+    inputs: [],
+    instructions: [],
+    goal: null,
+    doneWhen: null,
+  };
+  expect(
+    buildFlowEditChatReply(base, {
+      ...noEdits,
+      answer: '검토 단계가 있습니다.',
+    }),
+  ).toEqual({ kind: 'answer', text: '검토 단계가 있습니다.' });
+  expect(
+    buildFlowEditChatReply(base, {
+      ...noEdits,
+      answer: '',
+      clarification: '어느 단계를 고칠까요?',
+    }),
+  ).toEqual({ kind: 'question', text: '어느 단계를 고칠까요?' });
+  expect(
+    buildFlowEditChatReply(base, { ...noEdits, ...edits, answer: '' }),
+  ).toMatchObject({ kind: 'proposal' });
+  expect(() =>
+    buildFlowEditChatReply(base, {
+      ...noEdits,
+      ...edits,
+      answer: '답변과 변경 혼합',
+    }),
+  ).toThrow('ambiguous chat response');
 });

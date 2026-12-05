@@ -42,11 +42,22 @@ const clarificationTurn = z.strictObject({
 export type ClarificationTurn = z.infer<typeof clarificationTurn>;
 const clarifications = z.array(clarificationTurn).min(1).optional();
 
+const editorMessages = z
+  .array(
+    z.strictObject({
+      role: z.enum(['user', 'assistant']),
+      text: z.string().trim().min(1).max(12000),
+    }),
+  )
+  .min(1)
+  .max(12);
+
 export const proposalRequestSchema = z.union([
   z.strictObject({
     request: z.string().trim().min(1).max(2000),
     definition: workflowDefinitionSchema,
     designSkill: designSkillRefSchema.optional(),
+    messages: editorMessages.optional(),
     clarifications,
   }),
   z.strictObject({
@@ -190,12 +201,14 @@ export function proposalOutputSchema(
   clarified = false,
   hasSelectedSkill = false,
   harness = false,
+  chat = false,
 ) {
+  const edit = hasSelectedSkill ? skillEdits : edits;
   return z.toJSONSchema(
     mode === 'edit'
-      ? hasSelectedSkill
-        ? skillEdits
-        : edits
+      ? chat
+        ? edit.extend({ answer: z.string().max(12000) })
+        : edit
       : newFlowSchema(clarified, harness),
     {
       target: 'draft-7',
@@ -211,6 +224,39 @@ export const proposalResponseSchema = z.discriminatedUnion('kind', [
     harness: harnessAdvice.optional(),
   }),
 ]);
+
+export const flowEditChatResponseSchema = z.union([
+  proposalResponseSchema,
+  z.strictObject({
+    kind: z.literal('answer'),
+    text: z.string().trim().min(1).max(12000),
+  }),
+]);
+
+export function buildFlowEditChatReply(
+  base: WorkflowDefinition,
+  raw: unknown,
+  selectedSkill?: TaskSkill,
+): z.infer<typeof flowEditChatResponseSchema> {
+  const edit = selectedSkill ? skillEdits : edits;
+  const { answer, ...patch } = edit
+    .extend({ answer: z.string().trim().max(12000) })
+    .parse(raw);
+  if (!answer) return buildProposal(base, patch, selectedSkill);
+  if (
+    patch.clarification.trim() ||
+    patch.removals.length ||
+    patch.additions.length ||
+    patch.inputs.length ||
+    patch.instructions.length ||
+    patch.goal ||
+    patch.doneWhen ||
+    ('skillStepId' in patch && patch.skillStepId)
+  ) {
+    throw new Error('ambiguous chat response');
+  }
+  return { kind: 'answer', text: answer };
+}
 
 export function buildProposal(
   base: WorkflowDefinition,

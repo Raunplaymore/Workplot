@@ -57,6 +57,7 @@ import {
   proposalRequestSchema,
   proposalOutputSchema,
   buildProposal,
+  buildFlowEditChatReply,
   buildNewProposal,
   workflowPlan,
   versionSchema,
@@ -1063,6 +1064,7 @@ export function registerStudioRoutes(
         return reply.code(400).send({ error: 'invalid_workflow' });
       const { request: instruction, clarifications } = body.data;
       const clarified = !!clarifications?.length;
+      const messages = 'messages' in body.data ? body.data.messages : undefined;
       const guided =
         'reviewBeforeRevision' in body.data &&
         body.data.reviewBeforeRevision === true;
@@ -1126,7 +1128,15 @@ export function registerStudioRoutes(
           }),
           task: !definition
             ? '새 플로우의 한국어 이름과 단계를 실행 순서대로 제안하세요. 설계에 확인이 필요하면 clarification에 질문을 쓰고 name과 steps를 비우세요. 설계가 가능하면 clarification은 빈 문자열입니다.'
-            : '기존 플로우의 변경안만 제안하세요. additions의 after는 삽입할 위치의 기존 단계 ID이고 새 ID는 고유한 영문 소문자입니다. 검토 단계 추가는 after, id, title, kind=review만 씁니다. 삭제는 removals, 문서 연결 변경은 inputs에 대상과 필요한 모든 선행 작업 ID, 작업 지침 변경은 instructions에 stepId와 새 지침 전문을 넣으세요. 삭제된 단계의 입력 연결은 제거됩니다. goal과 doneWhen은 바꿀 때만 지정하세요. 확인 질문이면 모든 변경을 비우고, 변경안이면 clarification을 비우세요.',
+            : (messages
+                ? '플로우 관련 대화를 이어가세요. 변경 요청에는 변경안을 제안하세요. '
+                : '기존 플로우의 변경안만 제안하세요. ') +
+              'additions의 after는 삽입할 위치의 기존 단계 ID이고 새 ID는 고유한 영문 소문자입니다. 검토 단계 추가는 after, id, title, kind=review만 씁니다. 삭제는 removals, 문서 연결 변경은 inputs에 대상과 필요한 모든 선행 작업 ID, 작업 지침 변경은 instructions에 stepId와 새 지침 전문을 넣으세요. 삭제된 단계의 입력 연결은 제거됩니다. goal과 doneWhen은 바꿀 때만 지정하세요. 확인 질문이면 모든 변경을 비우고, 변경안이면 clarification을 비우세요.',
+          ...(messages && {
+            messages,
+            conversationPolicy:
+              '마지막 사용자 메시지를 이전 대화에 이어 처리하세요. 설명이나 평가를 요청하면 answer에 답변을 쓰고 clarification과 모든 변경 항목은 비우세요. 대상이나 적용 여부를 판단할 정보가 실제로 빠졌을 때만 clarification에 질문을 쓰세요. 사용자가 변경을 요청하면 answer와 clarification을 비우고 변경안을 반환하세요. 이전 AI 제안은 승인된 변경이 아닙니다.',
+          }),
           ...(guided && {
             selectedWorkflow:
               '사용자가 초안 → 내 승인 → 수정안 비교 방식을 선택했습니다. 업무 목표가 구체적이면 이 순서의 세 단계를 설계하세요. 첫 task는 제공된 원본 자료를 사용해 간략한 목록형 초안을 작성합니다. 둘째 review에서 승인받습니다. 마지막 task는 첫 task의 ID만 inputFrom에 넣고 승인된 초안을 요청한 형식의 수정본으로 고치며 사실을 보존합니다. 원본 자료는 실행 전 사용자가 선택합니다.',
@@ -1169,10 +1179,13 @@ export function registerStudioRoutes(
             clarified,
             !!selectedSkill,
             harness,
+            !!messages,
           ),
         );
         return definition
-          ? buildProposal(definition, raw, selectedSkill)
+          ? messages
+            ? buildFlowEditChatReply(definition, raw, selectedSkill)
+            : buildProposal(definition, raw, selectedSkill)
           : buildNewProposal(instruction, raw, clarified, guided, harness);
       });
     });
