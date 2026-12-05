@@ -6,11 +6,12 @@ import { openTimeoutHistory } from './timeout-history.js';
 import { prepareFailureMonitor } from './failure-monitor.js';
 import { openGitQueue } from './git-queue-store.js';
 import type { Reference } from './request-files.js';
-import { expandWorkflow } from './linked-workflow.js';
+import { expandWorkflow, InvalidWorkflowLink } from './linked-workflow.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import {
   masterPlanSchema,
+  orderedSteps,
   type RunMaterial,
   type GitTarget,
   runInputSchema,
@@ -21,6 +22,7 @@ import {
   type ReviewReceipt,
   type RetryCheckpoint,
   type PausedReview,
+  workflowDefinitionSchema,
   workflowListSchema,
   workflowVersionSchema,
   type WorkflowDefinition,
@@ -87,6 +89,7 @@ export function openStudioStore(db: Database.Database) {
   }
   const library = db.prepare(`
     SELECT w.id, w.version, w.saved_at AS savedAt, json_extract(w.definition,'$.name') AS name,
+           w.definition, json_extract(w.definition,'$.projectFolder.service') AS projectName,
            json_extract(w.definition,'$.project') AS project, json_extract(w.definition,'$.tags') AS tags,
            coalesce(json_extract(w.definition,'$.goal'),'') AS goal, coalesce(l.location,'active') AS location, f.workflow_id IS NOT NULL AS favorite
     FROM workflow_versions w JOIN (SELECT id,max(version) AS version FROM workflow_versions GROUP BY id) latest USING (id,version)
@@ -190,7 +193,9 @@ export function openStudioStore(db: Database.Database) {
   const listRuns = db.prepare(`
     SELECT r.id, r.workflow_id AS workflowId, r.workflow_version AS workflowVersion,
       coalesce(nullif(json_extract(r.record,'$.material.name'),''),json_extract(w.definition, '$.name')) AS name,
-      coalesce(json_extract(r.record,'$.summary.requestFiles.gitTarget.service'),json_extract(w.definition,'$.projectFolder.service')) AS projectName,
+      json_extract(w.definition, '$.name') AS flowName,
+      json_extract(r.record, '$.retry.stepId') AS retryStep,
+      coalesce(json_extract(r.record,'$.summary.requestFiles.gitTarget.service'),json_extract(w.definition,'$.projectFolder.service'),json_extract(w.definition,'$.project')) AS projectName,
       coalesce(json_extract(r.record,'$.summary.requestFiles.gitTarget.branch'),json_extract(w.definition,'$.projectFolder.branch')) AS projectBranch,
       json_extract(r.record, '$.summary.recordedAt') AS recordedAt,
       json_extract(r.record, '$.summary.status') AS status,
@@ -203,6 +208,87 @@ export function openStudioStore(db: Database.Database) {
     FROM runs r JOIN workflow_versions w ON w.id = r.workflow_id AND w.version = r.workflow_version
     ORDER BY recordedAt DESC, r.rowid DESC
   `);
+  const stepIds = new Map<string, string[]>();
+  const runVersions = db.prepare(`
+    WITH selected AS (
+      SELECT w.id, w.version, w.definition FROM json_each(?) k
+      JOIN workflow_versions w ON w.id=json_extract(k.value,'$[0]') AND w.version=json_extract(k.value,'$[1]')
+    )
+    SELECT * FROM selected UNION ALL
+    SELECT w.id, w.version, w.definition FROM selected s, json_each(s.definition,'$.steps') step
+    JOIN workflow_versions w ON w.id=json_extract(step.value,'$.workflowRef.id')
+      AND w.version=json_extract(step.value,'$.workflowRef.version')
+  `);
+  function runRows(currentStep?: (id: string) => string | null | undefined) {
+    const rows = listRuns.all() as {
+      id: string;
+      workflowId: string;
+      workflowVersion: number;
+      status: string;
+      retryStep: string | null;
+    }[];
+    const missing = new Map<string, [string, number]>();
+    for (const row of rows) {
+      const key = row.workflowId + '/' + row.workflowVersion;
+      if (!stepIds.has(key))
+        missing.set(key, [row.workflowId, row.workflowVersion]);
+    }
+    if (missing.size) {
+      const records = runVersions.all(
+        JSON.stringify([...missing.values()]),
+      ) as {
+        id: string;
+        version: number;
+        definition: string;
+      }[];
+      const versions = new Map<string, WorkflowDefinition>();
+      for (const { id, version, definition } of records) {
+        const key = id + '/' + version;
+        if (versions.has(key)) continue;
+        const parsed = workflowDefinitionSchema.safeParse(
+          JSON.parse(definition),
+        );
+        if (parsed.success) versions.set(key, parsed.data);
+      }
+      for (const [key, [id]] of missing) {
+        const definition = versions.get(key);
+        if (!definition) continue;
+        try {
+          const expanded = expandWorkflow(id, definition, (id, version) => {
+            const child = versions.get(id + '/' + version);
+            if (!child) throw new InvalidWorkflowLink();
+            return { definition: child };
+          });
+          stepIds.set(
+            key,
+            orderedSteps(expanded).map((step) => step.id),
+          );
+        } catch (error) {
+          if (!(error instanceof InvalidWorkflowLink)) throw error;
+        }
+      }
+    }
+    return runListSchema.parse(
+      rows.map(({ retryStep, ...row }) => {
+        const steps = stepIds.get(row.workflowId + '/' + row.workflowVersion);
+        if (!steps || row.status === 'unknown') return row;
+        const step =
+          currentStep?.(row.id) ?? (row.status === 'failed' ? retryStep : null);
+        const completed =
+          row.status === 'completed'
+            ? steps.length
+            : step
+              ? steps.indexOf(step)
+              : -1;
+        return {
+          ...row,
+          ...(completed >= 0 && {
+            progress: { total: steps.length, completed },
+          }),
+        };
+      }),
+    );
+  }
   db.exec(`CREATE TABLE IF NOT EXISTS session_requests (
     id TEXT PRIMARY KEY, run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
     text TEXT NOT NULL
@@ -708,12 +794,24 @@ export function openStudioStore(db: Database.Database) {
     ).immediate,
     listLibrary: () =>
       library.all().map((row) => {
-        const { project, tags, favorite, ...entry } = row as Record<
+        const { definition, project, tags, favorite, ...entry } = row as Record<
           string,
           unknown
         >;
         return {
           ...entry,
+          structure: orderedSteps(JSON.parse(definition as string)).map(
+            (step) =>
+              step.kind === 'review'
+                ? step.startNextSession
+                  ? 'session'
+                  : 'review'
+                : step.workflowRef
+                  ? 'linked'
+                  : step.questionSet?.length
+                    ? 'question'
+                    : 'task',
+          ),
           ...(typeof project === 'string' && { project }),
           ...(typeof tags === 'string' && { tags: JSON.parse(tags) }),
           favorite: Boolean(favorite),
@@ -743,7 +841,7 @@ export function openStudioStore(db: Database.Database) {
         .get(id, id) as
         { source: string; repair: string; state: string } | undefined;
     },
-    listRuns: () => runListSchema.parse(listRuns.all()),
+    listRuns: runRows,
     listWorkflows: () => workflowListSchema.parse(list.all()),
     createWorkflow: (definition: WorkflowDefinition) =>
       insertWorkflow(randomUUID(), 1, definition),

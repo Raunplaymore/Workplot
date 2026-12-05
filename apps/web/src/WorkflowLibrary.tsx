@@ -38,7 +38,9 @@ import {
   Plus,
   GitBranch,
   History,
-  Pencil,
+  Workflow,
+  ArrowRight,
+  FileCheck,
   Play,
   Search,
   Settings2,
@@ -63,41 +65,22 @@ import {
 } from '@studio/contracts';
 import { localJson, localRequest } from './local-request';
 import styles from './WorkflowLibrary.module.css';
+import {
+  FlowIcon,
+  FlowStructure,
+  ProjectFilter,
+  ProjectName,
+  RunStatus,
+  pendingStatus,
+} from './FlowSummary';
+import listStyles from './FlowSummary.module.css';
 
-function versionStatus(saved: number, runs: RunList | null) {
-  const prefix = '저장 v' + saved + ' · ';
-  if (!runs) return prefix + '실행 기록 확인 중';
-  if (!runs.length) return prefix + '실행 전';
-  const last = runs.find((run) => run.status === 'completed');
-  const completed = last
-    ? '마지막 완료 v' + last.workflowVersion
-    : '완료 기록 없음';
-  const latest = runs.find((run) => run.workflowVersion === saved);
-  if (!latest) return prefix + completed + ' · 최신 버전 실행 전';
-  if (latest.quotaRetryAt) return prefix + '한도 대기 · ' + completed;
-  if (latest.status === 'completed') return prefix + completed;
-  if (latest.status === 'failed')
-    return (
-      <>
-        {prefix}
-        <a
-          className={styles.failureLink}
-          href={'#/runs/' + latest.id + '/log'}
-          aria-label="최근 실행 실패 로그 열기"
-        >
-          최근 실행 실패
-        </a>{' '}
-        · {completed}
-      </>
-    );
-  const status = {
-    queued: '실행 준비 중',
-    running: '실행 중',
-    waiting: latest.gateKind === 'question' ? '답변 대기' : '승인 대기',
-    stopped: '최근 실행 중단',
-    unknown: '종료 상태 미확인',
-  }[latest.status];
-  return prefix + status + ' · ' + completed;
+function libraryFilters() {
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  return {
+    starred: params.get('starred') === '1',
+    project: params.get('project') ?? '',
+  };
 }
 
 function searchText(value: string) {
@@ -173,6 +156,7 @@ function LibraryAutoSession({ run }: { run: RunList[number] }) {
 
 export function WorkflowLibrary({
   modelControl,
+  onEntries,
   starting,
   rows,
   blockingRuns,
@@ -187,6 +171,7 @@ export function WorkflowLibrary({
   busy,
 }: {
   rows: RunList | null;
+  onEntries?: (entries: ReturnType<typeof librarySchema.parse>) => void;
   blockingRuns: RunList;
   developmentBusy: boolean;
   slotInfo: React.ReactNode;
@@ -217,6 +202,10 @@ export function WorkflowLibrary({
   const [entries, setEntries] = useState<ReturnType<
     typeof librarySchema.parse
   > | null>(null);
+  useEffect(() => {
+    if (entries) onEntries?.(entries);
+  }, [entries, onEntries]);
+  const [filters, setFilters] = useState(libraryFilters);
   type Entry = NonNullable<typeof entries>[number];
   function readFolder(): Entry['location'] {
     const f = new URLSearchParams(location.hash.split('?')[1]).get('folder');
@@ -282,10 +271,14 @@ export function WorkflowLibrary({
     nextQuery = query,
     nextFolder = folder,
     replace = false,
+    nextFilters = filters,
   ) {
     const params = new URLSearchParams();
     if (nextQuery) params.set('q', nextQuery);
     if (nextFolder !== 'active') params.set('folder', nextFolder);
+    if (nextFilters.starred) params.set('starred', '1');
+    if (nextFilters.project) params.set('project', nextFilters.project);
+    setFilters(nextFilters);
     updateChoice(id);
     setRevealChoice(reveal ? id : '');
     setMenu(null);
@@ -301,6 +294,7 @@ export function WorkflowLibrary({
       updateChoice(id);
       setRevealChoice(id);
       setFolder(readFolder());
+      setFilters(libraryFilters());
       setQuery(new URLSearchParams(location.hash.split('?')[1]).get('q') ?? '');
       setMenu(null);
       setPanel(null);
@@ -333,23 +327,38 @@ export function WorkflowLibrary({
       });
     return () => c.abort();
   }, []);
-  const activity = new Map<string, string>();
-  for (const row of rows ?? [])
-    if (!activity.has(row.workflowId))
-      activity.set(row.workflowId, row.recordedAt);
+  const historyByFlow = new Map<string, RunList>();
+  for (const row of rows ?? []) {
+    const list = historyByFlow.get(row.workflowId) ?? [];
+    list.push(row);
+    historyByFlow.set(row.workflowId, list);
+  }
+  const activity = (id: string) => historyByFlow.get(id)?.[0]?.recordedAt ?? '';
   const folderEntries = (entries ?? []).filter(
     (entry) => entry.location === currentFolder,
   );
   const search = searchText(query);
   const terms = search.split(' ');
-  const visible = folderEntries
+  function filterList(next: typeof filters) {
+    setSelection(null);
+    setTrashNotice('');
+    setFolder(currentFolder);
+    setChoice('', false, query, currentFolder, false, next);
+  }
+  const matched = folderEntries
     .filter((entry) => {
       if (entry.id === choice) return true;
+      if (
+        filters.project &&
+        filters.project !== (entry.projectName ?? entry.project)
+      )
+        return false;
       const text = searchText(
         [
           entry.name,
           entry.goal,
           entry.project,
+          entry.projectName,
           ...(entry.tags ?? []).map((tag) => '#' + tag),
         ]
           .filter(Boolean)
@@ -362,9 +371,11 @@ export function WorkflowLibrary({
         Number(searchText(b.name) === search) -
           Number(searchText(a.name) === search) ||
         Number(b.favorite) - Number(a.favorite) ||
-        (activity.get(b.id) ?? '').localeCompare(activity.get(a.id) ?? '') ||
+        activity(b.id).localeCompare(activity(a.id)) ||
         b.savedAt.localeCompare(a.savedAt),
     );
+  const starred = matched.filter((item) => item.favorite);
+  const visible = filters.starred ? starred : matched;
   const selectedFlows = selection
     ? visible.filter(
         (item) => selection.has(item.id) && item.location !== 'trash',
@@ -433,7 +444,7 @@ export function WorkflowLibrary({
     files && (files.references.length || files.workspace) ? files : undefined;
   const request = requestDraft.key === requestKey ? requestDraft.text : '';
   const selectedVersion = selected?.version;
-  const runs = rows?.filter((r) => r.workflowId === id) ?? [];
+  const runs = historyByFlow.get(id ?? '') ?? [];
   const activeRun = runs.find((r) =>
     ['queued', 'running', 'waiting'].includes(r.status),
   );
@@ -485,6 +496,8 @@ export function WorkflowLibrary({
       await localRequest('/workflows/' + entry.id + '/favorite', 'PUT', {
         favorite: !entry.favorite,
       });
+      if (entry.favorite && filters.starred && entry.id === choice)
+        setChoice('', false, query, currentFolder, true);
       setEntries(
         (items) =>
           items?.map((item) =>
@@ -541,7 +554,10 @@ export function WorkflowLibrary({
     setRecord(flow);
     setQuery('');
     setFolder('active');
-    setChoice(flow.id, true, '', 'active');
+    setChoice(flow.id, true, '', 'active', false, {
+      starred: false,
+      project: '',
+    });
   }
   const plugin = version?.definition.plugin;
   const hasAssignedTools =
@@ -581,6 +597,67 @@ export function WorkflowLibrary({
       )}
       {version && (
         <>
+          <div className={styles.detailHeader}>
+            {version.definition.goal && (
+              <p title={version.definition.goal}>{version.definition.goal}</p>
+            )}
+            <div className={styles.detailTools} data-compact-tools>
+              {(!plugin || currentFolder !== 'active') && (
+                <IconButton
+                  icon={Workflow}
+                  indicator="Editor"
+                  label={'Edit saved v' + version.version}
+                  onClick={() => edit(version.id)}
+                  disabled={!canEdit || currentFolder === 'trash'}
+                />
+              )}
+              {currentFolder !== 'trash' && (
+                <LibrarySettings
+                  key={version.id + '/' + version.version}
+                  flow={version}
+                  canEdit={canEdit}
+                  editSettings={editSettings}
+                />
+              )}
+              {currentFolder !== 'trash' && (
+                <IconButton
+                  icon={Download}
+                  label="Export"
+                  aria-haspopup="dialog"
+                  onClick={() => setExporting(version)}
+                />
+              )}
+
+              <IconButton
+                icon={ListOrdered}
+                label="Flow steps"
+                aria-haspopup="dialog"
+                onClick={() => setPanel('outline')}
+              />
+              {runs.length > 0 && (
+                <IconButton
+                  icon={History}
+                  label={'Run history (' + runs.length + ')'}
+                  aria-haspopup="dialog"
+                  onClick={() => setPanel('history')}
+                />
+              )}
+            </div>
+          </div>
+
+          <ol className={styles.path} aria-label="Steps">
+            {orderedSteps(version.definition).map((step, i) => (
+              <li key={step.id}>
+                {i > 0 && <ArrowRight size={14} aria-hidden="true" />}
+                {step.kind === 'review' ? (
+                  <FileCheck size={15} aria-hidden="true" />
+                ) : (
+                  <FlowIcon name={step.title} bare />
+                )}
+                <span title={step.title}>{step.title}</span>
+              </li>
+            ))}
+          </ol>
           {activeRun && (
             <section
               className={styles.activeStrip}
@@ -626,6 +703,33 @@ export function WorkflowLibrary({
             </section>
           )}
 
+          <div className={styles.result}>
+            {last && (
+              <a
+                className={styles.resultLink}
+                title={result?.id === last.id ? result.file : undefined}
+                aria-label={
+                  'Open result · ' + last.name + ' · v' + last.workflowVersion
+                }
+                href={
+                  '#/runs/' +
+                  last.id +
+                  (result?.id === last.id
+                    ? '?file=' + encodeURIComponent(result.file)
+                    : '')
+                }
+              >
+                <FileText size={16} aria-hidden="true" />
+                <span>
+                  {result?.id === last.id ? result.file : 'Latest result'}
+                </span>
+                <small className={listStyles.version}>
+                  v{last.workflowVersion}
+                </small>
+                <ChevronRight size={15} aria-hidden="true" />
+              </a>
+            )}
+          </div>
           {error && <p role="alert">{error}</p>}
           {currentFolder !== 'trash' && (
             <LibraryInputs
@@ -695,70 +799,6 @@ export function WorkflowLibrary({
             </LibraryInputs>
           )}
 
-          <div className={styles.panelFooter}>
-            {last && (
-              <a
-                className={styles.resultLink}
-                title={result?.id === last.id ? result.file : undefined}
-                aria-label={
-                  'Open result · ' + last.name + ' · v' + last.workflowVersion
-                }
-                href={
-                  '#/runs/' +
-                  last.id +
-                  (result?.id === last.id
-                    ? '?file=' + encodeURIComponent(result.file)
-                    : '')
-                }
-              >
-                <FileText size={16} aria-hidden="true" />
-                Latest result · v{last.workflowVersion}
-                <ChevronRight size={15} aria-hidden="true" />
-              </a>
-            )}
-
-            <div className={styles.detailTools} data-compact-tools>
-              {(!plugin || currentFolder !== 'active') && (
-                <IconButton
-                  icon={Pencil}
-                  label={'Edit saved v' + version.version}
-                  onClick={() => edit(version.id)}
-                  disabled={!canEdit || currentFolder === 'trash'}
-                />
-              )}
-              {currentFolder !== 'trash' && (
-                <LibrarySettings
-                  key={version.id + '/' + version.version}
-                  flow={version}
-                  canEdit={canEdit}
-                  editSettings={editSettings}
-                />
-              )}
-              {currentFolder !== 'trash' && (
-                <IconButton
-                  icon={Download}
-                  label="Export"
-                  aria-haspopup="dialog"
-                  onClick={() => setExporting(version)}
-                />
-              )}
-
-              <IconButton
-                icon={ListOrdered}
-                label="Flow steps"
-                aria-haspopup="dialog"
-                onClick={() => setPanel('outline')}
-              />
-              {runs.length > 0 && (
-                <IconButton
-                  icon={History}
-                  label={'Run history (' + runs.length + ')'}
-                  aria-haspopup="dialog"
-                  onClick={() => setPanel('history')}
-                />
-              )}
-            </div>
-          </div>
           <WorkflowOrigin
             key={'origin-' + version.id + '/' + version.version}
             flow={version}
@@ -881,9 +921,20 @@ export function WorkflowLibrary({
           </ul>
         </RunDetailDialog>
       )}
-      <div className={styles.list}>
-        <div className={styles.libraryToolbar}>
-          <label className={styles.search}>
+      <div className={styles.list + ' ' + listStyles.listPage}>
+        <div className={listStyles.top}>
+          <h2 className={listStyles.title} aria-hidden="true">
+            Flows
+          </h2>
+          <ProjectFilter
+            names={folderEntries.map(
+              (item) => item.projectName ?? item.project,
+            )}
+            value={filters.project}
+            disabled={trashing}
+            select={(project) => filterList({ ...filters, project })}
+          />
+          <label className={listStyles.search}>
             <Search size={17} aria-hidden="true" />
             <input
               type="search"
@@ -912,6 +963,24 @@ export function WorkflowLibrary({
               }}
             />
           </label>
+        </div>
+        <div className={styles.libraryToolbar}>
+          <div className={listStyles.tabs}>
+            <button
+              aria-pressed={!filters.starred}
+              disabled={trashing}
+              onClick={() => filterList({ ...filters, starred: false })}
+            >
+              All <strong>{entries ? matched.length : '—'}</strong>
+            </button>
+            <button
+              aria-pressed={filters.starred}
+              disabled={trashing}
+              onClick={() => filterList({ ...filters, starred: true })}
+            >
+              Starred <strong>{entries ? starred.length : '—'}</strong>
+            </button>
+          </div>
           <select
             aria-label="플로우 위치"
             value={currentFolder}
@@ -920,7 +989,14 @@ export function WorkflowLibrary({
               setSelection(null);
               setTrashNotice('');
               setFolder(e.target.value as Entry['location']);
-              setChoice('', false, query, e.target.value as Entry['location']);
+              setChoice(
+                '',
+                false,
+                query,
+                e.target.value as Entry['location'],
+                false,
+                { starred: false, project: '' },
+              );
               setMenu(null);
             }}
           >
@@ -988,6 +1064,14 @@ export function WorkflowLibrary({
           <p role="alert">이 주소의 플로우를 찾을 수 없습니다.</p>
         )}
         {entries && !requested && error && <p role="alert">{error}</p>}
+        {entries && visible.length > 0 && !selection && (
+          <div className={styles.columns} aria-hidden="true">
+            <span>Flow</span>
+            <span className={styles.project}>Project</span>
+            <span className={styles.structure}>Structure</span>
+            <span>Latest run</span>
+          </div>
+        )}
         {entries === null ? (
           error ? (
             <p role="alert">
@@ -1008,9 +1092,11 @@ export function WorkflowLibrary({
           <p>
             {currentFolder === 'archived' && !folderEntries.length
               ? '보관한 플로우가 없습니다.'
-              : entries.length
-                ? '검색 결과가 없습니다.'
-                : '저장한 플로우가 없습니다.'}{' '}
+              : filters.starred && !query && !filters.project
+                ? '즐겨찾기한 플로우가 없습니다.'
+                : entries.length
+                  ? '검색 결과가 없습니다.'
+                  : '저장한 플로우가 없습니다.'}{' '}
             {query && (
               <button
                 onClick={() => {
@@ -1048,11 +1134,11 @@ export function WorkflowLibrary({
                   </li>
                 );
               }
-              const history =
-                rows?.filter((r) => r.workflowId === item.id) ?? null;
+              const history = historyByFlow.get(item.id);
+              const latest = history?.[0];
               const olderPending = history?.find(
                 (r) =>
-                  r.status === 'waiting' && r.workflowVersion !== item.version,
+                  r.status === 'waiting' && r !== latest && !r.quotaRetryAt,
               );
               return (
                 <li key={item.id} data-expanded={item.id === choice}>
@@ -1085,6 +1171,77 @@ export function WorkflowLibrary({
                       }
                     }}
                   >
+                    <div className={styles.itemInfo}>
+                      <button
+                        ref={item.id === choice ? openRow : undefined}
+                        aria-label={item.name}
+                        aria-description={'저장 v' + item.version}
+                        aria-expanded={item.id === choice}
+                        aria-controls={
+                          item.id === choice
+                            ? 'flow-panel-' + item.id
+                            : undefined
+                        }
+                        onClick={() =>
+                          setChoice(
+                            item.id === choice ? '' : item.id,
+                            false,
+                            query,
+                            currentFolder,
+                          )
+                        }
+                      >
+                        <ChevronRight size={15} aria-hidden="true" />
+                        <FlowIcon name={item.name} />
+                        <strong title={item.name}>{item.name}</strong>
+                        <small
+                          aria-hidden="true"
+                          className={listStyles.version}
+                        >
+                          v{item.version}
+                        </small>
+                      </button>
+                    </div>
+                    <span className={styles.project}>
+                      <ProjectName name={item.projectName ?? item.project} />
+                    </span>
+                    <span className={styles.structure}>
+                      <FlowStructure steps={item.structure} />
+                    </span>
+                    <div className={styles.latest}>
+                      {latest ? (
+                        <>
+                          {latest.status === 'failed' &&
+                          !latest.quotaRetryAt ? (
+                            <a
+                              className={styles.failureLink}
+                              aria-label="최근 실행 실패 로그 열기"
+                              href={'#/runs/' + latest.id + '/log'}
+                            >
+                              <RunStatus row={latest} />
+                            </a>
+                          ) : (
+                            <RunStatus row={latest} />
+                          )}
+                          {item.version !== latest.workflowVersion && (
+                            <small>
+                              v{latest.workflowVersion}
+                              {!history?.some(
+                                (row) => row.workflowVersion === item.version,
+                              ) && ' · 최신 버전 실행 전'}
+                            </small>
+                          )}
+                          {olderPending && (
+                            <small>
+                              v{olderPending.workflowVersion} ·{' '}
+                              {pendingStatus(olderPending)}
+                            </small>
+                          )}
+                        </>
+                      ) : (
+                        <span>{rows ? '실행 전' : '기록 확인 중'}</span>
+                      )}
+                    </div>
                     <button
                       onClick={() => void favorite(item)}
                       data-tip={
@@ -1102,37 +1259,6 @@ export function WorkflowLibrary({
                         aria-hidden="true"
                       />
                     </button>
-                    <div className={styles.itemInfo}>
-                      <button
-                        ref={item.id === choice ? openRow : undefined}
-                        aria-expanded={item.id === choice}
-                        aria-controls={
-                          item.id === choice
-                            ? 'flow-panel-' + item.id
-                            : undefined
-                        }
-                        onClick={() =>
-                          setChoice(
-                            item.id === choice ? '' : item.id,
-                            false,
-                            query,
-                            currentFolder,
-                          )
-                        }
-                      >
-                        <ChevronRight size={15} aria-hidden="true" />
-                        <strong>{item.name}</strong>
-                      </button>
-                      <small>
-                        {versionStatus(item.version, history)}
-                        {olderPending &&
-                          ' · v' +
-                            olderPending.workflowVersion +
-                            (olderPending.gateKind === 'question'
-                              ? ' 답변 대기'
-                              : ' 승인 대기')}
-                      </small>
-                    </div>
                     <ActionMenuButton
                       label={item.name + ' · Menu'}
                       expanded={menu?.item.id === item.id}
@@ -1201,7 +1327,10 @@ export function WorkflowLibrary({
                           await refresh();
                           setQuery('');
                           setFolder('active');
-                          setChoice(duplicate.id, true, '', 'active');
+                          setChoice(duplicate.id, true, '', 'active', false, {
+                            starred: false,
+                            project: '',
+                          });
                         }),
                       ),
                   },
@@ -1571,6 +1700,24 @@ function LibraryInputs({
         aria-label="Execution"
       >
         {pluginLaunch}
+        <IconButton
+          icon={SlidersHorizontal}
+          label="Run options"
+          alignTip="end"
+          aria-expanded={optionsOpen}
+          aria-controls={optionsId}
+          data-configured={customOptions || undefined}
+          onClick={() => setOptionsOpen(!optionsOpen)}
+        />
+        <div className={styles.capacity}>{slotInfo}</div>
+        <IconButton
+          icon={GitBranch}
+          label="Worktree run"
+          indicator="Worktree run"
+          className={styles.devLaunch}
+          disabled={developmentBusy}
+          onClick={() => develop(material)}
+        />
         {(!version.definition.plugin || saved) && (
           <IconButton
             icon={Play}
@@ -1584,25 +1731,6 @@ function LibraryInputs({
             onClick={() => start(material)}
           />
         )}
-
-        <IconButton
-          icon={GitBranch}
-          label="Worktree run"
-          indicator="Worktree run"
-          className={styles.devLaunch}
-          disabled={developmentBusy}
-          onClick={() => develop(material)}
-        />
-        <IconButton
-          icon={SlidersHorizontal}
-          label="Run options"
-          alignTip="end"
-          aria-expanded={optionsOpen}
-          aria-controls={optionsId}
-          data-configured={customOptions || undefined}
-          onClick={() => setOptionsOpen(!optionsOpen)}
-        />
-        <div className={styles.capacity}>{slotInfo}</div>
       </div>
       <div id={optionsId} hidden={!optionsOpen} className={styles.runOptions}>
         {children}

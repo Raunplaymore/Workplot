@@ -290,6 +290,12 @@ export const librarySchema = z.array(
     goal: z.string(),
     ...classificationFields,
     savedAt: z.iso.datetime(),
+    projectName: z.string().nullish(),
+    structure: z
+      .array(z.enum(['task', 'review', 'session', 'question', 'linked']))
+      .min(1)
+      .max(32)
+      .optional(),
     favorite: z.boolean(),
     location: libraryLocationSchema.default('active'),
   }),
@@ -445,6 +451,14 @@ export const runListSchema = z.array(
       name: z.string(),
       projectName: z.string().nullish(),
       projectBranch: z.string().nullish(),
+      flowName: z.string().optional(),
+      progress: z
+        .object({
+          total: z.number().int().min(1).max(32),
+          completed: z.number().int().min(0),
+        })
+        .refine((p) => p.completed <= p.total)
+        .optional(),
       quotaRetryAt: z.number().int().positive().nullish(),
       gateKind: z.enum(['review', 'question']).optional(),
       gateStartsNextSession: z.literal(true).optional(),

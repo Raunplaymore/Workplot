@@ -125,39 +125,6 @@
   width: auto;
   flex: none;
 }
-.runFilters button {
-  display: inline-flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.45rem;
-}
-.runFilters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.runFilters button,
-.runTable {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.runFilters button {
-  min-height: 44px;
-  max-width: 100%;
-  padding: 6px 12px;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.runFilters button[aria-pressed='true'] {
-  background: var(--selection);
-  border-color: var(--selected-outline);
-  font-weight: 700;
-}
-.runFilters strong {
-  font-variant-numeric: tabular-nums;
-}
 .monitor > p {
   color: var(--muted);
   margin: 12px 0;
@@ -168,55 +135,71 @@
   padding: 14px 0;
   font-size: var(--type-ui);
 }
-.runTable {
-  background: light-dark(var(--surface), var(--page));
-  overflow: auto;
-}
 .runTable table {
   width: 100%;
-  border-collapse: collapse;
+  border-spacing: 0;
+  table-layout: fixed;
 }
 .runTable :is(th, td) {
-  padding: 10px 12px;
+  padding: 8px 14px;
   text-align: left;
-  border-bottom: 1px solid var(--border);
 }
 .runTable th {
-  background: var(--wash);
+  background: var(--panel);
   font-size: var(--type-caption);
+  color: var(--muted);
+  font-weight: 450;
+  height: 36px;
+  z-index: 2;
+}
+.runTable th:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.runTable th:last-child {
+  border-radius: 0 6px 6px 0;
 }
 .runTable td {
   font-size: var(--type-ui);
   overflow-wrap: anywhere;
+  height: calc(60px + var(--day, 0px));
+  padding-block-start: calc(7px + var(--day, 0px));
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
 }
-@media (min-width: 900px) {
-  .runTable table {
-    table-layout: fixed;
-  }
-
-  .runTable th.runProject,
-  .runTable th.runStartedAt {
-    width: 25%;
-  }
-
-  .runTable th.runStatusCell {
-    width: 17%;
-  }
+.runTable tbody tr {
+  position: relative;
 }
-
-.runProject small {
-  display: block;
-  margin-block-start: 0.15rem;
+.runTable tbody tr:hover {
+  background: linear-gradient(transparent var(--day, 0px), var(--surface) 0);
+}
+.runTable tr[data-day-start='true'] {
+  --day: 40px;
+}
+.day {
+  position: absolute;
+  inset: 18px auto auto 14px;
   color: var(--muted);
   font-size: var(--type-caption);
+  font-weight: 600;
 }
-
-@media (max-width: 899px) {
-  .runTable .runProject {
-    display: none;
-  }
+.runTable th.runProject {
+  width: 18%;
 }
-
+.runTable th.runStatusCell {
+  width: 18%;
+}
+.runTable th.runProgress {
+  width: 206px;
+}
+.runTable th.runStartedAt {
+  width: 78px;
+}
+.runTable .runStartedAt {
+  text-align: right;
+}
+.runStartedAt time {
+  font: 400 var(--type-caption)/1.4 var(--font-mono);
+  color: var(--muted);
+}
 .runTable button {
   border: 0;
   background: transparent;
@@ -230,29 +213,53 @@
   text-underline-offset: 3px;
 }
 .runTitleLink {
-  display: inline-block;
-  padding-block: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
   border-radius: 3px;
-  color: var(--focus);
+  color: var(--text);
   text-decoration: none;
 }
-
-.runTitleLink small {
-  color: var(--muted);
+.runTitleLink::after {
+  content: '';
+  position: absolute;
+  inset: var(--day, 0px) 0 0;
 }
-
 .runTitleLink strong {
-  text-decoration: underline;
-  text-decoration-color: var(--muted);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
+  font-size: 14px;
+  font-weight: 550;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
 .runTitleLink:is(:hover, :focus-visible) strong {
-  text-decoration-color: currentColor;
+  color: var(--focus);
 }
-
-@media (max-width: 600px) {
+.runTitleLink + details {
+  position: relative;
+  margin-inline-start: 44px;
+}
+@container (max-width: 865px) {
+  .runTable :is(th, td) {
+    padding-inline: 8px;
+  }
+  .runTable th.runStatusCell {
+    width: 154px;
+  }
+  .runTable th.runProgress {
+    width: 82px;
+  }
+  .runTable th.runStartedAt {
+    width: 64px;
+  }
+}
+@container (max-width: 720px) {
+  .runTable .runProject {
+    display: none;
+  }
+}
+@container (max-width: 540px) {
   .codexNotice {
     flex-direction: column;
     align-items: flex-start;
@@ -272,33 +279,36 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0 6px;
-    padding: 8px 10px 4px;
+    gap: 2px 6px;
+    padding: calc(var(--day, 0px) + 5px) 2px 10px;
+    border-bottom: 1px solid var(--border);
   }
-  .runTable tbody tr + tr {
-    border-top: 1px solid var(--border);
+  .runTable tr[data-day-start='true'] {
+    --day: 24px;
+  }
+  .day {
+    top: 6px;
+    left: 2px;
   }
   .runTable td {
     min-width: 0;
+    height: auto;
     padding: 0;
     border: 0;
   }
   .runTable .runStatusCell {
-    grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-column: 1;
+    grid-row: 2;
+    margin-inline-start: 44px;
+  }
+  .runTable .runProgress {
     justify-self: end;
   }
-
-  .runTitleLink {
-    min-block-size: 32px;
-    align-content: center;
-  }
-  .runTable time {
-    font-size: var(--type-caption);
-    color: var(--muted);
-  }
-  .runTable :is(.badge, button) {
-    white-space: nowrap;
+  .runTable .runStartedAt {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    padding-top: 12px;
   }
 }
 
@@ -552,17 +562,12 @@
 .monitor {
   overflow: auto;
   margin: 0;
-  padding: clamp(14px, 2vw, 28px);
   flex: 1;
 }
 .canvasTitle h2,
 .docTitle h2 {
   font-size: var(--type-title);
   letter-spacing: -0.04em;
-}
-.monitor h2 {
-  margin: 0;
-  font-size: var(--type-section);
 }
 .runTable button {
   min-height: 44px;
@@ -1845,7 +1850,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--border);
 }
 .pagination {
   display: flex;
@@ -1862,6 +1868,20 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+.runListHeader .pagination {
+  margin-inline-start: auto;
+}
+.runListHeader .pagination :is(select, button) {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.runListHeader .pagination button {
+  width: 44px;
+}
+.runListHeader .pagination :enabled:hover {
+  color: var(--focus);
 }
 .workspace .pagination select {
   width: auto;

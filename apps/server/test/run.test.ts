@@ -269,7 +269,11 @@ test('pins the original workflow, waits for review, and handles duplicate start 
       ).toBe(409);
       expect((await inject('GET', '/runs')).json()).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ id, gateKind: 'review' }),
+          expect.objectContaining({
+            id,
+            gateKind: 'review',
+            progress: { total: 3, completed: 1 },
+          }),
         ]),
       );
       expect(prompts).toHaveLength(1);
@@ -304,6 +308,15 @@ test('pins the original workflow, waits for review, and handles duplicate start 
       const completed = await until(inject, id, 'completed');
       expect(completed.summary.workflowVersion).toBe(1);
       expect(completed.results).toEqual(['draft.md', 'revision.md']);
+      expect((await inject('GET', '/runs')).json()).toContainEqual(
+        expect.objectContaining({ id, progress: { total: 3, completed: 3 } }),
+      );
+      expect((await inject('GET', '/library')).json()).toContainEqual(
+        expect.objectContaining({
+          id: workflow.id,
+          structure: ['task', 'review', 'task'],
+        }),
+      );
       const timeline = await inject('GET', '/runs/' + id + '/events');
       expect(timeline.statusCode).toBe(200);
       const events = runEventsSchema.parse(timeline.json());
@@ -985,6 +998,15 @@ test('a linked workflow uses its pinned version and returns its last document be
       });
       const gate = await until(inject, id, 'waiting');
       expect(gate.gate?.startNextSession).toBe(true);
+      expect((await inject('GET', '/library')).json()).toContainEqual(
+        expect.objectContaining({
+          id: parentId,
+          structure: ['task', 'linked', 'session'],
+        }),
+      );
+      expect((await inject('GET', '/runs')).json()).toContainEqual(
+        expect.objectContaining({ id, progress: { total: 5, completed: 4 } }),
+      );
       expect(gate.results).toEqual([
         'evidence.md',
         'prepare--check.md',

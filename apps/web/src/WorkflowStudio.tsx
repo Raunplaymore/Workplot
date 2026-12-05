@@ -45,6 +45,17 @@ import { MasterRun, MasterLinks, routeMaster } from './MasterRun';
 import { RunWireComparison, useSavedVersion } from './RunWireComparison';
 import { RunPromptComparison } from './RunPromptComparison';
 import { SessionTrail } from './SessionTrail';
+import {
+  FlowIcon,
+  ProjectName,
+  ProjectFilter,
+  RunStatus,
+  RunProgress,
+  pendingStatus,
+  runLabels,
+  waitingRunLabels,
+} from './FlowSummary';
+import listStyles from './FlowSummary.module.css';
 import { EvidenceCaptures } from './EvidenceCaptures';
 import { RunDocumentReader } from './RunDocumentReader';
 import { RunDivider } from './RunDivider';
@@ -166,29 +177,23 @@ const blank: WorkflowDefinition = {
   ],
   links: [],
 };
+const runClock = new Intl.DateTimeFormat('ko-KR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+function runDay(date: Date) {
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  today.setDate(today.getDate() - 1);
+  return date.toDateString() === today.toDateString()
+    ? 'Yesterday'
+    : date.toLocaleDateString('ko-KR');
+}
 const runPageSizes = [30, 50, 100] as const;
 const activeStatuses = new Set(['queued', 'running', 'waiting']);
-const runLabels: Record<RunView['summary']['status'], string> = {
-  queued: '실행 준비 중',
-  running: '실행 중',
-  waiting: '사용자 확인 대기',
-  completed: '완료',
-  failed: '실패',
-  stopped: '중단됨',
-  unknown: '종료 상태 미확인',
-};
-const waitingRunLabels = {
-  question: { status: '답변 대기', action: 'Open question' },
-  review: { status: '승인 대기', action: 'Open review' },
-  unspecified: { status: runLabels.waiting, action: 'View pending step' },
-};
 function needsInput(row: RunList[number]) {
   return row.status === 'waiting' && !!row.gateKind && !row.quotaRetryAt;
-}
-function pendingStatus(row: RunList[number]) {
-  if (row.gateKind === 'review')
-    return row.gateStartsNextSession ? '다음 회차 승인 대기' : '문서 승인 대기';
-  return waitingRunLabels[row.gateKind ?? 'unspecified'].status;
 }
 
 function chain(steps: Step[]) {
@@ -694,17 +699,29 @@ export function WorkflowStudio({
       p = Number(params.get('page'));
     return {
       page: Number.isSafeInteger(p) && p > 0 ? p : 1,
-      filter: f === 'waiting' || f === 'running' ? f : 'all',
+      filter:
+        f === 'waiting' ||
+        f === 'running' ||
+        f === 'failed' ||
+        f === 'completed'
+          ? f
+          : 'all',
+      query: params.get('q') ?? '',
+      project: params.get('project') ?? '',
     } as const;
   }
   const [requestedPage, setPage] = useState(() => listLocation().page);
-  const [filter, setFilter] = useState<'all' | 'waiting' | 'running'>(
-    () => listLocation().filter,
-  );
+  const [runProject, setRunProject] = useState(() => listLocation().project);
+  const [runQuery, setRunQuery] = useState(() => listLocation().query);
+  const [filter, setFilter] = useState<
+    ReturnType<typeof listLocation>['filter']
+  >(() => listLocation().filter);
   useEffect(() => {
     function route() {
       if (location.hash.split('?')[0] === '#/runs') {
         const next = listLocation();
+        setRunQuery(next.query);
+        setRunProject(next.project);
         setFilter(next.filter);
         setPage(next.page);
       }
@@ -759,11 +776,32 @@ export function WorkflowStudio({
     }
     return chain;
   }
-  const awaitingInput = latestRows?.filter(needsInput);
-  const visibleRows =
-    filter === 'waiting'
-      ? awaitingInput
-      : latestRows?.filter((row) => filter === 'all' || running(row.status));
+  const terms = runQuery.trim().normalize().toLocaleLowerCase().split(/\s+/u);
+  const searchedRows = latestRows?.filter((row) => {
+    if (runProject && runProject !== row.projectName) return false;
+    if (!runQuery.trim()) return true;
+    const text = [
+      row.name,
+      row.flowName,
+      row.projectName,
+      row.projectBranch,
+      row.id,
+    ]
+      .join(' ')
+      .normalize()
+      .toLocaleLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+  const groupedRows = {
+    all: searchedRows,
+    running: searchedRows?.filter((row) => running(row.status)),
+    waiting: searchedRows?.filter(needsInput),
+    failed: searchedRows?.filter(
+      (row) => row.status === 'failed' && !row.quotaRetryAt,
+    ),
+    completed: searchedRows?.filter((row) => row.status === 'completed'),
+  };
+  const visibleRows = groupedRows[filter];
   const pageCount = Math.max(
     1,
     Math.ceil((visibleRows?.length ?? 0) / pageSize),
@@ -779,13 +817,15 @@ export function WorkflowStudio({
       return;
     const q = new URLSearchParams();
     if (filter !== 'all') q.set('filter', filter);
+    if (runQuery) q.set('q', runQuery);
+    if (runProject) q.set('project', runProject);
     if (currentPage > 1) q.set('page', String(currentPage));
     window.history.replaceState(
       window.history.state,
       '',
       '#/runs' + (q.size ? '?' + q : ''),
     );
-  }, [surface, rows, filter, currentPage]);
+  }, [surface, rows, filter, runQuery, runProject, currentPage]);
   const pageRows = visibleRows?.slice(offset, offset + pageSize) ?? [];
   useEffect(() => {
     if (!connected) return;
@@ -3309,7 +3349,36 @@ export function WorkflowStudio({
           )}
           {surface === 'monitor' && (
             <>
-              <section className={styles.monitor} aria-label="실행 현황">
+              <section
+                className={styles.monitor + ' ' + listStyles.listPage}
+                aria-label="실행 현황"
+              >
+                <div className={listStyles.top}>
+                  <h2 className={listStyles.title} aria-hidden="true">
+                    Runs
+                  </h2>
+                  <ProjectFilter
+                    names={latestRows?.map((row) => row.projectName) ?? []}
+                    value={runProject}
+                    select={(name) => {
+                      setRunProject(name);
+                      setPage(1);
+                    }}
+                  />
+                  <label className={listStyles.search}>
+                    <Search size={16} aria-hidden="true" />
+                    <input
+                      type="search"
+                      placeholder="Search runs"
+                      aria-label="Search runs"
+                      value={runQuery}
+                      onChange={(e) => {
+                        setRunQuery(e.target.value);
+                        setPage(1);
+                      }}
+                    />
+                  </label>
+                </div>
                 {dirty && (
                   <p>
                     편집 중인 흐름을 저장하거나 변경을 취소하면 새 목표를 시작할
@@ -3326,18 +3395,16 @@ export function WorkflowStudio({
                     className={styles.runListHeader}
                     tabIndex={-1}
                   >
-                    <div className={styles.runFilters}>
+                    <div className={listStyles.tabs}>
                       {(
                         [
-                          ['all', 'All runs', latestRows?.length],
-                          [
-                            'running',
-                            'Running',
-                            rows?.filter((row) => running(row.status)).length,
-                          ],
-                          ['waiting', 'Awaiting input', awaitingInput?.length],
+                          ['all', 'All runs'],
+                          ['running', 'Running'],
+                          ['waiting', 'Awaiting input'],
+                          ['failed', 'Failed'],
+                          ['completed', 'Completed'],
                         ] as const
-                      ).map(([id, label, count]) => (
+                      ).map(([id, label]) => (
                         <button
                           key={id}
                           type="button"
@@ -3351,7 +3418,7 @@ export function WorkflowStudio({
                           <span>{label}</span>
                           <strong>
                             {connected && !dashboardError
-                              ? (count ?? '—')
+                              ? (groupedRows[id]?.length ?? '—')
                               : '—'}
                           </strong>
                         </button>
@@ -3391,7 +3458,7 @@ export function WorkflowStudio({
                             disabled={currentPage === 1}
                             onClick={() => setPage(currentPage - 1)}
                           >
-                            Previous
+                            <ArrowLeft size={15} aria-hidden="true" />
                           </button>
                           <span aria-live="polite">
                             {currentPage} / {pageCount} 페이지
@@ -3402,7 +3469,7 @@ export function WorkflowStudio({
                             disabled={currentPage === pageCount}
                             onClick={() => setPage(currentPage + 1)}
                           >
-                            Next
+                            <ArrowRight size={15} aria-hidden="true" />
                           </button>
                         </nav>
                       )}
@@ -3420,82 +3487,90 @@ export function WorkflowStudio({
                         <table>
                           <thead>
                             <tr>
-                              <th scope="col">작업 흐름</th>
+                              <th scope="col">Flow</th>
                               <th scope="col" className={styles.runProject}>
                                 Project
                               </th>
                               <th scope="col" className={styles.runStatusCell}>
-                                상태
+                                Status
+                              </th>
+                              <th scope="col" className={styles.runProgress}>
+                                Progress
                               </th>
                               <th scope="col" className={styles.runStartedAt}>
-                                시작 시각
+                                Started
                               </th>
                             </tr>
                           </thead>
                           <tbody>
-                            {pageRows.map((row) => (
-                              <tr key={row.id}>
-                                <td>
-                                  <a
-                                    className={styles.runTitleLink}
-                                    href={'#/runs/' + row.id}
-                                  >
-                                    <strong>{row.name}</strong>{' '}
-                                    <small>v{row.workflowVersion}</small>
-                                  </a>
-                                  {row.previousSessionId && (
-                                    <SessionTrail
-                                      rows={earlierSessions(row)}
-                                      labels={runLabels}
-                                    />
-                                  )}
-                                </td>
-                                <td className={styles.runProject}>
-                                  {row.projectName ? (
-                                    <>
-                                      <span>{row.projectName}</span>
-                                      {row.projectBranch && (
-                                        <small>{row.projectBranch}</small>
-                                      )}
-                                    </>
-                                  ) : (
-                                    <span aria-label="연결 프로젝트 없음">
-                                      —
-                                    </span>
-                                  )}
-                                </td>
-                                <td className={styles.runStatusCell}>
-                                  <span
-                                    className={styles.badge}
-                                    data-state={row.status}
-                                    data-approval={
-                                      row.status === 'waiting' &&
-                                      row.gateKind === 'review' &&
-                                      !row.quotaRetryAt
-                                    }
-                                  >
-                                    {row.quotaRetryAt
-                                      ? '한도 대기'
-                                      : row.status === 'waiting'
-                                        ? pendingStatus(row)
-                                        : runLabels[row.status]}
-                                  </span>
-                                </td>
-                                <td>
-                                  <time dateTime={row.recordedAt}>
-                                    {new Date(row.recordedAt).toLocaleString(
-                                      'ko-KR',
+                            {pageRows.map((row, i) => {
+                              const date = new Date(row.recordedAt);
+                              const dayStart =
+                                i === 0 ||
+                                date.toDateString() !==
+                                  new Date(
+                                    pageRows[i - 1]!.recordedAt,
+                                  ).toDateString();
+                              return (
+                                <tr key={row.id} data-day-start={dayStart}>
+                                  <td>
+                                    {dayStart && (
+                                      <span className={styles.day}>
+                                        {runDay(date)}
+                                      </span>
                                     )}
-                                  </time>
-                                </td>
-                              </tr>
-                            ))}
+                                    <a
+                                      className={styles.runTitleLink}
+                                      href={'#/runs/' + row.id}
+                                      title={row.name}
+                                    >
+                                      <FlowIcon
+                                        name={row.flowName ?? row.name}
+                                      />
+                                      <strong>{row.name}</strong>{' '}
+                                      <small className={listStyles.version}>
+                                        v{row.workflowVersion}
+                                      </small>
+                                    </a>
+                                    {row.previousSessionId && (
+                                      <SessionTrail
+                                        rows={earlierSessions(row)}
+                                        labels={runLabels}
+                                      />
+                                    )}
+                                  </td>
+                                  <td className={styles.runProject}>
+                                    <ProjectName
+                                      name={row.projectName}
+                                      branch={row.projectBranch}
+                                    />
+                                  </td>
+                                  <td className={styles.runStatusCell}>
+                                    <RunStatus row={row} />
+                                  </td>
+                                  <td className={styles.runProgress}>
+                                    <RunProgress row={row} />
+                                  </td>
+                                  <td className={styles.runStartedAt}>
+                                    <time
+                                      dateTime={row.recordedAt}
+                                      aria-label={date.toLocaleString('ko-KR')}
+                                      title={date.toLocaleString('ko-KR')}
+                                    >
+                                      {runClock.format(date)}
+                                    </time>
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
                     ) : (
                       <p>
-                        {filter === 'all' ? (
+                        {runQuery.trim() || runProject ? (
+                          '검색 결과가 없습니다.'
+                        ) : filter === 'all' ? (
                           <>
                             아직 실행 기록이 없습니다.{' '}
                             <a href="#/new">New Flow</a>

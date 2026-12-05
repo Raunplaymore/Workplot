@@ -2041,25 +2041,27 @@ export function createRunService(
     }),
     hasRetrySlot,
     list: () =>
-      store.listRuns().map((row) => {
-        const active = executions.get(row.id);
-        return {
-          ...row,
-          occupiesSlot: !!active && occupied(active),
-          writeFolder: active?.writeScope?.path,
-          ...(active?.view.summary.id === row.id &&
-            active.view.gate && {
-              gateKind: active.view.gate.kind,
-              gateStartsNextSession: active.view.gate.startNextSession,
-            }),
-          status:
-            active?.view.summary.id === row.id
-              ? active.view.summary.status
-              : terminal.has(row.status)
-                ? row.status
-                : ('unknown' as const),
-        };
-      }),
+      store
+        .listRuns((id) => executions.get(id)?.view.stepId)
+        .map((row) => {
+          const active = executions.get(row.id);
+          return {
+            ...row,
+            occupiesSlot: !!active && occupied(active),
+            writeFolder: active?.writeScope?.path,
+            ...(active?.view.summary.id === row.id &&
+              active.view.gate && {
+                gateKind: active.view.gate.kind,
+                gateStartsNextSession: active.view.gate.startNextSession,
+              }),
+            status:
+              active?.view.summary.id === row.id
+                ? active.view.summary.status
+                : terminal.has(row.status)
+                  ? row.status
+                  : ('unknown' as const),
+          };
+        }),
     artifact,
     async captureList(id: string, file: string) {
       const directory = await captureDirectory(id, file);
