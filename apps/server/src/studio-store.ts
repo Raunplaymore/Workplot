@@ -502,6 +502,43 @@ export function openStudioStore(db: Database.Database) {
         reason,
       );
     },
+    ruleOrigin(id: string) {
+      const current = run(id);
+      const { workflowId, workflowVersion, origin } = current.summary;
+      if (workflowVersion < 2 || !current.results.length || origin) return;
+      const priorId = db
+        .prepare(
+          `SELECT id FROM runs WHERE workflow_id=? AND workflow_version=?
+        AND json_extract(record,'$.summary.lastReview.savedWorkflowVersion')=? LIMIT 1`,
+        )
+        .pluck()
+        .get(workflowId, workflowVersion - 1, workflowVersion);
+      if (typeof priorId !== 'string') return;
+      const prior = run(priorId);
+      const oldFlow = workflow(workflowId, workflowVersion - 1).definition;
+      const newFlow = workflow(workflowId, workflowVersion).definition;
+      for (const next of newFlow.steps) {
+        if (next.kind !== 'task' || next.workflowRef) continue;
+        const file = next.id + '.md';
+        if (!prior.results.includes(file) || !current.results.includes(file))
+          continue;
+        const old = oldFlow.steps.find((s) => s.id === next.id);
+        if (
+          old?.kind !== 'task' ||
+          !next.instructions.startsWith(old.instructions + '\n\n')
+        )
+          continue;
+        return {
+          runId: priorId,
+          version: workflowVersion - 1,
+          file,
+          rule: next.instructions.slice(old.instructions.length + 2),
+          sameMaterial:
+            (prior.material?.source ?? oldFlow.input ?? '') ===
+            (current.material?.source ?? newFlow.input ?? ''),
+        };
+      }
+    },
     editedFiles(id: string) {
       return db
         .prepare('SELECT DISTINCT file FROM review_edits WHERE run=?')

@@ -45,3 +45,43 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.rule {
+  min-height: 32px;
+  padding: 4px 9px;
+  background: var(--selection);
+  color: var(--focus);
+  border: 0;
+  border-radius: 6px;
+  white-space: nowrap;
+  font: inherit;
+  cursor: pointer;
+}
+.evidence {
+  overflow-wrap: anywhere;
+}
+.evidence h3 {
+  font-size: var(--type-ui);
+  margin: 0;
+}
+.evidence p {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+.evidence small {
+  color: var(--muted);
+}
+.evidence .prompts {
+  margin-block: 20px 10px;
+}
+.evidence pre {
+  line-height: 1.65;
+}
+dialog.compact {
+  width: min(94vw, 1050px);
+  height: fit-content;
+  max-height: 90dvh;
+}
+.compact .reader {
+  flex: 0 1 auto;
+}

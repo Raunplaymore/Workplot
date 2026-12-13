@@ -1637,9 +1637,17 @@ export function registerStudioRoutes(
         if (!id.success)
           return reply.code(400).send({ error: 'invalid_run_id' });
         const view = developmentView(id.data),
-          wait = view.gate && delegation.assessmentWait(id.data);
+          wait = view.gate && delegation.assessmentWait(id.data),
+          source =
+            view.results.length &&
+            view.summary.workflowVersion > 1 &&
+            !history.expired(id.data)
+              ? store.ruleOrigin(id.data)
+              : undefined;
         return {
           ...view,
+          ruleOrigin:
+            source && !history.expired(source.runId) ? source : undefined,
           uiOutcomes: await runs.uiOutcomes(view),
           portCheck: await runs.portCheck(id.data),
           hasTimeoutHistory: store.timeouts.steps(id.data).length > 0,

@@ -774,6 +774,7 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByText('버전 4 · 중단됨', { exact: false }),
     ).toBeVisible();
   } finally {
+    await page.unrouteAll({ behavior: 'wait' });
     await app.close();
     await rm(folder, { recursive: true, force: true });
   }

@@ -2363,6 +2363,10 @@ export function WorkflowStudio({
                 </label>
                 {editing.rule !== undefined && (
                   <>
+                    <small>
+                      이번 실행은 v{run.summary.workflowVersion}로 유지됩니다.
+                      승인하면 새 버전으로 저장하고 다음 새 실행부터 적용합니다.
+                    </small>
                     <label>
                       {reviewAuthor.title}에 추가할 규칙
                       <textarea
@@ -2505,6 +2509,9 @@ export function WorkflowStudio({
             workflowId={record.id}
             runId={run.summary.id}
             runVersion={record.version}
+            feedback={
+              run.ruleOrigin?.file === preview.name ? run.ruleOrigin : undefined
+            }
             sourceKind={promptSource}
             step={comparablePrompt}
             file={preview.name}
@@ -5639,6 +5646,16 @@ export function WorkflowStudio({
                       ' · 흐름 v' +
                         run.summary.lastReview.savedWorkflowVersion +
                         '에 규칙 저장'}
+                    {run.summary.lastReview.savedWorkflowVersion &&
+                      run.summary.status === 'completed' && (
+                        <>
+                          {' '}
+                          ·{' '}
+                          <a href={'#/library/' + run.summary.workflowId}>
+                            Open in Flows
+                          </a>
+                        </>
+                      )}
                   </p>
                 )}
                 {taskFocus && (

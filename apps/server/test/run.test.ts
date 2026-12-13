@@ -1725,6 +1725,20 @@ test('edited approval binds the displayed original and advances once with the ac
         original: '원본\n',
         edits: [{ text: winner, expected: edit.expected }],
       });
+      const second = randomUUID();
+      await inject('POST', '/runs', {
+        id: second,
+        workflowId: workflow.id,
+        workflowVersion: 2,
+      });
+      const rerun = await until(inject, second, 'waiting');
+      expect(rerun.ruleOrigin).toEqual({
+        runId: id,
+        version: 1,
+        file: 'draft.md',
+        rule: edit.rule,
+        sameMaterial: true,
+      });
     },
   );
 });

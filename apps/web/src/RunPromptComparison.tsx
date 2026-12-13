@@ -6,6 +6,7 @@ import { IconButton } from './IconButton';
 import {
   resultPromptOriginSchema,
   workflowVersionSchema,
+  type RunView,
   type ResultPromptOrigin,
   type WorkflowDefinition,
   type WorkflowVersion,
@@ -63,6 +64,92 @@ function SavedPrompt({
   );
 }
 
+function RuleResults({
+  feedback,
+  runId,
+  version,
+}: {
+  feedback: NonNullable<RunView['ruleOrigin']>;
+  runId: string;
+  version: number;
+}) {
+  const [outputs, setOutputs] = useState<string[] | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void Promise.all(
+      [feedback.runId, runId].map(async (id) => {
+        const res = await localRequest(
+          '/runs/' +
+            id +
+            '/results/' +
+            encodeURIComponent(feedback.file) +
+            '/reviews',
+          'GET',
+          undefined,
+          controller.signal,
+        );
+        const data = await res.json();
+        if (typeof data.original !== 'string') throw Error('missing result');
+        return data.original as string;
+      }),
+    )
+      .then((values) => {
+        if (!controller.signal.aborted) setOutputs(values);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOutputs(null);
+      });
+    return () => controller.abort();
+  }, [feedback.runId, runId, feedback.file]);
+  return (
+    <section className={comparisonStyles.evidence}>
+      <h3>적용한 규칙 · v{version}</h3>
+      <p>{feedback.rule}</p>
+      <small>
+        {feedback.sameMaterial
+          ? '원문 자료 동일'
+          : '원문 자료 변경 · 규칙의 효과만 분리할 수 없습니다'}{' '}
+        · 사용자 수정 전 AI 원문
+      </small>
+      {outputs ? (
+        <>
+          <div className={comparisonStyles.prompts}>
+            {outputs.map((text, i) => (
+              <section key={i}>
+                <h3>
+                  {i ? '적용 후' : '적용 전'} · v
+                  {i ? version : feedback.version}
+                </h3>
+                <pre>{text}</pre>
+              </section>
+            ))}
+          </div>
+          <small>
+            {outputs[0] === outputs[1]
+              ? '두 결과가 같습니다.'
+              : '내용이 달라졌습니다. 원문과 대조해 판단하세요.'}{' '}
+            <a
+              href={
+                '#/runs/' +
+                feedback.runId +
+                '?file=' +
+                encodeURIComponent(feedback.file)
+              }
+            >
+              Open previous run
+            </a>
+          </small>
+        </>
+      ) : (
+        <p role="status">
+          {outputs === null
+            ? '이전 결과 또는 현재 결과를 읽을 수 없어 비교할 수 없습니다.'
+            : '원문을 불러오는 중…'}
+        </p>
+      )}
+    </section>
+  );
+}
 export function RunPromptComparison({
   workflowId,
   runId,
@@ -71,7 +158,9 @@ export function RunPromptComparison({
   step,
   file,
   result,
+  feedback,
 }: {
+  feedback?: RunView['ruleOrigin'];
   workflowId: string;
   runId: string;
   runVersion: number;
@@ -80,6 +169,7 @@ export function RunPromptComparison({
   file: string;
   result: string;
 }) {
+  const [compareRule, setCompareRule] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -121,11 +211,26 @@ export function RunPromptComparison({
   function close() {
     dialog.current?.close();
     setOpen(false);
+    setCompareRule(false);
     setOrigin(undefined);
-    trigger.current?.focus();
+    if (!compareRule) trigger.current?.focus();
   }
   return (
     <>
+      {feedback && (
+        <button
+          type="button"
+          className={comparisonStyles.rule}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setCompareRule(true);
+            dialog.current?.showModal();
+            setOpen(true);
+          }}
+        >
+          Compare v{feedback.version} → v{runVersion}
+        </button>
+      )}
       <IconButton
         icon={Columns2}
         label="Compare prompts"
@@ -140,7 +245,11 @@ export function RunPromptComparison({
       {createPortal(
         <NativeDialog
           ref={dialog}
-          className={dialogStyles.dialog}
+          className={
+            compareRule
+              ? dialogStyles.dialog + ' ' + comparisonStyles.compact
+              : dialogStyles.dialog
+          }
           aria-labelledby={heading}
           onCancel={(event) => {
             event.preventDefault();
@@ -148,7 +257,7 @@ export function RunPromptComparison({
           }}
         >
           <header>
-            <h2 id={heading}>Compare</h2>
+            <h2 id={heading}>{compareRule ? 'Rule comparison' : 'Compare'}</h2>
             <button
               type="button"
               className={styles.compareLink}
@@ -165,52 +274,62 @@ export function RunPromptComparison({
               aria-label={step.title + ' · ' + file}
               tabIndex={0}
             >
-              <div className={comparisonStyles.prompts}>
-                <section>
-                  <h3>Run Prompt{source && ' · v' + source.version}</h3>
-                  {source ? (
-                    <pre>{source.instructions}</pre>
-                  ) : (
-                    <p role="status">
-                      {source === null
-                        ? '생성 실행의 프롬프트를 확인할 수 없습니다.'
-                        : '생성 실행의 프롬프트를 불러오는 중…'}
-                    </p>
-                  )}
-                </section>
-                {(source || sourceKind !== 'linked') && (
-                  <SavedPrompt
-                    workflowId={source?.workflowId ?? workflowId}
-                    stepId={source?.stepId ?? step.id}
-                  />
-                )}
-              </div>
-              <section className={comparisonStyles.result}>
-                <h3>Result · {file}</h3>
-                {(source || sourceKind === 'inherited') && (
-                  <details className={comparisonStyles.source}>
-                    <summary>Source</summary>
-                    <dl>
-                      {(sourceKind === 'inherited' ||
-                        (source && source.runId !== runId)) && (
-                        <>
-                          <dt>Current Run</dt>
-                          <dd>{runId}</dd>
-                        </>
+              {compareRule && feedback ? (
+                <RuleResults
+                  feedback={feedback}
+                  runId={runId}
+                  version={runVersion}
+                />
+              ) : (
+                <>
+                  <div className={comparisonStyles.prompts}>
+                    <section>
+                      <h3>Run Prompt{source && ' · v' + source.version}</h3>
+                      {source ? (
+                        <pre>{source.instructions}</pre>
+                      ) : (
+                        <p role="status">
+                          {source === null
+                            ? '생성 실행의 프롬프트를 확인할 수 없습니다.'
+                            : '생성 실행의 프롬프트를 불러오는 중…'}
+                        </p>
                       )}
-                      {source && (
-                        <>
-                          <dt>Origin Run</dt>
-                          <dd>{source.runId}</dd>
-                          <dt>Origin Node</dt>
-                          <dd>{source.stepId}</dd>
-                        </>
-                      )}
-                    </dl>
-                  </details>
-                )}
-                <pre>{result}</pre>
-              </section>
+                    </section>
+                    {(source || sourceKind !== 'linked') && (
+                      <SavedPrompt
+                        workflowId={source?.workflowId ?? workflowId}
+                        stepId={source?.stepId ?? step.id}
+                      />
+                    )}
+                  </div>
+                  <section className={comparisonStyles.result}>
+                    <h3>Result · {file}</h3>
+                    {(source || sourceKind === 'inherited') && (
+                      <details className={comparisonStyles.source}>
+                        <summary>Source</summary>
+                        <dl>
+                          {(sourceKind === 'inherited' ||
+                            (source && source.runId !== runId)) && (
+                            <>
+                              <dt>Current Run</dt>
+                              <dd>{runId}</dd>
+                            </>
+                          )}
+                          {source && (
+                            <>
+                              <dt>Origin Run</dt>
+                              <dd>{source.runId}</dd>
+                              <dt>Origin Node</dt>
+                              <dd>{source.stepId}</dd>
+                            </>
+                          )}
+                        </dl>
+                      </details>
+                    )}
+                    <pre>{result}</pre>
+                  </section>
+                </>
+              )}
             </div>
           )}
         </NativeDialog>,

@@ -647,6 +647,15 @@ export const timeoutReportSchema = z.array(
   }),
 );
 export const runViewSchema = z.strictObject({
+  ruleOrigin: z
+    .object({
+      runId: z.uuid(),
+      version: versionSchema,
+      file: artifactName,
+      rule: z.string(),
+      sameMaterial: z.boolean(),
+    })
+    .optional(),
   uiOutcomes: z
     .array(
       z.object({
