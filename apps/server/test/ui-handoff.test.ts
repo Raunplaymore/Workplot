@@ -65,6 +65,30 @@ test('a target must pass on comparable checks while prior passes still pass', ()
   ).toBe(false);
 });
 
+test('requires complete measurements even when the target passes', () => {
+  const after = evidence(true);
+  expect(
+    improvesBrowserChecks(
+      evidence(false),
+      after.split('\n').reverse().join('\n'),
+      target,
+    ),
+  ).toBe(true);
+  for (const verdict of ['측정 불가', '미실행']) {
+    const missing = '\n브라우저 실측: 추가 항목 · ' + verdict + ' · 확인 필요';
+    expect(
+      improvesBrowserChecks(evidence(false) + missing, after + missing, target),
+    ).toBe(false);
+  }
+  expect(
+    improvesBrowserChecks(
+      [evidence(false), evidence(false)].join('\n'),
+      after + '\n' + after,
+      target,
+    ),
+  ).toBe(false);
+});
+
 test('a held candidate preserves its edit and hands off the passing input instead', async () => {
   const dir = await realpath(
     await mkdtemp(join(tmpdir(), 'workplot-ui-handoff-')),
@@ -85,6 +109,7 @@ test('a held candidate preserves its edit and hands off the passing input instea
         {
           id: 'ui',
           kind: 'task',
+          tool: 'workplot-ui',
           title: '검사',
           instructions: '검사',
           position: { x: 0, y: 0 },
@@ -152,6 +177,10 @@ test('a held candidate preserves its edit and hands off the passing input instea
           stepId: 'ui',
         },
       );
+      const handoff = await runs.uiHandoff(id, 'ui');
+      expect(await runs.uiOutcomes(runs.view(id))).toEqual([
+        { file: 'ui.md', status: handoff?.status },
+      ]);
       return { directory, result, handoff: (await runs.uiHandoff(id, 'ui'))! };
     };
 

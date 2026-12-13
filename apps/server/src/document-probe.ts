@@ -135,6 +135,22 @@ export async function checkDocumentSwitching(
             page.locator('main pre:visible').filter({ hasText: texts[index] }),
           )
           .first();
+      const documents = page.getByRole('button', {
+        name: 'Documents',
+        exact: true,
+      });
+      const openList = async () => {
+        if (
+          width === 390 &&
+          (await documents.getAttribute('aria-expanded')) === 'false'
+        )
+          await documents.click();
+      };
+      await page
+        .locator('main [data-markdown-body]')
+        .first()
+        .waitFor()
+        .catch(() => signal.throwIfAborted());
       const sequence = width === 390 ? [0, 1, 0, 1] : [0, 1, 0];
       for (const [i, index] of sequence.entries()) {
         const file = files[index]!,
@@ -149,7 +165,23 @@ export async function checkDocumentSwitching(
               has: page.getByRole('button', { name: files[0], exact: true }),
             });
           const button = list.getByRole('button', { name: file, exact: true });
+          await openList();
           await button.scrollIntoViewIfNeeded();
+          const clickable = await button.evaluate((el) => {
+            el.scrollIntoView({ block: 'center' });
+            const r = el.getBoundingClientRect();
+            return (
+              r.left >= 0 &&
+              r.right <= innerWidth + 1 &&
+              r.height > 0 &&
+              el.contains(
+                document.elementFromPoint(
+                  r.x + r.width / 2,
+                  r.y + r.height / 2,
+                ),
+              )
+            );
+          });
           let focusVisible = true;
           if (keyboard) {
             await page.keyboard.press('Tab');
@@ -171,6 +203,14 @@ export async function checkDocumentSwitching(
                 (el) =>
                   el === document.activeElement && el.matches(':focus-visible'),
               ));
+          if (width === 390 && !keyboard) {
+            await page
+              .locator(
+                '[aria-controls="run-document-browser"][aria-expanded="false"]',
+              )
+              .waitFor();
+            await openList();
+          }
           const states = await Promise.all(
             files.map((f) =>
               list
@@ -192,6 +232,7 @@ export async function checkDocumentSwitching(
                 }),
             ),
           );
+          if (width === 390 && !keyboard) await documents.click();
           const readable = await body.evaluate((el) => {
             const r = document.createRange();
             const node = el.lastElementChild?.lastChild ?? el.lastChild;
@@ -211,21 +252,6 @@ export async function checkDocumentSwitching(
               rect.bottom <= innerHeight + 2 &&
               !!hit &&
               el.contains(hit)
-            );
-          });
-          const clickable = await button.evaluate((el) => {
-            el.scrollIntoView({ block: 'center' });
-            const r = el.getBoundingClientRect();
-            return (
-              r.left >= 0 &&
-              r.right <= innerWidth + 1 &&
-              r.height > 0 &&
-              el.contains(
-                document.elementFromPoint(
-                  r.x + r.width / 2,
-                  r.y + r.height / 2,
-                ),
-              )
             );
           });
           passed =
@@ -249,7 +275,7 @@ export async function checkDocumentSwitching(
         report.push({
           width,
           file,
-          input: keyboard ? 'Enter' : '클릭',
+          input: (keyboard ? 'Enter' : '클릭') + ' #' + (i + 1),
           passed,
           observed,
         });
@@ -261,7 +287,18 @@ export async function checkDocumentSwitching(
         });
         return width + '-' + name + '.png';
       };
-      let action = '문서 검토 → 흐름 설계';
+      const editor = '문서 검토 → 흐름 설계',
+        dashboard = '흐름 설계 → 실행 현황 필터 → 결과 열기';
+      const planned = [
+        width + 'px Markdown 문서 제목·표·강조',
+        ...(width === 1440
+          ? ['1920px 문서·실행 상세 공간 배분', '1920px 경계 이동']
+          : []),
+        width + 'px ' + editor,
+        width + 'px ' + dashboard,
+      ];
+      const start = journey.length;
+      let action = editor;
       try {
         await capture('document');
         const finalIndex = sequence.at(-1)!;
@@ -300,8 +337,10 @@ export async function checkDocumentSwitching(
           const paper = card.locator('..');
           const divider = page
             .getByRole('region', { name: '실행 상세', exact: true })
-            .locator('[role="separator"][aria-orientation="vertical"]')
-            .first();
+            .getByRole('separator', {
+              name: '문서와 실행 상세 사이 너비 조절',
+              exact: true,
+            });
           const settled = () =>
             page.evaluate(
               () =>
@@ -321,17 +360,8 @@ export async function checkDocumentSwitching(
           const cardWidth = Math.round((await card.boundingBox())!.width);
           const shot = '1920-layout.png';
           await page.screenshot({ path: join(work, shot), timeout: 5000 });
-          let moved = 0;
-          if (await divider.isVisible()) {
-            await divider.focus();
-            const before = (await paper.boundingBox())!.width;
-            await divider.press('ArrowLeft');
-            await settled();
-            moved = Math.round(before - (await paper.boundingBox())!.width);
-            await divider.press('ArrowRight');
-          }
           const empty = Math.max(0, Math.round(available - cardWidth));
-          const passed = empty <= Math.max(80, available * 0.15) && moved >= 12;
+          const passed = empty <= Math.max(80, available * 0.15);
           journey.push(
             '브라우저 실측: 1920px 문서·실행 상세 공간 배분 · ' +
               (passed ? '통과' : '미달') +
@@ -341,16 +371,27 @@ export async function checkDocumentSwitching(
               cardWidth +
               'px, 빈 폭 ' +
               empty +
-              'px, 경계 이동 ' +
-              moved +
               'px, 캡처 ' +
               shot,
+          );
+          await divider.focus();
+          const before = (await paper.boundingBox())!.width;
+          await divider.press('ArrowLeft');
+          await settled();
+          const moved = Math.round(before - (await paper.boundingBox())!.width);
+          await divider.press('ArrowRight');
+          journey.push(
+            '브라우저 실측: 1920px 경계 이동 · ' +
+              (moved >= 12 ? '통과' : '미달') +
+              ' · 본문 너비 감소 ' +
+              moved +
+              'px',
           );
           await page.setViewportSize({ width, height: 900 });
         }
         await page.getByRole('link', { name: 'Editor', exact: true }).click();
         await page
-          .getByRole('heading', { name: '와이어 편집기', exact: true })
+          .getByRole('region', { name: '와이어 편집기', exact: true })
           .waitFor();
         journey.push(
           '브라우저 실측: ' +
@@ -360,11 +401,13 @@ export async function checkDocumentSwitching(
             ' · 통과 · 편집기 표시, 캡처 ' +
             (await capture('editor')),
         );
-        action = '흐름 설계 → 실행 현황 필터 → 결과 열기';
+        action = dashboard;
         await page.getByRole('link', { name: 'Runs', exact: true }).click();
-        const running = page.getByRole('button', { name: /진행 중/ }),
-          all = page.getByRole('button', { name: /전체 실행/ }),
-          result = page.getByRole('button', { name: '결과 열기', exact: true });
+        const running = page.getByRole('button', { name: /Running/ }),
+          all = page.getByRole('button', { name: /All runs/ }),
+          result = page.locator(
+            '#run-list-results a[href="#/runs/' + id + '"]',
+          );
         await result.waitFor();
         await running.click();
         await result.waitFor({ state: 'hidden' });
@@ -374,9 +417,7 @@ export async function checkDocumentSwitching(
         await result.waitFor();
         const shot = await capture('dashboard');
         await result.click();
-        await page
-          .getByRole('button', { name: files[0], exact: true })
-          .waitFor();
+        await documentBody(0).or(documentBody(1)).first().waitFor();
         journey.push(
           '브라우저 실측: ' +
             width +
@@ -387,14 +428,16 @@ export async function checkDocumentSwitching(
         );
       } catch (e) {
         signal.throwIfAborted();
-        journey.push(
-          '브라우저 실측: ' +
-            width +
-            'px ' +
-            action +
-            ' · 미달 · ' +
-            String(e).split('\n')[0]!.slice(0, 140),
-        );
+        const pending = planned.slice(journey.length - start);
+        for (const [i, name] of pending.entries())
+          journey.push(
+            '브라우저 실측: ' +
+              name +
+              ' · ' +
+              (i === 0
+                ? '측정 불가 · ' + String(e).split('\n')[0]!.slice(0, 140)
+                : '미실행 · 선행 검사 중단'),
+          );
       }
       await context.close();
     }
@@ -411,7 +454,11 @@ export async function checkDocumentSwitching(
       ' ' +
       r.file +
       ' · ' +
-      (r.passed ? '통과' : '미달') +
+      (r.passed
+        ? '통과'
+        : r.observed.startsWith('조작 실패')
+          ? '측정 불가'
+          : '미달') +
       ' · ' +
       r.observed,
   );

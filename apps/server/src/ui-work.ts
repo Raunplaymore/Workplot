@@ -176,9 +176,15 @@ export async function readUiWorkRecord(directory: string) {
 }
 
 function browserChecks(text: string) {
-  return [...text.matchAll(/^브라우저 실측: (.+?) · (통과|미달) · /gm)].map(
-    ([, name, result]) => ({ name: name!, passed: result === '통과' }),
-  );
+  return [
+    ...text.matchAll(
+      /^브라우저 실측: (.+?) · (통과|미달|측정 불가|미실행) · /gm,
+    ),
+  ].map(([, name, result]) => ({
+    name: name!,
+    result,
+    passed: result === '통과',
+  }));
 }
 
 export function improvesBrowserChecks(
@@ -188,12 +194,20 @@ export function improvesBrowserChecks(
 ) {
   const baseline = browserChecks(before);
   const candidate = browserChecks(after);
+  const results = new Map(candidate.map((check) => [check.name, check.result]));
+  const measured = (check: (typeof baseline)[number]) =>
+    check.result === '통과' || check.result === '미달';
   return (
+    results.size === candidate.length &&
+    new Set(baseline.map((check) => check.name)).size === baseline.length &&
     baseline.length === candidate.length &&
+    baseline.every(measured) &&
+    candidate.every(measured) &&
     baseline.every(
-      (check, index) =>
-        check.name === candidate[index]?.name &&
-        (!(check.passed || check.name === target) || candidate[index]?.passed),
+      (check) =>
+        results.has(check.name) &&
+        (!(check.passed || check.name === target) ||
+          results.get(check.name) === '통과'),
     ) &&
     baseline.some((check) => !check.passed && check.name === target)
   );
@@ -262,7 +276,7 @@ export async function runUiWork(
     const pendingChecks = [
       ...new Set(
         browserChecks(baseline)
-          .filter((check) => !check.passed)
+          .filter((check) => check.result === '미달')
           .map((check) => check.name),
       ),
     ];
@@ -298,7 +312,7 @@ export async function runUiWork(
                   '이번 과제의 같은 동작을 재현하는 미달 브라우저 검사 이름을 check에 그대로 쓴다. 직접 해당하는 항목이 없으면 none으로 쓴다.',
               }),
               instruction:
-                '파일의 함수와 제목을 대조해 실제 해당 동작을 소유한 React 파일을 고른다. 문서 목록에서 파일을 여는 동작은 showFile 등 실제 처리 함수가 있는 파일을 우선한다. 편집 불필요·검증 전용 또는 이 범위로 구현이 불가능하면 none과 이유를 적는다. baseline은 인계 이후 작업본에서 새로 관찰한 결과다. Markdown 검사 미달이면 결과 문서가 제목·표·강조로 표시되는지 확인한다. 1920px 공간 배분에서 빈 폭이 크거나 경계를 옮길 수 없으면 실제 레이아웃 결함으로 취급한다. 문서 카드 폭, 그리드 열, 분할 경계의 키보드·포인터 조작 중 실측으로 확인한 문제를 소유하는 CSS나 컴포넌트를 고른다. 이미 통과한 동작을 다시 고치지 말고 위임된 다음 과제에 맞는 다른 컴포넌트나 실제 미달 동작을 고른다.',
+                '파일의 함수와 제목을 대조해 실제 해당 동작을 소유한 React 파일을 고른다. 문서 목록에서 파일을 여는 동작은 showFile 등 실제 처리 함수가 있는 파일을 우선한다. 편집 불필요·검증 전용 또는 이 범위로 구현이 불가능하면 none과 이유를 적는다. baseline은 인계 이후 작업본에서 새로 관찰한 결과다. Markdown 검사 미달이면 결과 문서가 제목·표·강조로 표시되는지 확인한다. 여백만으로 결함을 단정하지 않는다. 읽기나 조작에 지장이 있는지 확인한다. 측정 불가·미실행은 제품 결함으로 취급하지 않는다. 문서 카드 폭, 그리드 열, 분할 경계의 키보드·포인터 조작 중 실측으로 확인한 문제를 소유하는 CSS나 컴포넌트를 고른다. 이미 통과한 동작을 다시 고치지 말고 위임된 다음 과제에 맞는 다른 컴포넌트나 실제 미달 동작을 고른다.',
             }),
             signal,
             observe,
@@ -427,6 +441,18 @@ export async function runUiWork(
             },
           )
         : undefined;
+    const incomplete =
+      ctx.guardHandoff &&
+      [baseline, browserEvidence].some((text) => {
+        const checks = browserChecks(text);
+        return (
+          !checks.length ||
+          checks.some(
+            (check) =>
+              check.result === '측정 불가' || check.result === '미실행',
+          )
+        );
+      });
     const verified =
       ctx.guardHandoff &&
       changed &&
@@ -437,7 +463,7 @@ export async function runUiWork(
       ? {
           status: verified
             ? 'verified'
-            : changed || verificationFailure
+            : changed || verificationFailure || incomplete
               ? 'held'
               : 'unchanged',
           digest: verified
