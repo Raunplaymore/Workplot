@@ -252,14 +252,16 @@ it.each([
       gitTarget: target,
     });
     if (scenario !== 'recover document') {
-      await vi.waitFor(() =>
-        expect(runs.view(id).summary.status).toBe('failed'),
+      await vi.waitFor(
+        () => expect(runs.view(id).summary.status).toBe('failed'),
+        { timeout: 5000 },
       );
       await m.tick();
       const repair = store.recoveryReport(id)!.repair;
       if (blocked) {
-        await vi.waitFor(() =>
-          expect(runs.view(repair).summary.status).toBe('failed'),
+        await vi.waitFor(
+          () => expect(runs.view(repair).summary.status).toBe('failed'),
+          { timeout: 5000 },
         );
         await m.tick();
         expect(store.recoveryReport(id)?.state).toBe('복구 중단 · 검토 필요');

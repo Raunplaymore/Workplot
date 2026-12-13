@@ -755,6 +755,15 @@ test('builds a scoped interview plugin and passes the approved edit to a pinned 
     await page
       .getByLabel('승인할 수정본')
       .fill('Approved reservation brief, exactly one seat.');
+    const warning = page.waitForEvent('dialog').then(async (dialog) => {
+      expect(dialog.type()).toBe('beforeunload');
+      await dialog.dismiss();
+    });
+    await page.evaluate(() => window.location.reload());
+    await warning;
+    await expect(page.getByLabel('승인할 수정본')).toHaveValue(
+      'Approved reservation brief, exactly one seat.',
+    );
     await page.getByRole('button', { name: 'Approve edits' }).click();
     await expect
       .poll(async () => (await view()).summary.status)

@@ -694,6 +694,19 @@ export function WorkflowStudio({
     original: string;
     text: string;
   }>();
+  const reviewDirty =
+    !!editing &&
+    editing.gate === run?.gate?.id &&
+    (editing.original !== editing.text || !!editing.rule);
+  useEffect(() => {
+    if (!reviewDirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [reviewDirty]);
   const [previewedGate, setPreviewedGate] = useState('');
   const [nodeSizes, setNodeSizes] = useState<Record<string, Dimensions>>({});
   const mouseNodeDrag = useRef(false);
