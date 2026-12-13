@@ -76,10 +76,13 @@
 
 .content,
 .handoff {
-  max-width: 49rem;
   min-width: 0;
   margin-inline: auto;
   padding: clamp(20px, 6cqw, 46px) clamp(18px, 6.4cqw, 52px);
+}
+
+.content article > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: 42.5rem;
 }
 
 .content article > :first-child {
