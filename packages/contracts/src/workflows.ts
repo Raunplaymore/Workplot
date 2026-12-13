@@ -647,6 +647,14 @@ export const timeoutReportSchema = z.array(
   }),
 );
 export const runViewSchema = z.strictObject({
+  uiOutcomes: z
+    .array(
+      z.object({
+        file: artifactName,
+        status: z.enum(['verified', 'held', 'unchanged', 'unavailable']),
+      }),
+    )
+    .optional(),
   hasTimeoutHistory: z.boolean().optional(),
   recovery: z
     .strictObject({ source: z.uuid(), repair: z.string(), state: z.string() })

@@ -1640,6 +1640,7 @@ export function registerStudioRoutes(
           wait = view.gate && delegation.assessmentWait(id.data);
         return {
           ...view,
+          uiOutcomes: await runs.uiOutcomes(view),
           portCheck: await runs.portCheck(id.data),
           hasTimeoutHistory: store.timeouts.steps(id.data).length > 0,
           modelCalls: store.modelCalls(id.data),

@@ -1323,6 +1323,33 @@
 .execution .runInspector {
   padding: 0 var(--run-pane-edge) 1rem;
 }
+.outcome {
+  padding: 0.72rem 0.85rem;
+  background: var(--wash);
+  border-radius: 7px;
+  display: grid;
+  gap: 0.32rem;
+  overflow-wrap: anywhere;
+}
+.outcome[data-outcome='verified'] strong {
+  color: var(--success);
+}
+.outcome:is([data-outcome='held'], [data-outcome='unavailable']) strong {
+  color: var(--attention);
+}
+.outcome button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .runInspectorHeader {
   display: grid;
   gap: 0.55rem;

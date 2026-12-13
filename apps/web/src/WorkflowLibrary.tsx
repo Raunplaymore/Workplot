@@ -1434,9 +1434,18 @@ function WaitingTarget({
     return () => controller.abort();
   }, [row]);
   const action =
-    row.gateKind === 'question' ? 'Answer question' : 'Review document';
+    row.gateKind === 'question'
+      ? 'Answer question'
+      : row.gateStartsNextSession
+        ? 'Review next session'
+        : 'Review document';
   const label =
-    target || (row.gateKind === 'question' ? 'Question' : 'Pending review');
+    target ||
+    (row.gateKind === 'question'
+      ? 'Question'
+      : row.gateStartsNextSession
+        ? 'Next session'
+        : 'Pending review');
   return (
     <a
       href={'#/runs/' + row.id + '/review'}
@@ -1475,7 +1484,7 @@ function BlockingRunLink({
   const gate = blockingGate(row);
   const status =
     gate === 'review'
-      ? '승인 대기'
+      ? pendingStatus(row)
       : gate === 'question'
         ? '답변 대기'
         : row.status === 'unknown'

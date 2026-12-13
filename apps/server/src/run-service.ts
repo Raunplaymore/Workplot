@@ -557,6 +557,39 @@ export function createRunService(
     };
   }
 
+  async function uiOutcomes({
+    summary,
+    results,
+  }: RunView): Promise<RunView['uiOutcomes']> {
+    if (
+      summary.status !== 'completed' ||
+      !results.length ||
+      expired(summary.id)
+    )
+      return;
+    const definition = store.executionDefinition(
+      summary.workflowId,
+      summary.workflowVersion,
+    );
+    const outcomes: NonNullable<RunView['uiOutcomes']> = [];
+    for (const step of definition.steps) {
+      const file = step.id + '.md';
+      if (
+        step.kind !== 'task' ||
+        step.tool !== 'workplot-ui' ||
+        !results.includes(file)
+      )
+        continue;
+      try {
+        const record = await uiHandoff(summary.id, step.id);
+        if (record) outcomes.push({ file, status: record.status });
+      } catch {
+        outcomes.push({ file, status: 'unavailable' });
+      }
+    }
+    return outcomes.length ? outcomes : undefined;
+  }
+
   async function captureDirectory(id: string, file: string) {
     const { summary, results } = view(id);
     if (expired(id) || !results.includes(file)) throw new StoreNotFound();
@@ -2213,6 +2246,7 @@ export function createRunService(
       );
     },
     uiHandoff,
+    uiOutcomes,
     async start(
       id: string,
       workflowId: string,

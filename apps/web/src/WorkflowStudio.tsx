@@ -5447,6 +5447,44 @@ export function WorkflowStudio({
                             : '선택한 실행이 없습니다.'}
                       </p>
                     </div>
+                    {run?.uiOutcomes?.map(({ file, status }) => (
+                      <div
+                        className={styles.outcome}
+                        key={file}
+                        data-outcome={status}
+                      >
+                        <strong>
+                          {
+                            {
+                              verified: '격리 검증 통과',
+                              held: '변경 보류',
+                              unchanged: '변경 없음',
+                              unavailable: '검증 기록 확인 필요',
+                            }[status]
+                          }
+                        </strong>
+                        <p>
+                          {
+                            {
+                              verified:
+                                '검증한 작업본을 다음 기준으로 저장했습니다. 프로젝트 반영은 별도입니다.',
+                              held: '수정 후보를 보존하고 기존 기준을 유지했습니다.',
+                              unchanged: '기존 기준 작업본을 유지했습니다.',
+                              unavailable:
+                                '원본 문서에서 검증 근거를 확인하세요.',
+                            }[status]
+                          }
+                        </p>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => showFile(file)}
+                        >
+                          <FileText size={14} aria-hidden="true" />
+                          {file}
+                        </button>
+                      </div>
+                    ))}
                     {run &&
                       ['running', 'waiting', 'failed'].includes(
                         run.summary.status,
