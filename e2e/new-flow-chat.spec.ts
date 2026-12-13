@@ -292,3 +292,25 @@ for (const width of [390, 1440]) {
     },
   );
 }
+
+test('the meeting example is an editable draft until explicitly sent', async ({
+  page,
+}) => {
+  let sent = false;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/flow-chat')) sent = true;
+  });
+  await page.goto('/#/new');
+  await page.getByRole('button', { name: 'Try meeting notes' }).click();
+  const field = page.getByLabel('Message', { exact: true });
+  await expect(field).toHaveValue(/예시 메모/);
+  await field.fill('내 메모로 수정');
+  await page.goto('/#/settings');
+  await page
+    .getByRole('heading', { name: 'Settings' })
+    .first()
+    .waitFor({ timeout: 3000 });
+  await page.goto('/#/new');
+  await expect(field).toHaveValue('내 메모로 수정');
+  expect(sent).toBe(false);
+});

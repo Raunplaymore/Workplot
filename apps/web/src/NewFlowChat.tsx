@@ -2,7 +2,7 @@ import { WorkplotMark } from './WorkspaceNavigation';
 // New Flow page for drafting results and saving reusable methods.
 import { NativeDialog } from './NativeDialog';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Lightbulb, Search, Sparkles, X } from 'lucide-react';
+import { Lightbulb, Search, Sparkles, X, NotebookPen } from 'lucide-react';
 import {
   chatMethodSchema,
   flowChatReplySchema,
@@ -22,6 +22,9 @@ type Message = {
   text: string;
   result?: { id: string; method: ChatMethod; saved?: boolean };
 };
+const meetingExample =
+  '회의 메모를 결정 사항과 미정 사항으로 나눠 줘. 매번 새 메모 한 건을 받아 한 단계에서 정리하고, 내가 문서를 검토하면 끝내 줘. 예시 메모는 플로우에 저장하지 마.\n\n예시 메모 — 금요일 배포를 확정했다. 공지 시점은 다음 회의에서 정한다.';
+
 const tipGuides = {
   discover: {
     title: '지난주에 두 번 이상 했던 일이 있나요?',
@@ -32,10 +35,7 @@ const tipGuides = {
         'Find a routine',
         '아직 어떤 일을 맡길지 모르겠어. 지난주에 한 일부터 하나씩 물어보고, 그중 반복할 만한 일을 같이 골라 줘.',
       ],
-      [
-        'Organize notes',
-        '회의가 끝날 때마다 메모를 다시 읽어. 결정한 일과 아직 답이 없는 질문을 나눠서 다음 회의에 가져갈 목록을 만들고 싶어.',
-      ],
+      ['Organize notes', meetingExample],
       [
         'Compare options',
         '도구를 고를 때마다 후보 문서를 번갈아 봐. 비용과 유지보수 부담을 같은 표에 놓고, 근거가 없는 칸은 미확인으로 남겨 줘.',
@@ -317,6 +317,18 @@ export function NewFlowChat({
           void submit('send');
         }}
       >
+        {!messages.length && !input && !busy && (
+          <button
+            type="button"
+            className={styles.example}
+            onClick={() => {
+              updateInput(meetingExample);
+              field.current?.focus();
+            }}
+          >
+            <NotebookPen size={16} aria-hidden="true" /> Try meeting notes
+          </button>
+        )}
         <ChatInput
           ref={field}
           aria-label="Message"
@@ -332,15 +344,22 @@ export function NewFlowChat({
           canSend={available && !busy && !!input.trim()}
         />
         <small role="status">
-          {busy === 'send'
-            ? '답변 작성 중…'
-            : busy === 'create'
-              ? 'Flow 초안 작성 중…'
-              : dirty
-                ? 'Editor의 편집 내용을 저장하면 새 초안을 만들 수 있습니다.'
-                : !available
-                  ? '대화하려면 로컬 서버와 Codex 연결을 확인하세요.'
-                  : ''}
+          {busy === 'send' ? (
+            '답변 작성 중…'
+          ) : busy === 'create' ? (
+            'Flow 초안 작성 중…'
+          ) : dirty ? (
+            'Editor의 편집 내용을 저장하면 새 초안을 만들 수 있습니다.'
+          ) : !available ? (
+            <>
+              로컬 서버와 Codex 연결을 확인하세요.{' '}
+              <a href="#/settings">Connection settings</a>
+            </>
+          ) : !messages.length && input === meetingExample ? (
+            '예시를 편집하고 전송하면 AI가 답합니다. Create Flow는 편집할 초안을 만듭니다.'
+          ) : (
+            ''
+          )}
         </small>
         {error && <small role="alert">{error}</small>}
       </form>

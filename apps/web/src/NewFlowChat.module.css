@@ -286,3 +286,22 @@
   margin: 0 0 12px;
   line-height: 1.55;
 }
+.chat form .example {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto 10px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  color: var(--text);
+  background: var(--wash);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font: inherit;
+  font-size: var(--type-ui);
+  cursor: pointer;
+}
+.chat form .example:hover {
+  background: var(--selection);
+  color: var(--focus);
+}
