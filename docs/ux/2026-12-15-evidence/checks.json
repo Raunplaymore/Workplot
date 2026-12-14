@@ -1,0 +1,53 @@
+{
+  "normal": [
+    "브라우저 실측: 1440px 클릭 #1 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 1440px 클릭 #2 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 1440px 클릭 #3 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #1 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #2 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #3 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px Enter #4 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true, 키보드 포커스 true",
+    "브라우저 실측: 1440px Markdown 문서 제목·표·강조 · 통과 · 제목 true, 표 머리글 true, 강조 셀 true",
+    "브라우저 실측: 1920px 문서·실행 상세 공간 배분 · 통과 · 문서 영역 1052px, 본문 카드 1052px, 빈 폭 0px, 캡처 1920-layout.png",
+    "브라우저 실측: 1920px 경계 이동 · 통과 · 본문 너비 감소 24px",
+    "브라우저 실측: 1440px 문서 검토 → 흐름 설계 · 통과 · 편집기 표시, 캡처 1440-editor.png",
+    "브라우저 실측: 1440px 흐름 설계 → 실행 현황 필터 → 결과 열기 · 통과 · 목록 필터와 검토 복귀, 캡처 1440-dashboard.png",
+    "브라우저 실측: 390px Markdown 문서 제목·표·강조 · 통과 · 제목 true, 표 머리글 true, 강조 셀 true",
+    "브라우저 실측: 390px 문서 검토 → 흐름 설계 · 통과 · 편집기 표시, 캡처 390-editor.png",
+    "브라우저 실측: 390px 흐름 설계 → 실행 현황 필터 → 결과 열기 · 통과 · 목록 필터와 검토 복귀, 캡처 390-dashboard.png"
+  ],
+  "hiddenEmphasis": [
+    "브라우저 실측: 1440px 클릭 #1 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 1440px 클릭 #2 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 1440px 클릭 #3 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #1 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #2 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #3 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px Enter #4 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true, 키보드 포커스 true",
+    "브라우저 실측: 1440px Markdown 문서 제목·표·강조 · 미달 · 제목 true, 표 머리글 true, 강조 셀 false",
+    "브라우저 실측: 1920px 문서·실행 상세 공간 배분 · 통과 · 문서 영역 1052px, 본문 카드 1052px, 빈 폭 0px, 캡처 1920-layout.png",
+    "브라우저 실측: 1920px 경계 이동 · 통과 · 본문 너비 감소 24px",
+    "브라우저 실측: 1440px 문서 검토 → 흐름 설계 · 통과 · 편집기 표시, 캡처 1440-editor.png",
+    "브라우저 실측: 1440px 흐름 설계 → 실행 현황 필터 → 결과 열기 · 통과 · 목록 필터와 검토 복귀, 캡처 1440-dashboard.png",
+    "브라우저 실측: 390px Markdown 문서 제목·표·강조 · 미달 · 제목 true, 표 머리글 true, 강조 셀 false",
+    "브라우저 실측: 390px 문서 검토 → 흐름 설계 · 통과 · 편집기 표시, 캡처 390-editor.png",
+    "브라우저 실측: 390px 흐름 설계 → 실행 현황 필터 → 결과 열기 · 통과 · 목록 필터와 검토 복귀, 캡처 390-dashboard.png"
+  ],
+  "wrongTarget": [
+    "브라우저 실측: 1440px 클릭 #1 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 1440px 클릭 #2 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 1440px 클릭 #3 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #1 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #2 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px 클릭 #3 session-plan.md · 통과 · 본문 일치, 선택 상태 true/false, 본문 끝 true, 클릭 영역 true",
+    "브라우저 실측: 390px Enter #4 screen-design--observe.md · 통과 · 본문 일치, 선택 상태 false/true, 본문 끝 true, 클릭 영역 true, 키보드 포커스 true",
+    "브라우저 실측: 1440px Markdown 문서 제목·표·강조 · 통과 · 제목 true, 표 머리글 true, 강조 셀 true",
+    "브라우저 실측: 1920px 문서·실행 상세 공간 배분 · 통과 · 문서 영역 1052px, 본문 카드 1052px, 빈 폭 0px, 캡처 1920-layout.png",
+    "브라우저 실측: 1920px 경계 이동 · 측정 불가 · TimeoutError: locator.focus: Timeout 3500ms exceeded.",
+    "브라우저 실측: 1440px 문서 검토 → 흐름 설계 · 미실행 · 선행 검사 중단",
+    "브라우저 실측: 1440px 흐름 설계 → 실행 현황 필터 → 결과 열기 · 미실행 · 선행 검사 중단",
+    "브라우저 실측: 390px Markdown 문서 제목·표·강조 · 통과 · 제목 true, 표 머리글 true, 강조 셀 true",
+    "브라우저 실측: 390px 문서 검토 → 흐름 설계 · 통과 · 편집기 표시, 캡처 390-editor.png",
+    "브라우저 실측: 390px 흐름 설계 → 실행 현황 필터 → 결과 열기 · 통과 · 목록 필터와 검토 복귀, 캡처 390-dashboard.png"
+  ]
+}
