@@ -1,3 +1,4 @@
+import { needsAstra } from './codex-modes.js';
 import { requestContext as sessionRequestContext } from './session-request-handoff.js';
 import {
   previousAttempts,
@@ -124,6 +125,8 @@ function newExecution(
 const terminal = new Set(['completed', 'stopped', 'failed', 'unknown']);
 const failureText = {
   workspace_blocked: workspaceBlockedNote,
+  mode_unavailable:
+    '선택한 OpenAI 실행 모드를 확인할 수 없습니다. Codex 버전과 모델을 확인하세요.',
   timeout: 'Codex 응답 제한 시간에 도달했습니다.',
   quota: 'Codex 사용 한도에 도달했습니다.',
   ui_edit: '화면 작업본에서 변경 범위를 확인할 수 없습니다.',
@@ -735,7 +738,14 @@ export function createRunService(
     const { view } = args[0];
     return codexCallContext.run(
       {
-        settings: view.summary.modelSettings,
+        useAstraCli: needsAstra(args[1], view.summary.modelSettings),
+        get settings() {
+          const step = args[1].steps.find((s) => s.id === view.stepId);
+          return (
+            (step?.kind === 'task' && step.modelSettings) ||
+            view.summary.modelSettings
+          );
+        },
         check: (value) => {
           const attempt = args[0].attempt;
           if (!attempt) return;
@@ -748,12 +758,13 @@ export function createRunService(
             args[0].storageFailed = true;
           }
         },
-        record: (model, effort) =>
+        record: (model, effort, usage) =>
           store.recordModel(
             view.summary.id,
             view.stepId ?? '작업',
             model,
             effort,
+            usage,
           ),
       },
       () => executeRun(...args),
@@ -2321,7 +2332,9 @@ export function createRunService(
       }
       if (target && !snapshot?.workspace)
         throw new AttachmentError('등록한 대상 폴더를 확인하세요.');
-      const cliVersion = await runner.ready();
+      const cliVersion = await runner.ready(
+        needsAstra(definition, modelSettings),
+      );
       if (snapshot?.workspace) {
         if (target) {
           await verifyBinding(target, snapshot.workspace);
@@ -2460,7 +2473,9 @@ export function createRunService(
         )
           ? await readUiSources()
           : undefined;
-      const version = await runner.ready();
+      const version = await runner.ready(
+        branches.some((b) => needsAstra(b.definition)),
+      );
       const duplicate = existing();
       if (duplicate) return duplicate;
       const scope = target
@@ -2514,7 +2529,9 @@ export function createRunService(
           throw new StoreConflict();
         documents.set(step.id, { file, text });
       }
-      const cliVersion = await runner.ready();
+      const cliVersion = await runner.ready(
+        needsAstra(expanded, source.summary.modelSettings),
+      );
       if (blocked(writeScope(source.summary), source.summary))
         throw new RetrySlotBusy();
       const summary = store.recordRerun(
@@ -2588,7 +2605,11 @@ export function createRunService(
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
-      if ((await runner.ready()) !== summary.cliVersion || !eligible())
+      if (
+        (await runner.ready(needsAstra(definition, summary.modelSettings))) !==
+          summary.cliVersion ||
+        !eligible()
+      )
         throw new StoreConflict();
       const execution = newExecution(summary, results, retry.stepId);
       persist(execution, 'queued');

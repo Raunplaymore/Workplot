@@ -1,3 +1,4 @@
+import { assessmentSettings } from './codex-modes.js';
 import { discoveryBrief } from './visual-discovery.js';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
@@ -223,9 +224,9 @@ export function createDelegation(
     const goal = completionGoalSchema.parse(
       await codexCallContext.run(
         {
-          settings: v.summary.modelSettings,
-          record: (model, effort) =>
-            store.recordModel(id, '완성 목표 제안', model, effort),
+          settings: assessmentSettings(v.summary.modelSettings),
+          record: (model, effort, usage) =>
+            store.recordModel(id, '완성 목표 제안', model, effort, usage),
         },
         () =>
           generate(
@@ -560,9 +561,9 @@ export function createDelegation(
         .parse(
           await codexCallContext.run(
             {
-              settings: v.summary.modelSettings,
-              record: (model, effort) =>
-                store.recordModel(id, '완성도 평가', model, effort),
+              settings: assessmentSettings(v.summary.modelSettings),
+              record: (model, effort, usage) =>
+                store.recordModel(id, '완성도 평가', model, effort, usage),
             },
             () =>
               generate(

@@ -1,3 +1,4 @@
+import { executionModes } from './codex-modes.js';
 import { registerAgentSettings } from './agent-settings.js';
 import type { agentAccess } from './agent-access.js';
 import {
@@ -201,6 +202,7 @@ export function registerStudioRoutes(
       }
     });
 
+    protectedRoutes.get('/execution-modes', executionModes);
     registerAgentSettings(
       protectedRoutes,
       db,

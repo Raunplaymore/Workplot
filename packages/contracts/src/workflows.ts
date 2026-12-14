@@ -62,6 +62,60 @@ const classificationFields = {
   tags: z.array(z.string().trim().min(1).max(40)).max(12).optional(),
 };
 
+export const effortLevels = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+] as const;
+export const standardModelSettingsSchema = z.strictObject({
+  model: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/)
+    .optional(),
+  effort: z.enum(effortLevels).optional(),
+});
+
+export const persistentModel = 'gpt-6.3-astra';
+export const executionModesSchema = z.array(
+  z.strictObject({
+    provider: z.string(),
+    model: z.string(),
+    mode: z.string(),
+    label: z.string(),
+  }),
+);
+export const modelSettingsSchema = standardModelSettingsSchema
+  .extend({
+    execution: z
+      .discriminatedUnion('provider', [
+        z.strictObject({
+          provider: z.literal('openai'),
+          mode: z.literal('persistent'),
+          minutes: z.number().int().min(1).max(1440),
+        }),
+      ])
+      .optional(),
+  })
+  .refine(
+    (v) =>
+      !v.execution || (v.model === persistentModel && v.effort === undefined),
+    'Persistent requires Astra 6.3 without fixed effort',
+  );
+export type ModelSettings = z.infer<typeof modelSettingsSchema>;
+export const callUsageSchema = z.object({
+  input: z.number().int().nonnegative(),
+  output: z.number().int().nonnegative(),
+  reasoning: z.number().int().nonnegative().optional(),
+  cached: z.number().int().nonnegative().optional(),
+  elapsedMs: z.number().int().nonnegative(),
+});
+export type CallUsage = z.infer<typeof callUsageSchema>;
+
 export const workflowDefinitionSchema = z
   .strictObject({
     name: z.string().trim().min(1).max(100),
@@ -93,6 +147,7 @@ export const workflowDefinitionSchema = z
           z.strictObject({
             ...stepFields,
             kind: z.literal('task'),
+            modelSettings: modelSettingsSchema.optional(),
             workflowRef: z
               .strictObject({ id: workflowIdSchema, version: versionSchema })
               .optional(),
@@ -372,24 +427,7 @@ export const requestFilesSchema = z.strictObject({
   workspace: z.string().trim().min(1).max(4096).optional(),
 });
 export type RequestFiles = z.infer<typeof requestFilesSchema>;
-export const effortLevels = [
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-  'ultra',
-] as const;
-export const modelSettingsSchema = z.strictObject({
-  model: z
-    .string()
-    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/)
-    .optional(),
-  effort: z.enum(effortLevels).optional(),
-});
-export type ModelSettings = z.infer<typeof modelSettingsSchema>;
+
 const taskRequestSchema = z.string().trim().min(1).max(2000).optional();
 export const runSummarySchema = z.strictObject({
   isolatedGit: z.literal(true).optional(),
@@ -672,7 +710,12 @@ export const runViewSchema = z.strictObject({
     .optional(),
   modelCalls: z
     .array(
-      z.object({ step: z.string(), model: z.string(), effort: z.string() }),
+      z.object({
+        step: z.string(),
+        model: z.string(),
+        effort: z.string(),
+        usage: callUsageSchema.nullish(),
+      }),
     )
     .optional(),
   portCheck: portCheckSchema.optional(),

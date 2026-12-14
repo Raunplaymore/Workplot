@@ -14,7 +14,12 @@ export function codexDeadline(
   writable: boolean,
   uiWork: boolean,
   expire: (reason: DeadlineReason) => void,
+  fixedLimitMs?: number,
 ) {
+  if (fixedLimitMs !== undefined) {
+    const timer = setTimeout(() => expire('fixed'), fixedLimitMs);
+    return { observe: () => undefined, dispose: () => clearTimeout(timer) };
+  }
   const windowMs = writable || uiWork ? 240_000 : 120_000;
   let active = true;
   function finish(reason: DeadlineReason) {

@@ -430,6 +430,14 @@ export function openStudioStore(db: Database.Database) {
     CREATE TABLE IF NOT EXISTS run_model_calls(id INTEGER PRIMARY KEY, run TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, step TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS run_model_calls_run ON run_model_calls(run);
     CREATE TABLE IF NOT EXISTS development_calls(id INTEGER PRIMARY KEY,run TEXT NOT NULL REFERENCES runs(id),step TEXT NOT NULL,pid INTEGER NOT NULL,session TEXT,observedAt TEXT NOT NULL);`);
+  if (
+    !db
+      .prepare(
+        "SELECT 1 FROM pragma_table_info('run_model_calls') WHERE name='usage'",
+      )
+      .get()
+  )
+    db.exec('ALTER TABLE run_model_calls ADD COLUMN usage TEXT');
   const gitQueue = openGitQueue(db);
   function bindings() {
     return db
@@ -603,17 +611,27 @@ export function openStudioStore(db: Database.Database) {
         return { service, serviceId, ...location };
       },
     ).immediate,
-    recordModel(run: string, step: string, model: string, effort: string) {
+    recordModel(
+      run: string,
+      step: string,
+      model: string,
+      effort: string,
+      usage?: import('@studio/contracts').CallUsage,
+    ) {
       db.prepare(
-        'INSERT INTO run_model_calls(run,step,model,effort) VALUES(?,?,?,?)',
-      ).run(run, step, model, effort);
+        'INSERT INTO run_model_calls(run,step,model,effort,usage) VALUES(?,?,?,?,?)',
+      ).run(run, step, model, effort, usage ? JSON.stringify(usage) : null);
     },
     modelCalls(run: string) {
       return db
         .prepare(
-          'SELECT step,model,effort FROM run_model_calls WHERE run=? ORDER BY id',
+          'SELECT step,model,effort,usage FROM run_model_calls WHERE run=? ORDER BY id',
         )
-        .all(run);
+        .all(run)
+        .map((row) => {
+          const { usage, ...call } = row as { usage: string | null };
+          return usage ? { ...call, usage: JSON.parse(usage) } : call;
+        });
     },
     startCall(run: string, step: string, pid: number) {
       return Number(

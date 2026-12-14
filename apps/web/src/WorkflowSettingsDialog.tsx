@@ -32,6 +32,8 @@ export function WorkflowSettingsDialog({
     files = summary.requestFiles,
     target = files?.gitTarget,
     definition = record?.definition;
+  const measured =
+    run.modelCalls?.flatMap((c) => (c.usage ? [c.usage] : [])) ?? [];
   const stepName = (id: string) => steps.find((s) => s.id === id)?.title ?? id;
   return (
     <WorkflowSettingsModal
@@ -71,11 +73,31 @@ export function WorkflowSettingsDialog({
           <>
             <section>
               <h3>AI activity</h3>
+              {measured.length > 0 && (
+                <p>
+                  기록된 {measured.length}/{run.modelCalls?.length}회 ·{' '}
+                  {measured
+                    .reduce((sum, u) => sum + u.input + u.output, 0)
+                    .toLocaleString()}{' '}
+                  토큰 · 호출 합계{' '}
+                  {(
+                    measured.reduce((sum, u) => sum + u.elapsedMs, 0) / 1000
+                  ).toFixed(1)}
+                  초
+                </p>
+              )}
               {run.modelCalls?.length ? (
                 <ul>
                   {run.modelCalls.map((c, i) => (
                     <li key={i}>
                       {stepName(c.step)} · {c.model} · {c.effort}
+                      {c.usage && (
+                        <div>
+                          {(c.usage.elapsedMs / 1000).toFixed(1)}초 · 입력{' '}
+                          {c.usage.input.toLocaleString()} · 출력{' '}
+                          {c.usage.output.toLocaleString()} 토큰
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -169,9 +191,18 @@ export function WorkflowSettingsDialog({
                 <Field label="요청 모델">
                   {summary.modelSettings?.model ?? '자동'}
                 </Field>
-                <Field label="추론 강도">
-                  {summary.modelSettings?.effort ?? '자동'}
+                <Field label="실행 방식">
+                  {summary.modelSettings?.execution
+                    ? 'OpenAI · Persistent · 호출당 ' +
+                      summary.modelSettings.execution.minutes +
+                      '분'
+                    : 'Standard'}
                 </Field>
+                {!summary.modelSettings?.execution && (
+                  <Field label="추론 강도">
+                    {summary.modelSettings?.effort ?? '자동'}
+                  </Field>
+                )}
               </dl>
             </section>
             <section>

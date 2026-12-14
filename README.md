@@ -101,3 +101,5 @@ npm run test:e2e
 [T01 로컬 검증](apps/server/T01.md)의 준비 명령은 외부 호출 없이 실행됩니다. `--live`는 차단됩니다. API 키·모델·예산 설정을 요구하지 않습니다. 기존 도구의 로그인은 공식 도구에서 처리하며, 내부 서비스 통신과 계정 사용 한도는 해당 도구에 따릅니다.
 
 [기술 스택](https://chatgpt.com/space/page_f5d0380c832c81918ec26c4524328de3) · [과제 목록](https://chatgpt.com/space/page_4c85afd5a6a88191ad27f94aa9b68940)
+
+[OpenAI Persistent 설정과 자동승인 구분](docs/execution-modes.md)

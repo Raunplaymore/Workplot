@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { modelSettingsSchema } from './workflows.js';
+import { standardModelSettingsSchema as modelSettingsSchema } from './workflows.js';
 
 export const skillDigestSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const skillBodySchema = z

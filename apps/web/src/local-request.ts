@@ -55,6 +55,8 @@ const errorText: Record<string, string> = {
   missing_material: '이번 실행에 필요한 자료를 입력하세요.',
   quota: '한도 대기 · Codex 사용 한도에 도달했습니다.',
   login: '터미널에서 Codex의 ChatGPT 로그인을 확인하세요.',
+  mode_unavailable:
+    '이 Codex에서는 선택한 OpenAI 실행 모드를 확인할 수 없습니다.',
   cli: '로컬 서버가 Codex를 찾지 못했습니다. 설치와 서버 실행 환경을 확인하세요.',
   output: '실행할 작업 단계와 Codex 담당자 설정을 확인하세요.',
   not_found: '기록이나 결과 파일을 찾을 수 없습니다.',

@@ -1,10 +1,14 @@
 import { spawn } from 'node:child_process';
 
 if (!process.connected) process.exit(1);
-const cli = spawn('codex', process.argv.slice(2), {
-  detached: true,
-  stdio: 'inherit',
-});
+const cli = spawn(
+  process.env.WORKPLOT_CODEX_BIN ?? 'codex',
+  process.argv.slice(2),
+  {
+    detached: true,
+    stdio: 'inherit',
+  },
+);
 function killOwnedGroup() {
   if (!cli.pid) return;
   try {

@@ -1,3 +1,4 @@
+import { AstraSettings } from './AstraSettings';
 // Flow editor and run details workspace.
 import { AgentMark, agentStepLabels } from './AgentActivity';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -168,6 +169,8 @@ import {
   workflowVersionSchema,
   missingInputFields,
   type RunDecision,
+  executionModesSchema,
+  persistentModel,
   effortLevels,
   type ModelSettings,
   type RunView,
@@ -603,6 +606,30 @@ export function WorkflowStudio({
   const [modelChoice, setModelChoice] = useState('');
   const [customModel, setCustomModel] = useState('');
   const [effort, setEffort] = useState<ModelSettings['effort']>();
+  const [availableAstra, setAvailableAstra] = useState(false);
+  const [execution, setExecution] = useState<ModelSettings['execution']>();
+  useEffect(() => {
+    let active = true;
+    if (connected && (surface === 'design' || surface === 'library'))
+      void localJson(executionModesSchema, '/execution-modes')
+        .then((modes) => {
+          if (active)
+            setAvailableAstra(
+              modes.some(
+                (m) =>
+                  m.provider === 'openai' &&
+                  m.model === persistentModel &&
+                  m.mode === 'persistent',
+              ),
+            );
+        })
+        .catch(() => {
+          if (active) setAvailableAstra(false);
+        });
+    return () => {
+      active = false;
+    };
+  }, [connected, surface]);
   const modelFields = (
     <>
       <label>
@@ -610,9 +637,15 @@ export function WorkflowStudio({
         <select
           aria-label="모델"
           value={modelChoice}
-          onChange={(e) => setModelChoice(e.target.value)}
+          onChange={(e) => {
+            setExecution(undefined);
+            setModelChoice(e.target.value);
+          }}
         >
           <option value="">자동</option>
+          {(availableAstra || modelChoice === persistentModel) && (
+            <option value={persistentModel}>Astra 6.3 · OpenAI</option>
+          )}
           <option value="gpt-6.2-sol">Sol (gpt-6.2-sol)</option>
           <option value="gpt-6.2-astra">Astra (gpt-6.2-astra)</option>
           <option value="gpt-6.1-terra">Terra (gpt-6.1-terra)</option>
@@ -630,21 +663,33 @@ export function WorkflowStudio({
           />
         </label>
       )}
-      <label>
-        추론 강도{' '}
-        <select
-          aria-label="추론 강도"
-          value={effort ?? ''}
-          onChange={(e) =>
-            setEffort(effortLevels.find((v) => v === e.target.value))
-          }
-        >
-          <option value="">자동</option>
-          {effortLevels.map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-      </label>
+      {modelChoice === persistentModel && (
+        <AstraSettings
+          available={availableAstra}
+          value={{ model: persistentModel, execution }}
+          change={(v) => {
+            setExecution(v?.execution);
+            setEffort(v?.effort);
+          }}
+        />
+      )}
+      {!execution && (
+        <label>
+          추론 강도{' '}
+          <select
+            aria-label="추론 강도"
+            value={effort ?? ''}
+            onChange={(e) =>
+              setEffort(effortLevels.find((v) => v === e.target.value))
+            }
+          >
+            <option value="">자동</option>
+            {effortLevels.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </label>
+      )}
     </>
   );
   const modelControl = (
@@ -1695,7 +1740,9 @@ export function WorkflowStudio({
       if (modelChoice === 'custom' && !model)
         throw Error('실행할 모델 ID를 입력하세요.');
       const modelSettings =
-        model || effort ? { model: model || undefined, effort } : undefined;
+        model || effort
+          ? { model: model || undefined, effort, execution }
+          : undefined;
       if (
         modelSettings?.model &&
         !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(modelSettings.model)
@@ -4495,6 +4542,28 @@ export function WorkflowStudio({
                                 />
                               )}
                               {step.kind === 'task' &&
+                                !step.workflowRef &&
+                                step.tool !== 'verified-commit' &&
+                                (availableAstra || step.modelSettings) && (
+                                  <details key={step.id}>
+                                    <summary>
+                                      AI settings ·{' '}
+                                      {step.modelSettings?.execution
+                                        ? 'Persistent'
+                                        : (step.modelSettings?.model ??
+                                          'Inherit')}
+                                    </summary>
+                                    <AstraSettings
+                                      step
+                                      available={availableAstra}
+                                      value={step.modelSettings}
+                                      change={(modelSettings) =>
+                                        replaceStep({ ...step, modelSettings })
+                                      }
+                                    />
+                                  </details>
+                                )}
+                              {step.kind === 'task' &&
                                 step.improvementRoutes && (
                                   <fieldset>
                                     <legend>개선 경로 선택 조건과 역할</legend>
@@ -5721,6 +5790,7 @@ export function WorkflowStudio({
                         const custom =
                           !!id &&
                           ![
+                            persistentModel,
                             'gpt-6.2-sol',
                             'gpt-6.2-astra',
                             'gpt-6.1-terra',
@@ -5728,6 +5798,7 @@ export function WorkflowStudio({
                         setModelChoice(custom ? 'custom' : id);
                         setCustomModel(custom ? id : '');
                         setEffort(previous?.effort);
+                        setExecution(previous?.execution);
                         openWorkflow(run.summary.workflowId, undefined, true);
                       },
                       busy || dirty || !connected,

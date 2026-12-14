@@ -26,6 +26,7 @@ export function documentFlow(flow: WorkflowDefinition) {
       (s) =>
         s.kind === 'review' ||
         (s.agent !== 'unassigned' &&
+          !s.modelSettings?.execution &&
           !s.tool &&
           !s.codexSkill &&
           !s.workflowRef &&

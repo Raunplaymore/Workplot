@@ -12,12 +12,19 @@ import { dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { ModelSettings } from '@studio/contracts';
+import { astraCommand, codexProfile } from './codex-modes.js';
+import {
+  persistentModel,
+  callUsageSchema,
+  type CallUsage,
+  type ModelSettings,
+} from '@studio/contracts';
 export const codexCallContext = new AsyncLocalStorage<{
   settings?: ModelSettings;
+  useAstraCli?: boolean;
   skillTrial?: { projectRoot: string };
   check?: (value: CommandCheck) => void;
-  record: (model: string, effort: string) => void;
+  record: (model: string, effort: string, usage?: CallUsage) => void;
 }>();
 const exec = promisify(execFile);
 const env = {
@@ -32,6 +39,7 @@ export class RunnerError extends Error {
     public readonly reason:
       | 'quota'
       | 'login'
+      | 'mode_unavailable'
       | 'cli'
       | 'output'
       | 'workspace_blocked'
@@ -52,7 +60,7 @@ export class RunnerError extends Error {
 }
 
 export interface DocumentRunner {
-  ready(): Promise<string>;
+  ready(astra?: boolean): Promise<string>;
   write(
     prompt: string,
     signal: AbortSignal,
@@ -66,7 +74,9 @@ export interface DocumentRunner {
 }
 
 export const codexRunner: DocumentRunner = {
-  async ready() {
+  async ready(astra = false) {
+    const command = astra ? await astraCommand() : 'codex';
+    if (!command) throw new RunnerError('mode_unavailable');
     const options = {
       env,
       timeout: 5000,
@@ -75,7 +85,7 @@ export const codexRunner: DocumentRunner = {
     } as const;
     let version: string | undefined;
     try {
-      const { stdout } = await exec('codex', ['--version'], options);
+      const { stdout } = await exec(command, ['--version'], options);
       version = /^codex-cli (\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(
         stdout.trim(),
       )?.[1];
@@ -84,7 +94,7 @@ export const codexRunner: DocumentRunner = {
     }
     if (!version) throw new RunnerError('cli');
     try {
-      const result = await exec('codex', ['login', 'status'], options);
+      const result = await exec(command, ['login', 'status'], options);
       if (
         !/^Logged in using ChatGPT\s*$/m.test(
           result.stdout + '\n' + result.stderr,
@@ -253,7 +263,17 @@ export async function runCodexJson(
     ];
     const context = codexCallContext.getStore();
     const restricted = workspace && context?.skillTrial;
-    const effort = context?.settings?.effort ?? (uiWork ? 'low' : undefined);
+    const settings = context?.settings;
+    const command =
+      context?.useAstraCli || settings?.model === persistentModel
+        ? await astraCommand()
+        : 'codex';
+    if (!command) throw new RunnerError('mode_unavailable');
+    if (signal.aborted) throw new RunnerError('cli');
+    const profile = codexProfile(settings);
+    const effort =
+      profile?.effort ?? settings?.effort ?? (uiWork ? 'low' : undefined);
+    const started = Date.now();
     const child = spawn(
       process.execPath,
       [
@@ -329,6 +349,7 @@ export async function runCodexJson(
         cwd,
         env: {
           ...env,
+          WORKPLOT_CODEX_BIN: command,
           ...(context && { RUST_LOG: 'feedback_tags=info' }),
           ...(process.platform === 'darwin' &&
             workspace && {
@@ -406,6 +427,7 @@ export async function runCodexJson(
           timedOut = reason;
           terminate();
         },
+        profile?.limitMs,
       );
       child.once('error', terminate);
       child.once('close', (code) => {
@@ -457,7 +479,11 @@ export async function runCodexJson(
       clearTimeout(limit);
       deadline?.dispose();
     });
-    if (observed) context?.record(observed.model, observed.effort);
+    if (observed) {
+      const usage = readTurnUsage(output, Date.now() - started);
+      if (usage) context?.record(observed.model, observed.effort, usage);
+      else context?.record(observed.model, observed.effort);
+    }
     if (!result.confirmed) throw new RunnerError('termination');
     if (signal.aborted) throw new RunnerError('cli');
     if (timedOut)
@@ -469,6 +495,12 @@ export async function runCodexJson(
     const quotaAt = exitSignal ? undefined : quotaRetryTime(output);
     if (quotaAt) throw new RunnerError('quota', undefined, quotaAt);
     if (result.code !== 0) throw new RunnerError('cli', exitSignal);
+    if (
+      profile &&
+      (observed?.model !== settings?.model ||
+        observed?.effort !== profile.effort)
+    )
+      throw new RunnerError('mode_unavailable');
     let text: string | undefined;
     let completed = false;
     for (const line of output.split('\n').filter(Boolean)) {
@@ -549,5 +581,25 @@ export async function runCodexJson(
     }
   } finally {
     await rm(cwd, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export function readTurnUsage(output: string, elapsedMs: number) {
+  for (const line of output.split('\n').reverse()) {
+    if (!line.includes('turn.completed')) continue;
+    try {
+      const event = JSON.parse(line);
+      if (event.type !== 'turn.completed' || !event.usage) continue;
+      const u = event.usage;
+      return callUsageSchema.safeParse({
+        input: u.input_tokens,
+        output: u.output_tokens,
+        reasoning: u.reasoning_output_tokens,
+        cached: u.cached_input_tokens,
+        elapsedMs,
+      }).data;
+    } catch {
+      continue;
+    }
   }
 }
