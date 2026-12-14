@@ -2341,3 +2341,37 @@ test('a form passes prior answers to the adaptive question and gates review afte
     },
   );
 });
+
+test('an unconfirmed process termination cannot be replayed as a failed step after restart', async () => {
+  let calls = 0;
+  await withStudio(
+    {
+      ready: async () => '0.166.0',
+      async write() {
+        calls++;
+        throw new RunnerError('termination');
+      },
+    },
+    async ({ inject, restart }) => {
+      const workflow = await setup(inject);
+      const id = randomUUID();
+      await inject('POST', '/runs', {
+        id,
+        workflowId: workflow.id,
+        workflowVersion: 1,
+      });
+      const state = await until(inject, id, 'unknown');
+      expect(state.failureId).toBeUndefined();
+      await restart();
+      await until(inject, id, 'unknown');
+      expect(
+        (
+          await inject('POST', '/runs/' + id + '/retry', {
+            failureId: randomUUID(),
+          })
+        ).statusCode,
+      ).toBe(409);
+      expect(calls).toBe(1);
+    },
+  );
+});
