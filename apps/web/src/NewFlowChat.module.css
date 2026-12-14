@@ -19,7 +19,7 @@
 }
 .thread > h2 {
   margin: 0;
-  text-align: center;
+  text-align: left;
   text-wrap: balance;
   font-size: clamp(1.25rem, 2.25vw, 1.9rem);
   font-weight: 620;
@@ -53,7 +53,7 @@
   margin-block-end: auto;
 }
 
-.finish button {
+:is(.finish, .tools) button {
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -71,7 +71,7 @@
   flex-wrap: wrap;
   margin-block-end: auto;
 }
-.finish button {
+:is(.finish, .tools) button {
   gap: 6px;
   padding: 0 8px;
   border-radius: 6px;
@@ -79,12 +79,12 @@
   color: var(--text);
   font-weight: 600;
 }
-.finish button:focus-visible {
+:is(.finish, .tools) button:focus-visible {
   outline: 2px solid var(--focus);
   background: var(--wash);
 }
 @media (hover: hover) {
-  .finish button:enabled:hover {
+  :is(.finish, .tools) button:enabled:hover {
     background: var(--wash);
   }
 }
@@ -104,8 +104,8 @@
   }
 }
 .chat form textarea[aria-label='Message'] {
-  min-height: clamp(84px, 16dvh, 122px);
-  padding: 18px 72px 18px 19px;
+  min-height: clamp(70px, 12dvh, 92px);
+  padding: 18px 20px 10px;
   font: 400 15px/1.65 var(--font-ui);
   background: transparent;
   border: 0;
@@ -114,14 +114,16 @@
 }
 .chat form :has(> textarea) {
   border: 1px solid var(--field-border);
+  border-radius: 17px;
+  padding-bottom: 54px;
 }
 .chat form :has(> textarea):focus-within {
   border-color: var(--focus);
   box-shadow: 0 0 0 1px var(--focus);
 }
 .chat form textarea + button {
-  right: 12px;
-  bottom: 12px;
+  right: 10px;
+  bottom: 8px;
 }
 .chat form textarea + button:enabled {
   background: var(--focus);
@@ -136,15 +138,15 @@
   background: var(--selection);
   color: var(--focus);
 }
-.finish button.create:enabled:hover {
+:is(.finish, .tools) button.create:enabled:hover {
   background: var(--focus);
   color: var(--on-accent);
 }
 @media (max-width: 480px) {
-  .finish button[aria-label='Find a Flow'] {
+  :is(.finish, .tools) button[aria-label='Find a Flow'] {
     min-width: 44px;
   }
-  .finish button[aria-label='Find a Flow'] span {
+  :is(.finish, .tools) button[aria-label='Find a Flow'] span {
     display: none;
   }
   .chat form textarea[aria-label='Message'] {
@@ -162,7 +164,7 @@
 .finish {
   gap: 6px;
 }
-.finish button[aria-haspopup] {
+:is(.finish, .tools) button[aria-haspopup] {
   color: var(--muted);
   font-weight: 500;
 }
@@ -286,22 +288,319 @@
   margin: 0 0 12px;
   line-height: 1.55;
 }
-.chat form .example {
+
+.composer {
+  position: relative;
+}
+.tools {
   display: flex;
-  width: fit-content;
-  margin: 0 auto 10px;
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  font-size: 13px;
+}
+.finish:empty {
+  display: none;
+}
+.chat form:has(+ .finish:empty):not(:has(~ .starters)) {
+  margin-block-end: auto;
+}
+.starters {
+  margin: 4px 0 auto;
+  flex: none;
+}
+.chat .starters > button {
+  display: grid;
+  grid-template-columns: 18px 96px 1fr 18px;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  color: var(--text);
-  background: var(--wash);
-  border: 1px solid var(--border);
-  border-radius: 20px;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 8px;
   font: inherit;
-  font-size: var(--type-ui);
+  font-size: 14px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
   cursor: pointer;
 }
-.chat form .example:hover {
-  background: var(--selection);
+.starters > button span,
+.starters > button svg {
+  color: var(--muted);
+  font-size: 13px;
+}
+.chat .starters > button:is(:hover, :focus-visible) {
+  background: var(--wash);
+}
+.chat .starters > button:is(:hover, :focus-visible) svg {
   color: var(--focus);
+}
+@media (max-width: 550px) {
+  .chat .starters > button {
+    grid-template-columns: 18px 1fr 18px;
+    row-gap: 4px;
+    padding: 10px 6px;
+  }
+  .starters > button span {
+    grid-column: 2;
+    grid-row: 2;
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.45;
+  }
+}
+@media (max-height: 600px) {
+  .chat {
+    overflow-y: auto;
+  }
+  .thread:has(h2) {
+    flex: none;
+  }
+}
+.copy {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.copy:hover {
+  background: var(--wash);
+  color: var(--text);
+}
+.saveDialog {
+  width: min(32rem, calc(100% - 28px));
+  max-height: 90dvh;
+  padding: clamp(18px, 3vw, 28px);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-sizing: border-box;
+}
+.saveDialog::backdrop {
+  background: #0008;
+}
+.saveDialog h2 {
+  margin: 0;
+  font-size: var(--type-section);
+}
+.saveDialog p,
+.saveDialog label span small {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: var(--type-ui);
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  margin: 6px 0 0;
+}
+.saveDialog label {
+  display: grid;
+  gap: 8px;
+  font-size: var(--type-ui);
+  margin-top: 18px;
+}
+.saveDialog input:not([type='checkbox']),
+.saveDialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.saveDialog label.option {
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  cursor: pointer;
+}
+.saveDialog .option input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  accent-color: var(--focus);
+}
+.saveDialog footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+  margin-top: 22px;
+}
+.chat .tools {
+  right: 62px;
+  align-items: center;
+}
+.chat .tools > button {
+  min-width: 36px;
+  cursor: pointer;
+}
+.chat .tools > .project {
+  max-width: 40%;
+  color: var(--text);
+}
+.project span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project svg {
+  flex-shrink: 0;
+}
+.project strong {
+  color: var(--focus);
+}
+.sources {
+  width: min(32rem, 92vw);
+  max-height: 82dvh;
+  box-sizing: border-box;
+  padding: 22px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.sources::backdrop {
+  background: #0008;
+}
+.sources header,
+.sources footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sources header {
+  justify-content: space-between;
+}
+.sources h2 {
+  margin: 0;
+  font-size: 18px;
+  max-width: 80%;
+}
+.sources p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.sources footer {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+.chat .sources button {
+  min-height: 40px;
+  padding: 0 10px;
+  background: var(--wash);
+  border: 0;
+  color: var(--text);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.chat .sources footer button:last-child {
+  background: var(--text);
+  color: var(--surface);
+}
+.files {
+  overflow: auto;
+  max-height: 28dvh;
+  margin: 10px 0;
+  border-block: 1px solid var(--border);
+}
+.chat .sources .files label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.files label:hover {
+  background: var(--wash);
+}
+.chat .files input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  min-height: 0;
+}
+.sources summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+.sources pre {
+  white-space: pre-wrap;
+  max-height: 20vh;
+  overflow: auto;
+}
+@media (max-width: 720px) {
+  .chat .tools > button:not(.project) span {
+    display: none;
+  }
+  .chat .tools > .project {
+    max-width: calc(100% - 136px);
+  }
+  .chat .tools {
+    gap: 0;
+    left: 4px;
+    right: 54px;
+  }
+  .chat .tools > button {
+    padding: 0 5px;
+    gap: 4px;
+  }
+}
+.profile {
+  margin-block: 12px;
+  color: var(--text);
+  font-size: 13px;
+}
+.chat .sources .remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 14px;
+  cursor: pointer;
+}
+.chat .sources .remember input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  flex: none;
+}
+.files strong {
+  font-size: 12px;
+  color: var(--focus);
+  white-space: nowrap;
+  margin-left: auto;
+}
+
+.chat .sources .purpose {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 7px;
+  margin-bottom: 8px;
+  font: inherit;
+}
+
+.chat:has(.starters section) {
+  overflow-y: auto;
+}
+.chat:has(.starters section) .thread {
+  flex: none;
 }

@@ -22,30 +22,14 @@ const pages = [
   ['Settings', '#/settings', Settings],
 ] as const;
 
-export function WorkplotMark({ hero = false }: { hero?: boolean }) {
-  const mark = (
+export function WorkplotMark() {
+  return (
     <span className={styles.mark} aria-hidden="true">
       <i />
       <i />
       <i />
       <i />
     </span>
-  );
-  const leads = (
-    <span className={styles.leads}>
-      <i />
-      <i />
-      <i />
-    </span>
-  );
-  return hero ? (
-    <span className={styles.hero} aria-hidden="true">
-      {leads}
-      {mark}
-      {leads}
-    </span>
-  ) : (
-    mark
   );
 }
 

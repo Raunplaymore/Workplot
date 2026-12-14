@@ -293,7 +293,7 @@ for (const width of [390, 1440]) {
   );
 }
 
-test('the meeting example is an editable draft until explicitly sent', async ({
+test('the team example is an editable draft until explicitly sent', async ({
   page,
 }) => {
   let sent = false;
@@ -301,9 +301,18 @@ test('the meeting example is an editable draft until explicitly sent', async ({
     if (request.url().endsWith('/flow-chat')) sent = true;
   });
   await page.goto('/#/new');
-  await page.getByRole('button', { name: 'Try meeting notes' }).click();
+  await page.getByRole('button', { name: /주간 인계/ }).click();
   const field = page.getByLabel('Message', { exact: true });
-  await expect(field).toHaveValue(/예시 메모/);
+  await expect(field).toHaveValue(/지난주 인계표.*이번 주 대화/s);
+  for (const [name, sample] of [
+    ['견적 비교', '설치비 12만 원'],
+    ['게시 전 검수', '사전 신청 필수'],
+  ] as const) {
+    await field.clear();
+    await page.getByRole('group', { name: 'Examples' }).getByText(name).click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(new RegExp(sample));
+  }
   await field.fill('내 메모로 수정');
   await page.goto('/#/settings');
   await page
@@ -313,4 +322,435 @@ test('the meeting example is an editable draft until explicitly sent', async ({
   await page.goto('/#/new');
   await expect(field).toHaveValue('내 메모로 수정');
   expect(sent).toBe(false);
+});
+
+for (const include of [false, true])
+  test(
+    'saves only confirmed rules and opens fresh material · ' + include,
+    async ({ page }) => {
+      await page.setViewportSize(
+        include ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      );
+      await page.route('**/api/tools', (r) =>
+        r.fulfill({
+          json: [
+            {
+              id: 'codex',
+              status: 'detected',
+              version: '0.166.0',
+              authentication: 'unchecked',
+            },
+          ],
+        }),
+      );
+      const method = {
+        name: '팀 작업',
+        instructions: '할 일을 표로 정리한다.',
+        review: false,
+      };
+      const rule = '마감이 빠른 순서로 정리한다.';
+      await page.route('**/api/flow-chat', (r) =>
+        r.fulfill({
+          json: {
+            answer: '이번 과학 발표',
+            method,
+            extraRule: rule,
+            route: 'document',
+          },
+        }),
+      );
+      const puts: unknown[] = [];
+      page.on('request', (r) => {
+        if (r.url().includes('/flow-chat/methods/'))
+          puts.push(r.postDataJSON());
+      });
+      await page.goto('/#/new');
+      const button = (name: string) =>
+        page.getByRole('button', { name, exact: true });
+      await page.getByRole('button', { name: /주간 인계/ }).click();
+      await button('Send message').click();
+      await button('Save Flow').click();
+      await page.keyboard.press('Escape');
+      await expect(button('Save Flow')).toBeFocused();
+      await button('Save Flow').click();
+      await page.mouse.click(4, 5);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      expect(puts).toHaveLength(0);
+      await page
+        .getByLabel('Message', { exact: true })
+        .fill('아직 보내지 않은 요청');
+      await button('Save Flow').click();
+      if (include) await page.getByLabel(/다음에도 이 수정 적용/).check();
+      await button('Save').click();
+      await expect(button('New input')).toBeVisible();
+      expect(puts).toEqual([
+        {
+          ...method,
+          instructions: method.instructions + (include ? '\n' + rule : ''),
+        },
+      ]);
+      await page.reload();
+      await expect(page.getByLabel('Message', { exact: true })).toHaveValue(
+        '아직 보내지 않은 요청',
+      );
+      await button('New input').click();
+      const source = page.getByRole('textbox', {
+        name: '이번 작업 자료',
+        exact: true,
+      });
+      await expect(source).toHaveValue('');
+      await expect(button('Start run')).toBeDisabled();
+      await source.fill('축제 부스');
+      await button('Close').click();
+      await button('New input').click();
+      await expect(source).toHaveValue('축제 부스');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    },
+  );
+
+test('opens a reusable document method in Editor without the one-off conversation', async ({
+  page,
+}) => {
+  await page.route('**/api/tools', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 'codex',
+          status: 'detected',
+          version: '0.166.0',
+          authentication: 'unchecked',
+        },
+      ],
+    }),
+  );
+  const method = {
+    name: '일정표',
+    instructions: '일정을 표로 정리한다.',
+    review: false,
+  };
+  await page.route('**/api/flow-chat', (r) =>
+    r.fulfill({
+      json: {
+        answer: '과학 발표',
+        method,
+        extraRule: '마감순으로 정렬',
+        route: 'document',
+      },
+    }),
+  );
+  await page.route('**/api/workflow-proposals', (r) =>
+    r.fulfill({
+      json: { kind: 'clarification', text: '추가할 단계가 있나요?' },
+    }),
+  );
+  await page.goto('/#/new');
+  await page
+    .getByRole('textbox', { name: 'Message', exact: true })
+    .fill('이번만 과학 발표 제목을 써줘');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  const pending = page.waitForRequest('**/api/workflow-proposals');
+  await page.getByRole('button', { name: 'Open Editor', exact: true }).click();
+  const body = (await pending).postDataJSON();
+  expect(body.draftMethod).toEqual(method);
+  expect(body.request).toBe(method.name);
+  expect(body.clarifications).toBeUndefined();
+  expect(JSON.stringify(body)).not.toContain('과학 발표');
+});
+
+test('only confirmed project excerpts follow chat into a draft', async ({
+  page,
+}, info) => {
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  page.setDefaultTimeout(4000);
+  const root = info.outputPath('Acme');
+  await mkdir(root, { recursive: true });
+  await writeFile(root + '/README.md', 'ALLOWED' + 'a'.repeat(3000) + 'TAIL');
+  await writeFile(root + '/ignore.txt', 'NOT_SHARED');
+  await writeFile(root + '/secrets.md', 'SECRET');
+  await page.route('**/api/tools', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: 'codex',
+          status: 'detected',
+          version: '0.166.0',
+          authentication: 'unchecked',
+        },
+      ],
+    }),
+  );
+  const payloads: unknown[] = [];
+  await page.route('**/api/flow-chat', (r) => {
+    payloads.push(r.request().postDataJSON());
+    return r.fulfill({ json: { answer: '작업 확인', method: null } });
+  });
+  await page.route('**/api/workflow-proposals', (r) => {
+    payloads.push(r.request().postDataJSON());
+    return r.fulfill({ json: { kind: 'proposal', definition } });
+  });
+  await page.goto('/#/new');
+  const folder = page.locator('input[webkitdirectory]');
+  await folder.setInputFiles(root);
+  await expect(page.getByText('Acme/secrets.md')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Use name only' }).click();
+  await expect(
+    page.getByText('문서 점검', { exact: false }).first(),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Acme' }).click();
+  await page.getByLabel('Acme/README.md').check();
+  await expect(page.getByRole('button', { name: /Use files/ })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Acme' }).click();
+  await expect(page.getByLabel('Acme/README.md')).not.toBeChecked();
+  await page.getByLabel('Acme/README.md').check();
+  await expect(page.getByRole('button', { name: /Use files/ })).toBeEnabled();
+  await page.getByRole('button', { name: /Use files/ }).click();
+  expect(payloads).toHaveLength(0);
+  await page
+    .getByRole('group', { name: 'Examples' })
+    .getByRole('button')
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(
+    page.getByText('작업 확인', { exact: false }).first(),
+  ).toBeVisible({ timeout: 4000 });
+  await page.getByRole('button', { name: 'Create Flow', exact: true }).click();
+  await expect.poll(() => payloads.length).toBe(2);
+  for (const payload of payloads) {
+    expect(payload).toMatchObject({
+      sources: {
+        project: 'Acme',
+        files: [{ name: 'README.md', excerpt: 'ALLOWED' + 'a'.repeat(2993) }],
+      },
+    });
+    expect(JSON.stringify(payload)).not.toMatch(
+      /ignore.txt|NOT_SHARED|SECRET|TAIL/,
+    );
+  }
+  await expect(page).toHaveURL(/design/, { timeout: 4000 });
+});
+test('local project memory distinguishes folders, checks changes and requires new approval', async ({
+  page,
+}) => {
+  page.setDefaultTimeout(5000);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      configurable: true,
+      value: async () => {
+        const fs = await navigator.storage.getDirectory();
+        const parent = await fs.getDirectoryHandle(
+          sessionStorage.getItem('fixture') || 'one',
+          { create: true },
+        );
+        return parent.getDirectoryHandle('Orbit', { create: true });
+      },
+    });
+  });
+  await page.goto('/#/new');
+  const populate = async (other: boolean) =>
+    page.evaluate(async (other) => {
+      const fs = await navigator.storage.getDirectory();
+      const parent = await fs.getDirectoryHandle(other ? 'two' : 'one', {
+        create: true,
+      });
+      const dir = await parent.getDirectoryHandle('Orbit', { create: true });
+      for (const name of other
+        ? ['expenses.csv', 'income.csv']
+        : ['README.md', 'AGENTS.md', 'Home.tsx', 'nav.spec.ts', 'secrets.md']) {
+        const file = await dir.getFileHandle(name, { create: true });
+        const writer = await file.createWritable();
+        await writer.write('LOCAL-ONLY');
+        await writer.close();
+      }
+    }, other);
+  await populate(false);
+  await populate(true);
+  const button = (name: string | RegExp) =>
+    page.getByRole('button', { name, exact: true });
+  await button('Select project').click();
+  await expect(page.getByText(/테스트 1 · 화면 1/)).toBeVisible();
+  await expect(page.getByText('Orbit/secrets.md')).toHaveCount(0);
+  await page.getByLabel('Orbit/README.md').check();
+  await page.getByLabel('Orbit/AGENTS.md').check();
+  await page.getByLabel('Project description').fill('모바일 화면 점검');
+  await page.getByLabel(/이 브라우저/).check();
+  await button(/Use files/).click();
+  await expect(button(/회귀 검증/)).toBeVisible();
+  await expect(button(/화면 검토/)).toBeVisible();
+  await expect(button(/작업 규칙 검토/)).toBeVisible();
+  await page.evaluate(async () => {
+    const fs = await navigator.storage.getDirectory();
+    const parent = await fs.getDirectoryHandle('one');
+    const dir = await parent.getDirectoryHandle('Orbit');
+    await dir.removeEntry('AGENTS.md');
+    const writer = await (
+      await dir.getFileHandle('README.md')
+    ).createWritable();
+    await writer.write('new sample');
+    await writer.close();
+    sessionStorage.setItem('fixture', 'two');
+  });
+  await page.reload();
+  await button('Recent · Orbit').click();
+  await button('Reopen').click();
+  await expect(page.getByLabel('Project description')).toHaveValue(
+    '모바일 화면 점검',
+  );
+  await expect(page.getByText('변경됨')).toBeVisible();
+  await expect(page.getByText(/찾지 못함.*AGENTS/)).toBeVisible();
+  await expect(page.getByLabel(/Orbit\/README/)).not.toBeChecked();
+  await expect(page.getByText('new sample')).toHaveCount(0);
+  await button('Change folder').click();
+  await expect(page.getByLabel('Orbit/income.csv')).toBeVisible();
+  await expect(page.getByLabel('Project description')).toHaveValue('');
+  await expect(page.getByLabel(/이 브라우저/)).not.toBeChecked();
+  await expect(page.getByText(/찾지 못함/)).toHaveCount(0);
+  await button('Use name only').click();
+  await expect(button(/자료 대조/)).toBeVisible();
+  await page.reload();
+  await button('Recent · Orbit').click();
+  await button('Forget').click();
+  await expect(button('Select project')).toBeVisible();
+  await page.reload();
+  await expect(button('Select project')).toBeVisible();
+});
+test('project links use explicit Flow ids and copy only chosen evidence without sending', async ({
+  page,
+}, info) => {
+  page.setDefaultTimeout(5000);
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const root = info.outputPath('Orbit');
+  await mkdir(root, { recursive: true });
+  await writeFile(root + '/README.md', 'project');
+  const a = randomUUID(),
+    b = randomUUID(),
+    done = randomUUID(),
+    waiting = randomUUID(),
+    other = randomUUID();
+  const savedAt = '2026-01-01T00:00:00Z';
+  const library = [a, b, randomUUID()].map((id, i) => ({
+    id,
+    name: ['Alpha', 'Beta', 'Hidden'][i],
+    version: 3,
+    goal: '',
+    favorite: false,
+    project: 'Orbit',
+    location: i === 2 ? 'trash' : 'active',
+    savedAt,
+  }));
+  const base = { workflowId: a, workflowVersion: 2, recordedAt: savedAt };
+  const rows = [
+    { ...base, id: done, name: 'Prior', status: 'completed' },
+    {
+      ...base,
+      id: waiting,
+      name: 'Next',
+      status: 'waiting',
+      gateKind: 'review',
+      gateStartsNextSession: true,
+      recordedAt: '2026-01-02T00:00:00Z',
+    },
+    {
+      ...base,
+      id: other,
+      workflowId: b,
+      name: 'Doc',
+      status: 'waiting',
+      gateKind: 'review',
+    },
+  ];
+  let sent = 0;
+  page.on('request', (r) => {
+    if (
+      r.method() === 'POST' &&
+      /\/(runs|workflow-proposals|flow-chat)$/.test(r.url())
+    )
+      sent++;
+  });
+  await page.route('**/api/library', (r) => r.fulfill({ json: library }));
+  await page.route('**/api/runs', (r) => r.fulfill({ json: rows }));
+  await page.route('**/api/runs/' + done + '/view', (r) =>
+    r.fulfill({
+      json: {
+        summary: {
+          ...base,
+          id: done,
+          status: 'completed',
+          provider: 'codex',
+          cliVersion: '1.0.0',
+        },
+        stepId: null,
+        note: null,
+        gate: null,
+        results: ['result.md'],
+      },
+    }),
+  );
+  await page.route('**/api/runs/' + done + '/session-requests', (r) =>
+    r.fulfill({
+      json: {
+        runId: done,
+        round: 1,
+        incoming: ['old instruction'],
+        outgoing: ['follow-up only'],
+      },
+    }),
+  );
+  await page.route('**/api/runs/' + done + '/results/result.md', (r) =>
+    r.fulfill({ body: 'EXCERPT do not copy this sentence' }),
+  );
+  await page.goto('/#/new');
+  await page.locator('input[webkitdirectory]').setInputFiles(root);
+  await page.getByText(/Link Flows/).click();
+  await expect(page.getByLabel(/Hidden/)).toHaveCount(0);
+  for (const name of [/Alpha · v3/, /Beta · v3/]) {
+    const option = page.getByRole('checkbox', { name });
+    await expect(option).not.toBeChecked();
+    await option.check();
+  }
+  await page.getByRole('button', { name: 'Use project' }).click();
+  const links = page.getByRole('region', { name: 'Linked Flows' });
+  await expect(
+    links.getByRole('link', { name: /다음 회차 승인/ }),
+  ).toHaveAttribute('href', '#/runs/' + waiting);
+  await expect(links.getByRole('link', { name: /문서 승인/ })).toHaveAttribute(
+    'href',
+    '#/runs/' + other,
+  );
+  const input = page.getByLabel('Message', { exact: true });
+  const history = async () => {
+    await links.getByRole('button', { name: 'History · Alpha' }).click();
+    await expect(page.getByText(/Last completed/)).toHaveAttribute(
+      'href',
+      '#/runs/' + done,
+    );
+    await page
+      .getByRole('button', { name: 'Details', exact: true })
+      .last()
+      .click();
+  };
+  await history();
+  await page.getByRole('button', { name: 'follow-up only' }).click();
+  await expect(input).toHaveValue('follow-up only');
+  await input.clear();
+  await history();
+  await page.getByLabel('Result document').selectOption('result.md');
+  await page
+    .getByLabel('Document preview')
+    .evaluate((el: HTMLTextAreaElement) => {
+      el.focus();
+      el.setSelectionRange(0, 7);
+    });
+  await expect(page.getByText(/선택 영역 · 7 /)).toBeVisible();
+  await page.getByRole('button', { name: 'Use text' }).click();
+  await expect(input).toHaveValue(/EXCERPT/);
+  await expect(input).not.toHaveValue(
+    /do not copy|old instruction|follow-up only/,
+  );
+  expect(sent).toBe(0);
 });

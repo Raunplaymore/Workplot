@@ -3359,6 +3359,9 @@ export function WorkflowStudio({
             )}
           {surface === 'chat' && (
             <NewFlowChat
+              entries={list}
+              rows={runListReady ? rows : null}
+              reuse={prepareMaterial}
               available={connected && codexAvailable}
               dirty={dirty}
               findFlow={() => setProposalMode('guided')}
