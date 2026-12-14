@@ -82,6 +82,7 @@ export async function checkDocumentSwitching(
         acceptDownloads: false,
       });
       await context.routeWebSocket('**/*', (ws) => ws.close());
+      let assetError: unknown;
       await context.route('**/*', async (route) => {
         const u = new URL(route.request().url());
         if (u.origin !== origin || route.request().method() !== 'GET')
@@ -99,8 +100,15 @@ export async function checkDocumentSwitching(
           /^\/assets\/[\w.-]+\.(js|css)$/.test(u.pathname)
         ) {
           const path = u.pathname === '/' ? 'index.html' : u.pathname.slice(1);
+          const body = await readFile(join(dist, path)).catch(
+            (error: unknown) => {
+              assetError ??= error;
+              return null;
+            },
+          );
+          if (!body) return route.fulfill({ status: 404, body: '' });
           return route.fulfill({
-            body: await readFile(join(dist, path)),
+            body,
             contentType: path.endsWith('.html')
               ? 'text/html'
               : path.endsWith('.js')
@@ -117,6 +125,7 @@ export async function checkDocumentSwitching(
       const page = await context.newPage();
       page.setDefaultTimeout(3500);
       await page.goto(origin + '/#/runs/' + id);
+      if (assetError) throw assetError;
       const renderedBody = (index: number) =>
         page
           .getByRole('main')
@@ -440,6 +449,7 @@ export async function checkDocumentSwitching(
           );
       }
       await context.close();
+      if (assetError) throw assetError;
     }
   } finally {
     signal.removeEventListener('abort', abort);
