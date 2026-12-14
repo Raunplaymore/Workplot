@@ -218,6 +218,33 @@ test('changed evidence fails closed before a decision', async () => {
   expect(runs.decide).not.toHaveBeenCalled();
   expect(d.status(id).enabled).toBe(false);
 });
+test('stored versions and the run binding cannot be rewritten', () => {
+  const { db, id, store, v } = fixture();
+  const flow = v.summary.workflowId;
+  const before = store.workflow(flow);
+  expect(() =>
+    db.exec("UPDATE workflow_versions SET definition='{}'"),
+  ).toThrow();
+  expect(() =>
+    db.exec(
+      'INSERT OR REPLACE INTO workflow_versions SELECT * FROM workflow_versions',
+    ),
+  ).toThrow();
+  expect(() =>
+    db.exec(
+      "UPDATE runs SET record=json_set(record,'$.summary.workflowVersion',2)",
+    ),
+  ).toThrow();
+  expect(() =>
+    db.exec('INSERT OR REPLACE INTO runs SELECT * FROM runs'),
+  ).toThrow('immutable run binding');
+  expect(() => db.exec('DELETE FROM workflow_versions')).toThrow(
+    'immutable flow version',
+  );
+  expect(store.workflow(flow)).toEqual(before);
+  expect(store.run(id).summary.workflowVersion).toBe(1);
+});
+
 test('elapsed deadline finishes at the handoff without an additional session', async () => {
   const { id, d, config, runs, v, generate } = fixture();
   d.enable(id, config);

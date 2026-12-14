@@ -72,6 +72,25 @@ export function openStudioStore(db: Database.Database) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS workflow_locations(id TEXT PRIMARY KEY, location TEXT NOT NULL, restore_to TEXT NOT NULL) STRICT',
   );
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS protect_flow_version BEFORE UPDATE ON workflow_versions
+    BEGIN SELECT RAISE(ABORT, 'immutable flow version'); END;
+    CREATE TRIGGER IF NOT EXISTS protect_flow_delete BEFORE DELETE ON workflow_versions
+    BEGIN SELECT RAISE(ABORT, 'immutable flow version'); END;
+    CREATE TRIGGER IF NOT EXISTS protect_flow_replace BEFORE INSERT ON workflow_versions
+    WHEN EXISTS(SELECT 1 FROM workflow_versions WHERE id=NEW.id AND version=NEW.version)
+    BEGIN SELECT RAISE(ABORT, 'immutable flow version'); END;
+    CREATE TRIGGER IF NOT EXISTS protect_run_replace BEFORE INSERT ON runs
+    WHEN EXISTS(SELECT 1 FROM runs WHERE id=NEW.id)
+    BEGIN SELECT RAISE(ABORT, 'immutable run binding'); END;
+    CREATE TRIGGER IF NOT EXISTS protect_run_binding BEFORE UPDATE ON runs
+    WHEN NEW.id IS NOT OLD.id OR NEW.workflow_id IS NOT OLD.workflow_id
+      OR NEW.workflow_version IS NOT OLD.workflow_version
+      OR json_extract(NEW.record,'$.summary.id') IS NOT OLD.id
+      OR json_extract(NEW.record,'$.summary.workflowId') IS NOT OLD.workflow_id
+      OR json_extract(NEW.record,'$.summary.workflowVersion') IS NOT OLD.workflow_version
+    BEGIN SELECT RAISE(ABORT, 'immutable run binding'); END;
+  `);
   const locationRow = db.prepare(
     'SELECT location,restore_to FROM workflow_locations WHERE id=?',
   );
