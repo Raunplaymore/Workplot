@@ -604,3 +604,42 @@
 .chat:has(.starters section) .thread {
   flex: none;
 }
+
+.recommendation {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.recommendation div {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.recommendation small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.recommendation strong {
+  font-size: 14px;
+}
+.chat .sources .recommendation button:first-of-type {
+  background: var(--text);
+  color: var(--surface);
+}
+
+.memoryActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: var(--muted);
+}
+.memoryActions small {
+  margin-right: auto;
+}

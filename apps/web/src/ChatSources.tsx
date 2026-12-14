@@ -1,5 +1,5 @@
 import { FlowChoices, linkedEntries, type Entries } from './ProjectFlows';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { FolderOpen, Paperclip, X } from 'lucide-react';
 import {
   eligible,
@@ -10,9 +10,15 @@ import {
   recommendations,
   memory,
   type Memory,
+  type FolderState,
   type Project,
 } from './project-context';
-import { chatSourcesSchema, type ChatSources } from '@studio/contracts';
+import { localJson } from './local-request';
+import {
+  librarySchema,
+  chatSourcesSchema,
+  type ChatSources,
+} from '@studio/contracts';
 import { NativeDialog } from './NativeDialog';
 import styles from './NewFlowChat.module.css';
 
@@ -34,12 +40,28 @@ export function suggestions(selection: Selection) {
   );
 }
 
+function withoutMemory(item: Selection): Selection {
+  return {
+    ...item,
+    flowIds: undefined,
+    project: item.project && { ...item.project, previous: undefined },
+    data: {
+      ...item.data,
+      purpose:
+        item.data.purpose === item.project?.previous?.purpose
+          ? undefined
+          : item.data.purpose,
+    },
+  };
+}
 export function SourcePicker({
+  reuse,
   entries,
   value,
   change,
   disabled,
 }: {
+  reuse: (id: string, version: number) => void;
   entries: Entries;
   value?: Selection;
   change: (next?: Selection) => void;
@@ -52,24 +74,84 @@ export function SourcePicker({
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState<File>();
-  const [recent, setRecent] = useState<Memory>();
+  const [state, setState] = useState<FolderState>({
+    revision: 0,
+    paused: false,
+  });
+  const { recent, paused, revision } = state;
+  const [suggested, suggest] = useState<Entries[number]>();
+  const channel = useRef<BroadcastChannel | null>(null);
+  const pending = useRef(0);
+  const [dismissed, dismiss] = useState(false);
   const [remember, setRemember] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [resume, setResume] = useState(false);
   const reading = !!loading || scanning;
+  const invalidate = useEffectEvent((next: FolderState) => {
+    if (next.revision <= revision) return;
+    pending.current++;
+    setScanning(false);
+    setLoading(undefined);
+    setRemember(false);
+    suggest(undefined);
+    setState(next);
+    if (value?.project?.previous) change(withoutMemory(value));
+    if (dialog.current?.open) dialog.current.close();
+  });
   useEffect(() => {
+    if (!pickDirectory) return;
     let alive = true;
-    if (pickDirectory)
-      void memory('get')
-        .then((m) => {
-          if (alive) setRecent(m);
+    const bus =
+      typeof BroadcastChannel === 'function'
+        ? new BroadcastChannel('workplot.project')
+        : null;
+    channel.current = bus;
+    const refresh = () =>
+      void memory()
+        .then((next) => {
+          if (alive) invalidate(next);
         })
         .catch(() => {});
+    if (bus) bus.onmessage = refresh;
+    window.addEventListener('focus', refresh);
+    void memory()
+      .then((next) => {
+        if (alive)
+          setState((old) => (old.revision > next.revision ? old : next));
+      })
+      .catch(() => {});
     return () => {
       alive = false;
+      bus?.close();
+      window.removeEventListener('focus', refresh);
       pending.current++;
     };
   }, []);
+  async function updateMemory(action: 'forget' | 'pause' | 'resume' | Memory) {
+    const next = await memory(
+      typeof action === 'object'
+        ? { action: 'save', revision, value: action }
+        : { action, revision },
+    );
+    setState((old) => (old.revision > next.revision ? old : next));
+    channel.current?.postMessage(next.revision);
+    setRemember(false);
+    suggest(undefined);
+    if (typeof action === 'string' && value?.project?.previous)
+      change(withoutMemory(value));
+  }
+  async function manage(action: 'forget' | 'pause' | 'resume') {
+    setScanning(true);
+    try {
+      await updateMemory(action);
+      dialog.current?.close();
+    } catch {
+      suggest(undefined);
+      setError('기억 설정을 변경하지 못했습니다. 새로고침 후 다시 시도하세요.');
+    } finally {
+      setScanning(false);
+    }
+  }
   function show() {
     if (!dialog.current?.open) dialog.current?.showModal();
   }
@@ -96,10 +178,24 @@ export function SourcePicker({
       if (id !== pending.current) return;
       const { project, candidates } = await inspect(root, recent);
       if (id !== pending.current) return;
+      const links = project.previous?.links;
+      const available = links?.length
+        ? await localJson(librarySchema, '/library').catch(() => [])
+        : [];
+      if (id !== pending.current) return;
+      const matched = links?.flatMap(
+        (link) =>
+          available.find(
+            (item) =>
+              item.location === 'active' &&
+              item.id === link.id &&
+              item.version === link.version,
+          ) ?? [],
+      );
       open({
         project,
         candidates,
-        flowIds: project.previous?.flowIds,
+        flowIds: matched?.map((item) => item.id),
         data: {
           project: root.name,
           purpose: project.previous?.purpose,
@@ -107,6 +203,8 @@ export function SourcePicker({
         },
         selected: [],
       });
+      if (!dismissed && matched?.length === 1 && links?.length === 1)
+        suggest(matched[0]);
     } catch (e) {
       if (
         id !== pending.current ||
@@ -120,11 +218,6 @@ export function SourcePicker({
       if (id === pending.current) setScanning(false);
     }
   }
-  async function forget() {
-    await memory('forget');
-    setRecent(undefined);
-    setRemember(false);
-  }
   async function confirm(next: Selection) {
     if (!chatSourcesSchema.safeParse(next.data).success) {
       setError('폴더 이름과 파일 이름을 확인하세요.');
@@ -134,10 +227,12 @@ export function SourcePicker({
     const id = ++pending.current;
     setScanning(true);
     try {
-      if (project?.root && remember) {
+      if (project?.root && remember && !paused) {
         const saved = {
           root: project.root,
-          flowIds: next.flowIds,
+          links: linkedEntries(entries, next.flowIds).map(
+            ({ id, version }) => ({ id, version }),
+          ),
           purpose: next.data.purpose,
           summary: project.summary,
           refs: next.selected
@@ -148,12 +243,8 @@ export function SourcePicker({
               modified: file.lastModified,
             })),
         };
-        await memory('save', saved);
-        setRecent(saved);
+        await updateMemory(saved);
         next = { ...next, project: { ...project, previous: saved } };
-      } else if (project?.previous) {
-        await forget();
-        next = { ...next, project: { ...project, previous: undefined } };
       }
       if (id === pending.current) {
         change(next);
@@ -168,8 +259,8 @@ export function SourcePicker({
     }
   }
 
-  const pending = useRef(0);
   function open(next: Selection) {
+    suggest(undefined);
     setResume(false);
     setRemember(!!next.project?.previous);
     setQuery('');
@@ -244,7 +335,9 @@ export function SourcePicker({
         ? 'Files'
         : recent
           ? 'Recent · ' + recent.root.name
-          : 'Select project');
+          : paused
+            ? 'Memory paused'
+            : 'Select project');
   const prev = draft?.project?.previous;
   const status = (file: File) => {
     const ref = prev?.refs.find((r) => r.path === pathOf(file));
@@ -282,7 +375,7 @@ export function SourcePicker({
         title={label}
         onClick={() => {
           if (value) open(value);
-          else if (recent) {
+          else if (recent || paused) {
             setResume(true);
             setError('');
             show();
@@ -328,7 +421,11 @@ export function SourcePicker({
         {resume ? (
           <>
             <header>
-              <h2>{recent?.root.name ?? 'Select project'}</h2>
+              <h2>
+                {paused
+                  ? 'Memory paused'
+                  : (recent?.root.name ?? 'Select project')}
+              </h2>
               <button
                 type="button"
                 aria-label="Close"
@@ -345,19 +442,36 @@ export function SourcePicker({
               </p>
             )}
             {error && <p role="alert">{error}</p>}
+            {paused && (
+              <p>
+                폴더 기억과 추천이 꺼져 있습니다. 직접 폴더를 선택할 수
+                있습니다.
+              </p>
+            )}
+            {(recent || paused) && (
+              <p>
+                Forget은 이 브라우저의 폴더 기억만 삭제합니다. 원본과 Flow는
+                유지됩니다.
+              </p>
+            )}
             <footer>
-              {recent && (
-                <button
-                  type="button"
-                  disabled={reading}
-                  onClick={() =>
-                    void forget()
-                      .then(() => dialog.current?.close())
-                      .catch(() => setError('기억을 삭제하지 못했습니다.'))
-                  }
-                >
-                  Forget
-                </button>
+              {(recent || paused) && (
+                <>
+                  <button
+                    type="button"
+                    disabled={reading}
+                    onClick={() => void manage('forget')}
+                  >
+                    Forget
+                  </button>
+                  <button
+                    type="button"
+                    disabled={reading}
+                    onClick={() => void manage(paused ? 'resume' : 'pause')}
+                  >
+                    {paused ? 'Resume' : 'Pause'}
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -395,6 +509,44 @@ export function SourcePicker({
                 메시지를 보내거나 Flow를 만들 때 폴더명, 설명, 선택한 파일의
                 이름과 앞 3,000자를 AI에 공유합니다. 실행 권한은 별도입니다.
               </p>
+              {suggested &&
+                draft.flowIds?.includes(suggested.id) &&
+                entries.some(
+                  (item) =>
+                    item.id === suggested.id &&
+                    item.version === suggested.version &&
+                    item.location === 'active',
+                ) && (
+                  <div className={styles.recommendation}>
+                    <div>
+                      <small>이 폴더에 연결한 Flow</small>
+                      <strong>
+                        {suggested.name} · v{suggested.version}
+                      </strong>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={reading}
+                      onClick={() => {
+                        dialog.current?.close();
+                        reuse(suggested.id, suggested.version);
+                      }}
+                    >
+                      New input
+                    </button>
+                    <button
+                      type="button"
+                      title="Dismiss"
+                      aria-label="Dismiss"
+                      onClick={() => {
+                        dismiss(true);
+                        suggest(undefined);
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                )}
               {draft.project && (
                 <div className={styles.profile}>
                   <strong>
@@ -487,19 +639,47 @@ export function SourcePicker({
                   ids={linkedEntries(entries, draft.flowIds).map(
                     (item) => item.id,
                   )}
-                  change={(flowIds) => setDraft({ ...draft, flowIds })}
+                  change={(flowIds) => {
+                    suggest(undefined);
+                    setDraft({ ...draft, flowIds });
+                  }}
                 />
               )}
-              {draft.project?.root && (
+              {draft.project?.root && !paused && !prev && (
                 <label className={styles.remember}>
                   <input
                     type="checkbox"
+                    disabled={reading}
                     checked={remember}
                     onChange={(e) => setRemember(e.currentTarget.checked)}
                   />
-                  이 브라우저에 최근 폴더 한 곳의 구조·설명·문서 목록·Flow 연결
-                  기억
+                  이 브라우저에 {recent ? '이전 폴더 대신 ' : ''}이 폴더의
+                  구조·설명·문서 목록·Flow 연결 기억
                 </label>
+              )}
+              {(prev || paused) && (
+                <div className={styles.memoryActions}>
+                  <small>
+                    {paused ? '폴더 기억 중지됨' : '이 브라우저에 기억 중'}
+                  </small>
+                  <button
+                    type="button"
+                    disabled={reading}
+                    onClick={() => void manage(paused ? 'resume' : 'pause')}
+                  >
+                    {paused ? 'Resume' : 'Pause'}
+                  </button>
+                  {prev && (
+                    <button
+                      type="button"
+                      disabled={reading}
+                      title="이 폴더 기억만 삭제"
+                      onClick={() => void manage('forget')}
+                    >
+                      Forget
+                    </button>
+                  )}
+                </div>
               )}
               {error && <p role="alert">{error}</p>}
               <footer>

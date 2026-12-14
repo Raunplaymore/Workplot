@@ -1760,6 +1760,7 @@ function LibraryInputs({
 }
 
 export function MaterialDialog({
+  isolated = false,
   adding = false,
   goal,
   taskRequest,
@@ -1774,6 +1775,7 @@ export function MaterialDialog({
   busy: boolean;
   goal?: string;
   taskRequest?: string;
+  isolated?: boolean;
   adding?: boolean;
   changeRequest?: (value: string | undefined) => void;
   start: (v: WorkflowVersion, m: RunMaterial) => void;
@@ -1781,12 +1783,14 @@ export function MaterialDialog({
   error: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [draft, setDraft] = useState(() => readMaterialDraft(version));
+  const [draft, setDraft] = useState(() =>
+    isolated ? emptyMaterialDraft : readMaterialDraft(version),
+  );
   const [stored, setStored] = useState(true);
   const { name, paste, answers } = draft;
   function update(next: typeof draft) {
     setDraft(next);
-    setStored(storeMaterialDraft(version, next));
+    if (!isolated) setStored(storeMaterialDraft(version, next));
   }
   useEffect(() => {
     ref.current?.showModal();
@@ -1911,6 +1915,7 @@ export function MaterialDialog({
             <pre className={styles.materialPreview}>{source}</pre>
           </details>
         )}
+        {isolated && <small>이 창을 닫으면 입력한 자료가 사라집니다.</small>}
         {!stored && (
           <p role="alert">
             이 탭에 입력을 저장할 수 없습니다. 닫기 전에 자료를 복사하세요.

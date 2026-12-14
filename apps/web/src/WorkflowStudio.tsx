@@ -481,12 +481,15 @@ export function WorkflowStudio({
   const [materialGoal, setMaterialGoal] = useState<string>();
   const [materialRequest, setMaterialRequest] = useState<string>();
   const [materialFiles, setMaterialFiles] = useState<RequestFiles>();
+  const [folderInput, setFolderInput] = useState(false);
   function prepareMaterial(
     v: WorkflowVersion,
     request?: string,
     files?: RequestFiles,
     goal?: string,
+    fromFolder = false,
   ) {
+    setFolderInput(fromFolder);
     setMaterialGoal(goal);
     setMaterialFiles(files);
     setMaterialRequest(request);
@@ -1774,7 +1777,8 @@ export function WorkflowStudio({
           taskRequest,
           requestFiles,
         });
-        if (material) storeMaterialDraft(version, emptyMaterialDraft);
+        if (material && !(materialVersion && folderInput))
+          storeMaterialDraft(version, emptyMaterialDraft);
         setMaterialVersion(null);
         setGitPrep(null);
         setRun(started);
@@ -3361,7 +3365,9 @@ export function WorkflowStudio({
             <NewFlowChat
               entries={list}
               rows={runListReady ? rows : null}
-              reuse={prepareMaterial}
+              reuse={(v, fromFolder) =>
+                prepareMaterial(v, undefined, undefined, undefined, fromFolder)
+              }
               available={connected && codexAvailable}
               dirty={dirty}
               findFlow={() => setProposalMode('guided')}
@@ -3507,6 +3513,7 @@ export function WorkflowStudio({
           )}
           {materialVersion && !gitPrep && (
             <MaterialDialog
+              isolated={folderInput}
               goal={materialGoal}
               taskRequest={materialRequest}
               changeRequest={setMaterialRequest}

@@ -148,7 +148,7 @@ export function NewFlowChat({
 }: {
   entries: Entries;
   rows: RunList | null;
-  reuse: (v: WorkflowVersion) => void;
+  reuse: (v: WorkflowVersion, fromFolder: boolean) => void;
   available: boolean;
   dirty: boolean;
   findFlow: () => void;
@@ -164,7 +164,7 @@ export function NewFlowChat({
   const [copied, setCopied] = useState('');
   const question = messages.at(-1)?.question;
   const [opening, setOpening] = useState(false);
-  async function newInput(id: string, version = 1) {
+  async function newInput(id: string, version = 1, fromFolder = false) {
     setOpening(true);
     setError('');
     try {
@@ -176,7 +176,7 @@ export function NewFlowChat({
         throw Error(
           '저장한 뒤 Flow가 변경됐습니다. Flows에서 최신 내용을 확인하고 실행하세요.',
         );
-      reuse(current);
+      reuse(current, fromFolder);
     } catch (e) {
       setError(e instanceof Error ? e.message : '저장된 Flow를 확인하세요.');
     } finally {
@@ -479,6 +479,7 @@ export function NewFlowChat({
           />
           <div className={styles.tools}>
             <SourcePicker
+              reuse={(id, version) => void newInput(id, version, true)}
               entries={entries}
               value={selection}
               change={setSelection}
@@ -588,7 +589,7 @@ export function NewFlowChat({
             <ProjectFlows
               entries={linked}
               disabled={opening || dirty || !available}
-              onReuse={(item) => void newInput(item.id, item.version)}
+              onReuse={(item) => void newInput(item.id, item.version, true)}
               rows={rows}
               useNote={(note) => {
                 updateInput(note);

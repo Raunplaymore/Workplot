@@ -50,7 +50,7 @@ export function profile(names: string[]) {
   );
 }
 export type Memory = {
-  flowIds?: string[];
+  links?: { id: string; version: number }[];
   purpose?: string;
   root: FileSystemDirectoryHandle;
   summary: string[];
@@ -86,7 +86,7 @@ export async function inspect(
   remembered?: Memory,
 ) {
   const previous =
-    remembered && (await root.isSameEntry(remembered.root))
+    remembered && (await root.isSameEntry(remembered.root).catch(() => false))
       ? remembered
       : undefined;
   const queue: [FileSystemDirectoryHandle, string][] = [[root, '']];
@@ -135,27 +135,53 @@ export async function inspect(
   };
 }
 
-export function memory(
-  action: 'get' | 'forget' | 'save',
-  value?: Memory,
-): Promise<Memory | undefined> {
+export type FolderState = {
+  revision: number;
+  paused: boolean;
+  recent?: Memory;
+};
+type Update = { revision: number } & (
+  { action: 'save'; value: Memory } | { action: 'forget' | 'pause' | 'resume' }
+);
+export function memory(update?: Update): Promise<FolderState> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('workplot.project', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('recent');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
-      const tx = db.transaction(
-        'recent',
-        action === 'get' ? 'readonly' : 'readwrite',
-      );
-      const store = tx.objectStore('recent');
-      const read = action === 'get' ? store.get('last') : undefined;
-      if (action === 'save') store.put(value, 'last');
-      if (action === 'forget') store.delete('last');
-      tx.oncomplete = () => resolve(read?.result);
-      tx.onabort = () => reject(tx.error);
+      const tx = db.transaction('recent', update ? 'readwrite' : 'readonly');
       db.close();
+      const store = tx.objectStore('recent');
+      const read = store.get('state');
+      let result: FolderState;
+      read.onsuccess = () => {
+        const { revision = 0, paused = false } = read.result ?? {};
+        if (
+          update &&
+          (revision !== update.revision || (paused && update.action === 'save'))
+        ) {
+          tx.abort();
+          return;
+        }
+        result = { revision, paused };
+        if (update) {
+          result.revision++;
+          if (update.action === 'pause' || update.action === 'resume')
+            result.paused = update.action === 'pause';
+          if (update.action === 'save') store.put(update.value, 'last');
+          if (update.action === 'forget') store.delete('last');
+          store.put(result, 'state');
+        }
+        if (!result.paused) {
+          const last = store.get('last');
+          last.onsuccess = () => {
+            result.recent = last.result;
+          };
+        }
+      };
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(tx.error ?? Error('Folder memory changed'));
     };
   });
 }
