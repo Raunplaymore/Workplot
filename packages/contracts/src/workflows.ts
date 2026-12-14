@@ -686,6 +686,23 @@ export const timeoutReportSchema = z.array(
     peers: z.array(z.object({ run: z.uuid(), overlap: z.boolean() })),
   }),
 );
+const reviewPatternSchema = z.enum([
+  'heading',
+  'quote',
+  'bullets',
+  'table',
+  'unknown',
+]);
+export type ReviewPattern = z.infer<typeof reviewPatternSchema>;
+export const reviewSuggestionsSchema = z
+  .array(
+    z.strictObject({
+      kind: reviewPatternSchema,
+      count: z.number().int().min(2).max(12),
+    }),
+  )
+  .max(5);
+
 export const runViewSchema = z.strictObject({
   ruleOrigin: z
     .object({

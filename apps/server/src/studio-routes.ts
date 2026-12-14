@@ -1,3 +1,4 @@
+import { repeatedEdits } from './review-patterns.js';
 import { executionModes } from './codex-modes.js';
 import { registerAgentSettings } from './agent-settings.js';
 import type { agentAccess } from './agent-access.js';
@@ -1811,6 +1812,33 @@ export function registerStudioRoutes(
           .header('Cache-Control', 'private, no-store')
           .header('X-Content-Type-Options', 'nosniff')
           .send(await runs.capture(id, file, phase, image));
+      },
+    );
+    protectedRoutes.get<{ Params: { id: string } }>(
+      '/runs/:id/review-suggestions',
+      async (request) => {
+        const id = workflowIdSchema.parse(request.params.id);
+        const { summary, gate, results } = runs.view(id);
+        const file = results.at(-1);
+        if (
+          !file ||
+          summary.origin ||
+          gate?.kind !== 'review' ||
+          gate.startNextSession
+        )
+          return [];
+        const pairs = [];
+        for (const prior of store.priorEditedRuns(id, file)) {
+          if (history.expired(prior)) continue;
+          try {
+            const { original, edits } = await runs.reviewHistory(prior, file);
+            const approved = edits.at(-1)?.text;
+            if (approved) pairs.push({ original, approved });
+          } catch {
+            continue;
+          }
+        }
+        return repeatedEdits(pairs);
       },
     );
     protectedRoutes.get<{ Params: { id: string; file: string } }>(

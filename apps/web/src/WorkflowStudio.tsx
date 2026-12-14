@@ -6,6 +6,7 @@ import { WorkspaceDialogSurface } from './WorkspaceDialogSurface';
 import { NativeDialog } from './NativeDialog';
 import { DocumentWorksheet } from './DocumentWorksheet';
 import { readWorksheet } from './worksheet';
+import { ReviewSuggestions } from './ReviewSuggestions';
 import { NewFlowChat } from './NewFlowChat';
 import { IconButton } from './IconButton';
 import { ActionButton } from './ActionButton';
@@ -740,13 +741,20 @@ export function WorkflowStudio({
   const [editing, setEditing] = useState<{
     gate: string;
     rule?: string;
+    selectedRules?: string[];
     original: string;
     text: string;
   }>();
+  const chosenRule =
+    editing?.rule === undefined
+      ? undefined
+      : [...(editing.selectedRules ?? []), editing.rule.trim()]
+          .filter(Boolean)
+          .join('\n');
   const reviewDirty =
     !!editing &&
     editing.gate === run?.gate?.id &&
-    (editing.original !== editing.text || !!editing.rule);
+    (editing.original !== editing.text || !!chosenRule);
   useEffect(() => {
     if (!reviewDirty) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -1194,6 +1202,10 @@ export function WorkflowStudio({
   const reviewAuthor = executionSteps.find(
     (s) => s.kind === 'task' && s.id + '.md' === reviewFile,
   );
+  const ruleLimit =
+    reviewAuthor?.kind === 'task'
+      ? Math.min(2000, 7998 - reviewAuthor.instructions.length)
+      : 0;
   const previewStep = record?.definition.steps.find(
     (item) => item.id + '.md' === preview?.name,
   );
@@ -2406,7 +2418,13 @@ export function WorkflowStudio({
                     type="radio"
                     name="review-scope"
                     checked={editing.rule === undefined}
-                    onChange={() => setEditing({ ...editing, rule: undefined })}
+                    onChange={() =>
+                      setEditing({
+                        ...editing,
+                        rule: undefined,
+                        selectedRules: undefined,
+                      })
+                    }
                   />
                   이번 결과만 수정
                 </label>
@@ -2423,19 +2441,25 @@ export function WorkflowStudio({
                   <>
                     <small>
                       이번 실행은 v{run.summary.workflowVersion}로 유지됩니다.
-                      승인하면 새 버전으로 저장하고 다음 새 실행부터 적용합니다.
+                      승인하면 이 Flow를 v{run.summary.workflowVersion + 1}로
+                      저장합니다. 어느 프로젝트에서든 새 버전으로 시작하는
+                      실행부터 적용됩니다.
                     </small>
+                    <ReviewSuggestions
+                      key={editing.gate}
+                      run={run.summary.id}
+                      instructions={reviewAuthor.instructions}
+                      selected={editing.selectedRules ?? []}
+                      change={(selectedRules) =>
+                        setEditing({ ...editing, selectedRules })
+                      }
+                    />
                     <label>
                       {reviewAuthor.title}에 추가할 규칙
                       <textarea
+                        placeholder="직접 작성 (선택)"
                         rows={3}
-                        maxLength={Math.max(
-                          0,
-                          Math.min(
-                            2000,
-                            7998 - reviewAuthor.instructions.length,
-                          ),
-                        )}
+                        maxLength={Math.max(0, ruleLimit)}
                         value={editing.rule}
                         onChange={(e) =>
                           setEditing({
@@ -2445,36 +2469,51 @@ export function WorkflowStudio({
                         }
                       />
                     </label>
+                    {chosenRule && chosenRule.length > ruleLimit && (
+                      <p role="alert">
+                        규칙을 {chosenRule.length - ruleLimit}자 줄여 주세요.
+                      </p>
+                    )}
                     <details>
                       <summary>Preview node instructions</summary>
                       <p style={{ whiteSpace: 'pre-wrap' }}>
                         {reviewAuthor.instructions}
                       </p>
-                      <ins style={{ whiteSpace: 'pre-wrap' }}>
-                        {editing.rule.trim()}
-                      </ins>
+                      <ins style={{ whiteSpace: 'pre-wrap' }}>{chosenRule}</ins>
                     </details>
                   </>
                 )}
               </fieldset>
             )}
-            {button(
-              editing.rule === undefined
-                ? 'Approve edits'
-                : 'Save rule and approve',
-              () =>
-                decide(
-                  { gateId: run.gate!.id, decision: 'accept' },
-                  { file: preview.name, ...editing },
-                ),
-              busy ||
-                !connected ||
-                !editing.text.trim() ||
-                (editing.rule !== undefined && !editing.rule.trim()) ||
-                (editing.text === editing.original &&
-                  editing.rule === undefined),
-            )}
-            {button('Cancel edits', () => setEditing(undefined), busy)}
+            <div className={styles.buttons}>
+              <ActionButton
+                onClick={() => setEditing(undefined)}
+                disabled={busy}
+              >
+                Cancel edits
+              </ActionButton>
+              <ActionButton
+                emphasis="primary"
+                onClick={() =>
+                  decide(
+                    { gateId: run.gate!.id, decision: 'accept' },
+                    { file: preview.name, ...editing, rule: chosenRule },
+                  )
+                }
+                disabled={
+                  busy ||
+                  !connected ||
+                  !editing.text.trim() ||
+                  (chosenRule === undefined
+                    ? editing.text === editing.original
+                    : !chosenRule || chosenRule.length > ruleLimit)
+                }
+              >
+                {editing.rule === undefined
+                  ? 'Approve edits'
+                  : 'Save rule and approve'}
+              </ActionButton>
+            </div>
           </div>
         )}
       {run.gate.kind === 'review' ? (

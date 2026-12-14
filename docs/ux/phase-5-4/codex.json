@@ -1,0 +1,120 @@
+{
+  "flow": {
+    "id": "6b16c97d-d55b-4277-93ef-852f3b6e045a",
+    "version": 1,
+    "savedAt": "2026-12-14T20:04:32.660Z",
+    "definition": {
+      "name": "출시 일정 검토",
+      "steps": [
+        {
+          "id": "draft",
+          "title": "결정 사항 정리",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "kind": "task",
+          "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다."
+        },
+        {
+          "id": "review",
+          "title": "결정 확인",
+          "position": {
+            "x": 0,
+            "y": 150
+          },
+          "kind": "review"
+        }
+      ],
+      "links": [
+        {
+          "from": "draft",
+          "to": "review"
+        }
+      ]
+    }
+  },
+  "rows": [
+    {
+      "id": "ef7233ff-d46b-4469-8bb0-cdecfb0ae0ac",
+      "source": "새 앱 출시일은 금요일로 확정했다.",
+      "v": 1,
+      "text": "새 앱 출시일은 금요일로 확정했다.\n",
+      "model": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13783,
+            "output": 30,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 3886
+          }
+        }
+      ]
+    },
+    {
+      "id": "200545bc-1587-411b-8b54-b016a2cb32d3",
+      "source": "새 앱 출시일은 월요일로 확정했다.",
+      "v": 1,
+      "text": "새 앱 출시일은 월요일로 확정됐다.\n",
+      "model": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13785,
+            "output": 30,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4112
+          }
+        }
+      ]
+    },
+    {
+      "id": "34158d3d-6a36-4194-a163-dc4799bab0fd",
+      "source": "새 앱 출시일은 금요일로 확정했다.",
+      "v": 1,
+      "text": "새 앱 출시일은 금요일로 확정됐다.\n",
+      "model": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13787,
+            "output": 30,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4854
+          }
+        }
+      ]
+    },
+    {
+      "id": "a23422e8-faf0-4367-8cdf-cd14b5f811e6",
+      "source": "새 앱 출시일은 금요일로 확정했다.",
+      "v": 2,
+      "text": "새 앱은 금요일에 출시하기로 확정했다.\n\n> 새 앱 출시일은 금요일로 확정했다.\n",
+      "model": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13828,
+            "output": 46,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4324
+          }
+        }
+      ]
+    }
+  ],
+  "rule": "결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다."
+}

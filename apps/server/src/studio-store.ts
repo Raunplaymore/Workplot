@@ -566,6 +566,31 @@ export function openStudioStore(db: Database.Database) {
         };
       }
     },
+    priorEditedRuns(id: string, file: string) {
+      const { workflowId, workflowVersion } = run(id).summary;
+      const current = workflow(workflowId);
+      if (
+        placement(workflowId).location !== 'active' ||
+        current.version !== workflowVersion ||
+        !current.definition.steps.some(
+          (step) =>
+            step.kind === 'task' &&
+            !step.workflowRef &&
+            step.id + '.md' === file,
+        )
+      )
+        return [];
+      return db
+        .prepare(
+          `SELECT r.id FROM runs r JOIN review_edits e ON r.id=e.run
+           WHERE r.workflow_id=? AND r.workflow_version=? AND e.file=? AND r.id<>?
+           AND json_extract(r.record,'$.summary.status')='completed'
+           AND json_extract(r.record,'$.summary.origin') IS NULL
+           GROUP BY r.id ORDER BY MAX(e.rowid) DESC LIMIT 12`,
+        )
+        .pluck()
+        .all(workflowId, workflowVersion, file, id) as string[];
+    },
     editedFiles(id: string) {
       return db
         .prepare('SELECT DISTINCT file FROM review_edits WHERE run=?')
