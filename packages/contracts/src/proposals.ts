@@ -29,9 +29,39 @@ export const chatMethodSchema = z.strictObject({
   instructions: z.string().trim().min(1).max(8000),
   review: z.boolean(),
 });
+export const chatSourcesSchema = z
+  .strictObject({
+    purpose: z.string().trim().min(1).max(300).optional(),
+    project: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .regex(/^[^/\\\p{Cc}]+$/u)
+      .optional(),
+    files: z
+      .array(
+        z.strictObject({
+          name: z
+            .string()
+            .min(1)
+            .max(240)
+            .regex(/^[^/\\\p{Cc}]+$/u),
+          excerpt: z.string().min(1).max(3000),
+        }),
+      )
+      .max(4),
+  })
+  .refine((s) => s.project || s.files.length);
+export type ChatSources = z.infer<typeof chatSourcesSchema>;
+
 export const flowChatReplySchema = z.strictObject({
   answer: z.string().trim().min(1).max(12000),
   method: chatMethodSchema.nullable(),
+});
+export const classifiedChatReplySchema = flowChatReplySchema.extend({
+  route: z.enum(['document', 'design', 'question']),
+  extraRule: z.string().trim().min(1).max(1000).nullable(),
 });
 export type ChatMethod = z.infer<typeof chatMethodSchema>;
 
@@ -65,6 +95,7 @@ export const proposalRequestSchema = z.union([
     reviewBeforeRevision: z.literal(true).optional(),
     harness: z.literal(true).optional(),
     draftMethod: chatMethodSchema.optional(),
+    sources: chatSourcesSchema.optional(),
     clarifications,
     request: z.string().trim().min(1).max(1000),
   }),

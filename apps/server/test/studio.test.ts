@@ -509,3 +509,34 @@ test('master plans pin child versions, reject invalid dependencies and survive r
   );
   expect((await app.inject({ url: '/api/runs', headers })).json()).toEqual([]);
 });
+
+test('saving a chat method creates one read-only Flow, never a run or an implicit tool', async () => {
+  const server = (app = await buildApp(path));
+  const headers = await session(server);
+  const url = '/api/flow-chat/methods/' + randomUUID();
+  const put = (payload: object) =>
+    server.inject({ method: 'PUT', url, headers, payload });
+  const method = {
+    name: '팀 메모',
+    project: 'Acme',
+    instructions: '할 일을 표로 정리한다.',
+    review: true,
+  };
+  expect((await put({ ...method, tool: 'workplot-ui' })).statusCode).toBe(400);
+  const first = await put(method);
+  expect(first.json().definition.project).toBe('Acme');
+  expect(first.statusCode).toBe(200);
+  expect(first.json().definition.steps).toMatchObject([
+    {
+      kind: 'task',
+      workspaceAccess: 'read-only',
+      instructions: method.instructions,
+    },
+    { kind: 'review' },
+  ]);
+  expect((await put(method)).json()).toEqual(first.json());
+  expect((await put({ ...method, name: 'changed' })).statusCode).toBe(409);
+  expect(
+    (await server.inject({ method: 'GET', url: '/api/runs', headers })).json(),
+  ).toEqual([]);
+});
