@@ -218,6 +218,31 @@ test('changed evidence fails closed before a decision', async () => {
   expect(runs.decide).not.toHaveBeenCalled();
   expect(d.status(id).enabled).toBe(false);
 });
+test('revocation during handoff checks prevents even an automatic finish', async () => {
+  const { id, d, config, runs, db } = fixture();
+  d.enable(id, { ...config, handoffOnly: true });
+  db.prepare('UPDATE session_delegations SET used=1 WHERE current=?').run(id);
+  runs.uiHandoff.mockImplementationOnce(async () => {
+    d.disable(id);
+    return undefined;
+  });
+  await d.tick();
+  expect(runs.decide).not.toHaveBeenCalled();
+  expect(d.status(id)).toMatchObject({
+    enabled: false,
+    note: '사용자가 위임을 해제했습니다.',
+  });
+});
+
+test('a handoff flag cannot delegate an ordinary step in the pinned version', async () => {
+  const { id, d, config, runs, v } = fixture();
+  d.enable(id, { ...config, handoffOnly: true });
+  v.stepId = 'work';
+  await d.tick();
+  expect(runs.decide).not.toHaveBeenCalled();
+  expect(d.status(id).enabled).toBe(false);
+});
+
 test('stored versions and the run binding cannot be rewritten', () => {
   const { db, id, store, v } = fixture();
   const flow = v.summary.workflowId;

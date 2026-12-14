@@ -1787,6 +1787,7 @@ export function registerStudioRoutes(
         const id = workflowIdSchema.safeParse(request.params.id);
         if (!id.success)
           return reply.code(400).send({ error: 'invalid_run_id' });
+        delegation.stopCurrent(id.data);
         return runs.stop(id.data);
       },
     );

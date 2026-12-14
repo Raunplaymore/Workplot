@@ -308,6 +308,16 @@ export function createDelegation(
     const id = row.current,
       v = runs.view(id),
       config = delegationConfigSchema.parse(JSON.parse(row.config));
+    const active = () => {
+      const current = lookup(id);
+      return (
+        !closed &&
+        current?.revision === row.revision &&
+        !!current.enabled &&
+        current.current === id
+      );
+    };
+    if (!active()) return;
     if (row.accepted && v.summary.nextSessionId) {
       db.prepare(
         'UPDATE session_delegations SET current=?,accepted=0,used=used+1 WHERE root=? AND revision=? AND current=?',
@@ -323,10 +333,7 @@ export function createDelegation(
       return;
     }
     const allowed = () =>
-      !closed &&
-      lookup(id)?.revision === row.revision &&
-      !!lookup(id)?.enabled &&
-      lookup(id)?.current === id &&
+      active() &&
       Date.now() < Date.parse(config.until) &&
       (config.maxSessions === null || row.used <= config.maxSessions);
     if (v.summary.status === 'failed' && v.workspaceBlocked) {
@@ -397,7 +404,27 @@ export function createDelegation(
       return;
     }
     const gateId = v.gate.id;
+    const { work, def } = scope(id);
+    const stepId = v.stepId;
+    const review = def.steps.find((s) => s.id === stepId);
+    if (review?.kind !== 'review' || !review.startNextSession)
+      throw new StoreConflict();
+    function currentHandoff() {
+      if (!active()) return false;
+      const now = runs.view(id);
+      if (
+        now.gate?.id !== gateId ||
+        now.gate.kind !== 'review' ||
+        !now.gate.startNextSession ||
+        now.stepId !== stepId ||
+        now.summary.status !== 'waiting'
+      )
+        return false;
+      store.allowUse(now.summary.workflowId);
+      return true;
+    }
     function finish(note: string) {
+      if (!currentHandoff()) return;
       runs.decide(id, { gateId, decision: 'finish' });
       end(row, note);
     }
@@ -407,7 +434,6 @@ export function createDelegation(
       else finish('종료 시각에 도달했습니다.');
       return;
     }
-    const { work, def } = scope(id);
     if (!v.summary.requestFiles?.workspace && !v.summary.isolatedGit) {
       const outcomes = (
         await Promise.all(
@@ -422,7 +448,7 @@ export function createDelegation(
         (outcomes.length &&
           outcomes.every((candidate) => candidate.status === 'unchanged'))
       ) {
-        if (!allowed() || runs.view(id).gate?.id !== gateId) return;
+        if (!allowed() || !currentHandoff()) return;
         finish(
           held
             ? '검증 미달 · 후보를 보존하고 기존 기준 작업본을 유지했습니다.'
@@ -442,7 +468,7 @@ export function createDelegation(
     let handoff: string | undefined;
     if (selectsTask && file) {
       handoff = (await runs.reviewedArtifact(id, gateId, file)).trim();
-      if (!allowed() || runs.view(id).gate?.id !== gateId) return;
+      if (!allowed() || !currentHandoff()) return;
       const decision = handoff.split(/\r?\n/).at(-1)?.trim();
       if (decision === '[END_LOOP]') {
         finish('새로 검증할 과제가 없어 루프를 마쳤습니다.');
@@ -465,7 +491,7 @@ export function createDelegation(
         end(row, '다음 회차 인계 문서를 확인할 수 없습니다.');
         return;
       }
-      if (!allowed() || runs.view(id).gate?.id !== gateId) return;
+      if (!allowed() || !currentHandoff()) return;
       runs.decide(id, { gateId, decision: 'accept' });
       db.prepare(
         'UPDATE session_delegations SET accepted=1,note=? WHERE root=? AND revision=?',
@@ -612,19 +638,12 @@ export function createDelegation(
           (e.reason === 'output' || e.reason === 'cli'))
       ))
         throw e;
-      if (!allowed() || runs.view(id).gate?.id !== gateId) return;
+      if (!allowed() || !currentHandoff()) return;
       judgmentsForRun = await assess();
     }
     for (const file of evidenceFiles)
       await runs.reviewedArtifact(id, gateId, file);
-    store.allowUse(v.summary.workflowId);
-    if (
-      closed ||
-      !lookup(id)?.enabled ||
-      lookup(id)?.revision !== row.revision ||
-      runs.view(id).gate?.id !== gateId
-    )
-      return;
+    if (!currentHandoff()) return;
     db.prepare(
       'DELETE FROM delegation_quota_wait WHERE run=? AND revision=? AND gate=?',
     ).run(id, row.revision, gateId);
@@ -725,7 +744,7 @@ export function createDelegation(
       '목표 달성률 ' + config.target + '%',
       ...checks.map((c) => c.status + ' · ' + c.criterion),
     ].join('\n');
-    if (!allowed() || runs.view(id).gate?.id !== gateId) return;
+    if (!allowed() || !currentHandoff()) return;
     runs.decide(id, { gateId, decision: 'accept' }, brief, explore);
     db.transaction(() => {
       if (explore)
@@ -879,6 +898,9 @@ export function createDelegation(
     statusWithEvidence,
     status,
     disable,
+    stopCurrent(id: string) {
+      if (lookup(id)?.current === id) disable(id);
+    },
     enable,
     configureRestart: configure,
     tick,

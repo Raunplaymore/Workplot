@@ -1189,6 +1189,13 @@ test('UI implementation evidence reaches the handoff without a question or stale
         expect(
           (await inject('GET', '/runs/' + child + '/delegation')).json(),
         ).toMatchObject({ enabled: true, used: 0, config });
+        await inject('POST', '/runs/' + child + '/stop');
+        expect(
+          (await inject('GET', '/runs/' + child + '/delegation')).json(),
+        ).toMatchObject({ enabled: false });
+        expect(
+          (await until(inject, child, 'stopped')).summary.nextSessionId,
+        ).toBeFalsy();
       },
     );
   } finally {
