@@ -1,3 +1,4 @@
+import { governedPrompt } from './product-policy.js';
 import {
   codexDeadline,
   type CliItemEvent,
@@ -471,7 +472,7 @@ export async function runCodexJson(
           observe({ pid });
         }
       });
-      child.stdin!.end(prompt);
+      child.stdin!.end(governedPrompt(prompt));
       if (signal.aborted) terminate();
     }).finally(() => {
       if (abort) signal.removeEventListener('abort', abort);
