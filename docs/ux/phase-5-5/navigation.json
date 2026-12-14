@@ -1,0 +1,28 @@
+[
+  {
+    "name": "setup",
+    "actions": [
+      "Select project",
+      "Link Flows 0/3",
+      "checkbox",
+      "checkbox",
+      "Use project"
+    ],
+    "search": ""
+  },
+  {
+    "name": "list",
+    "actions": ["Flows", "출시 일정 검토", "New input"],
+    "search": ""
+  },
+  {
+    "name": "search",
+    "actions": ["Flows", "출시 일정 검토", "New input"],
+    "search": "출시"
+  },
+  {
+    "name": "folder",
+    "actions": ["Recent · Orbit", "Reopen", "New input"],
+    "search": ""
+  }
+]

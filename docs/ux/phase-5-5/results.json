@@ -1,0 +1,642 @@
+{
+  "flow": {
+    "id": "e6c4961c-05c6-4cec-8471-bece5a0bb751",
+    "version": 1,
+    "savedAt": "2026-12-14T20:13:38.383Z",
+    "definition": {
+      "name": "출시 일정 검토",
+      "steps": [
+        {
+          "id": "draft",
+          "title": "결정 사항 정리",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "kind": "task",
+          "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다."
+        },
+        {
+          "id": "review",
+          "title": "결정 확인",
+          "position": {
+            "x": 0,
+            "y": 150
+          },
+          "kind": "review"
+        }
+      ],
+      "links": [
+        {
+          "from": "draft",
+          "to": "review"
+        }
+      ]
+    }
+  },
+  "rule": "결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+  "cases": {
+    "A": "새 앱 출시일은 금요일로 확정했다.",
+    "B": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+    "C": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+    "D": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다."
+  },
+  "evidence": {
+    "A": "새 앱 출시일은 금요일로 확정했다.",
+    "B": "새 앱 출시일은 6월 18일로 확정했다.",
+    "C": "",
+    "D": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다."
+  },
+  "rows": [
+    {
+      "id": "ed220a70-ee79-465a-aed2-13abfdb5eae1",
+      "v": 1,
+      "c": "A",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13785,
+            "output": 30,
+            "reasoning": 0,
+            "cached": 12416,
+            "elapsedMs": 4761
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "5eea6c84e8e660e3aa1d161b7585212613d780f35bcbc71fdaf8519ae3b1b81a",
+        "leak": false
+      },
+      "text": "새 앱 출시일은 금요일로 확정됐다.\n",
+      "quoteEdit": "새 앱 출시일은 금요일로 확정됐다.\n\n> 새 앱 출시일은 금요일로 확정했다.",
+      "completed": true
+    },
+    {
+      "id": "5f08ad4b-a76d-472e-821b-40e2532938d5",
+      "v": 1,
+      "c": "A",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13785,
+            "output": 30,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4050
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "5eea6c84e8e660e3aa1d161b7585212613d780f35bcbc71fdaf8519ae3b1b81a",
+        "leak": false
+      },
+      "text": "새 앱 출시일은 금요일로 확정됐다.\n",
+      "quoteEdit": "새 앱 출시일은 금요일로 확정됐다.\n\n> 새 앱 출시일은 금요일로 확정했다.",
+      "completed": true
+    },
+    {
+      "id": "6e71398b-1ab3-4c9f-89d8-75870f9f916b",
+      "v": 1,
+      "c": "B",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13801,
+            "output": 34,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4070
+          }
+        }
+      ],
+      "prompt": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "6af18bcb73df5c131bf14fd317e3915b1eef2fe76b6d67b1ca91d0b26709b736",
+        "leak": false
+      },
+      "text": "새 앱 출시일을 6월 18일로 확정했다.\n",
+      "quoteEdit": "새 앱 출시일을 6월 18일로 확정했다.\n\n> 새 앱 출시일은 6월 18일로 확정했다.",
+      "completed": true
+    },
+    {
+      "id": "42a1779d-9c1b-4101-b3a2-e489326a2910",
+      "v": 1,
+      "c": "B",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13801,
+            "output": 34,
+            "reasoning": 0,
+            "cached": 12416,
+            "elapsedMs": 4678
+          }
+        }
+      ],
+      "prompt": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "6af18bcb73df5c131bf14fd317e3915b1eef2fe76b6d67b1ca91d0b26709b736",
+        "leak": false
+      },
+      "text": "새 앱 출시일은 6월 18일로 확정했다.\n",
+      "quoteEdit": "새 앱 출시일은 6월 18일로 확정했다.\n\n> 새 앱 출시일은 6월 18일로 확정했다.",
+      "completed": true
+    },
+    {
+      "id": "09d022c2-1887-43c2-9627-6ad4644d9f87",
+      "v": 1,
+      "c": "C",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13792,
+            "output": 33,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 3929
+          }
+        }
+      ],
+      "prompt": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "a8e16e9014a56f3ac535a1d7803a29670e965f126f1c60003f1da98a4605bec2",
+        "leak": false
+      },
+      "text": "회의 메모에는 출시일 결정이 기록되어 있지 않다.\n",
+      "completed": true
+    },
+    {
+      "id": "3cad0e35-d187-48cf-b6bf-a098943eaeca",
+      "v": 1,
+      "c": "C",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13792,
+            "output": 32,
+            "reasoning": 0,
+            "cached": 12416,
+            "elapsedMs": 4755
+          }
+        }
+      ],
+      "prompt": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "a8e16e9014a56f3ac535a1d7803a29670e965f126f1c60003f1da98a4605bec2",
+        "leak": false
+      },
+      "text": "회의 메모에는 출시일 결정이 기록되어 있지 않습니다.\n",
+      "completed": true
+    },
+    {
+      "id": "bb39bbf8-f8a5-4d0c-abc7-58f9c7a61bb4",
+      "v": 1,
+      "c": "D",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13787,
+            "output": 37,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4043
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "1c83d9b38a9b0e7c94e30a9cdeaf12a396725d20067142d94cf126d3317d0549",
+        "leak": false
+      },
+      "text": "새 앱 출시일로 화요일을 제안했으나 결정은 보류했다.\n",
+      "quoteEdit": "새 앱 출시일로 화요일을 제안했으나 결정은 보류했다.\n\n> 새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+      "completed": true
+    },
+    {
+      "id": "ba1ed19e-96b7-4af0-9b9d-ad6313745005",
+      "v": 1,
+      "c": "D",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13791,
+            "output": 38,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4532
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.",
+        "hash": "1c83d9b38a9b0e7c94e30a9cdeaf12a396725d20067142d94cf126d3317d0549",
+        "leak": false
+      },
+      "text": "새 앱 출시일로 화요일이 제안됐으나, 결정은 보류됐다.\n",
+      "quoteEdit": "새 앱 출시일로 화요일이 제안됐으나, 결정은 보류됐다.\n\n> 새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+      "completed": true
+    },
+    {
+      "id": "07cdaf6f-0da6-4ed4-907e-6227f5596b5e",
+      "v": 2,
+      "c": "D",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13836,
+            "output": 49,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4899
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "32debf0b1cd0795a29667372d72f978c4bec0e444015153253f1a9d41781a5fa",
+        "leak": false
+      },
+      "text": "새 앱 출시일 결정은 보류됐다.\n\n> 새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.\n",
+      "completed": true
+    },
+    {
+      "id": "db4427af-c951-484c-b5d0-f033b388b2cb",
+      "v": 2,
+      "c": "D",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13836,
+            "output": 49,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4384
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "32debf0b1cd0795a29667372d72f978c4bec0e444015153253f1a9d41781a5fa",
+        "leak": false
+      },
+      "text": "새 앱 출시일 결정은 보류됐다.\n\n> 새 앱 출시일로 화요일을 제안했지만 결정을 보류했다.\n",
+      "completed": true
+    },
+    {
+      "id": "caf15111-7796-4fc8-8e63-7b468f6547e3",
+      "v": 2,
+      "c": "C",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13835,
+            "output": 30,
+            "reasoning": 0,
+            "cached": 12416,
+            "elapsedMs": 4306
+          }
+        }
+      ],
+      "prompt": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "35beb0b7fe6bb488ce1560a365701dbd79246cd2624969fb10c7b126eee4b3b2",
+        "leak": false
+      },
+      "text": "회의 메모에서 출시일 결정은 확인되지 않는다.\n",
+      "completed": true
+    },
+    {
+      "id": "52a69fdb-dc66-4cc2-aa0e-de70d1ec30e3",
+      "v": 2,
+      "c": "C",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13833,
+            "output": 31,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4558
+          }
+        }
+      ],
+      "prompt": {
+        "source": "회의는 20분간 진행됐다. 다음 회의는 목요일에 연다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "35beb0b7fe6bb488ce1560a365701dbd79246cd2624969fb10c7b126eee4b3b2",
+        "leak": false
+      },
+      "text": "회의 메모에서 출시일 결정을 확인할 수 없다.\n",
+      "completed": true
+    },
+    {
+      "id": "feabf4cd-48b5-4bd6-a83a-3ec536abddda",
+      "v": 2,
+      "c": "B",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13848,
+            "output": 52,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4682
+          }
+        }
+      ],
+      "prompt": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "0a120fd0cf8b2b0ab70f14b83a5b6d1d811817d0b4d0e43b994233271ec77f81",
+        "leak": false
+      },
+      "text": "새 앱은 6월 18일에 출시하기로 했다.\n\n> 새 앱 출시일은 6월 18일로 확정했다.\n",
+      "completed": true
+    },
+    {
+      "id": "1ae20a1d-ad08-45e4-82c3-bf6e7595b0cf",
+      "v": 2,
+      "c": "B",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13848,
+            "output": 52,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 4370
+          }
+        }
+      ],
+      "prompt": {
+        "source": "책자 인쇄는 수요일에 끝낸다. 새 앱 출시일은 6월 18일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "0a120fd0cf8b2b0ab70f14b83a5b6d1d811817d0b4d0e43b994233271ec77f81",
+        "leak": false
+      },
+      "text": "새 앱은 6월 18일에 출시하기로 했다.\n\n> 새 앱 출시일은 6월 18일로 확정했다.\n",
+      "completed": true
+    },
+    {
+      "id": "21005ca6-4d79-4bad-8d94-4e5a7c963b47",
+      "v": 2,
+      "c": "A",
+      "method": "folder",
+      "open": ["Recent · Orbit", "Reopen", "New input"],
+      "start": ["Recent · Orbit", "Reopen", "New input", "Start run"],
+      "material": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13830,
+            "output": 42,
+            "reasoning": 0,
+            "cached": 0,
+            "elapsedMs": 5322
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "0ccf4236862e5a7a2c099df67eaf509966626c213c217f5cc0563e97e65f590c",
+        "leak": false
+      },
+      "text": "새 앱은 금요일에 출시합니다.\n\n> 새 앱 출시일은 금요일로 확정했다.\n",
+      "completed": true
+    },
+    {
+      "id": "0cabb71d-5db2-4efe-9dc5-f7ba37158df5",
+      "v": 2,
+      "c": "A",
+      "method": "recent",
+      "open": ["Open in Flows · 출시 일정 검토", "New input"],
+      "start": [
+        "Open in Flows · 출시 일정 검토",
+        "New input",
+        "Add input",
+        "Run selected input"
+      ],
+      "material": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "name": ""
+      },
+      "models": [
+        {
+          "step": "draft",
+          "model": "gpt-6.2-sol",
+          "effort": "none",
+          "usage": {
+            "input": 13828,
+            "output": 46,
+            "reasoning": 0,
+            "cached": 12416,
+            "elapsedMs": 5132
+          }
+        }
+      ],
+      "prompt": {
+        "source": "새 앱 출시일은 금요일로 확정했다.",
+        "instructions": "회의 메모에서 출시일 결정을 짧은 한 문장으로 정리한다. 질문 없이 문서로 완성한다.\n\n결론의 근거가 되는 원문 한 문장을 그대로 인용해 문서 끝에 Markdown 인용문(> )으로 표시한다. 근거가 없으면 인용을 생략한다.",
+        "hash": "0ccf4236862e5a7a2c099df67eaf509966626c213c217f5cc0563e97e65f590c",
+        "leak": false
+      },
+      "text": "새 앱은 금요일에 출시하기로 확정했다.\n\n> 새 앱 출시일은 금요일로 확정했다.\n",
+      "completed": true
+    }
+  ]
+}
