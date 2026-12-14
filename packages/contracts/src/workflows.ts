@@ -463,6 +463,8 @@ export const runListSchema = z.array(
       gateKind: z.enum(['review', 'question']).optional(),
       gateStartsNextSession: z.literal(true).optional(),
       occupiesSlot: z.boolean().optional(),
+      requestedByAgent: z.string().optional(),
+      activeStepId: z.string().optional(),
       writeFolder: z.string().optional(),
       isolatedTask: z.uuid().nullish(),
       handoffRunId: z.uuid().nullish(),

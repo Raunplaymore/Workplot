@@ -1,4 +1,5 @@
 // Library page for saved flows and their inputs.
+import { FlowAccess } from './AgentActivity';
 import { NativeDialog } from './NativeDialog';
 import { Close as DialogClose } from '@radix-ui/react-dialog';
 import { ActionButton } from './ActionButton';
@@ -1183,6 +1184,7 @@ export function WorkflowLibrary({
                         <ChevronRight size={15} aria-hidden="true" />
                         <FlowIcon name={item.name} />
                         <strong title={item.name}>{item.name}</strong>
+                        <FlowAccess version={item.version} id={item.id} />
                         <small
                           aria-hidden="true"
                           className={listStyles.version}

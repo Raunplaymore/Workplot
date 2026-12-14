@@ -23,13 +23,13 @@
   min-height: 0;
   overflow: auto;
   flex: 1;
-  padding: clamp(20px, 4vw, 56px) 16px;
+  padding: clamp(20px, 4vh, 48px) 16px;
   display: grid;
   grid-template-columns: minmax(0, 800px);
   justify-content: center;
   align-content: start;
   align-items: start;
-  gap: 36px;
+  gap: 28px;
 }
 .tools {
   min-width: 0;

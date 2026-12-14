@@ -1,3 +1,5 @@
+import { agentAccess } from './agent-access.js';
+import { registerAgentRoutes } from './agent-routes.js';
 import { createFailureMonitor } from './failure-monitor.js';
 import { createGitPromotions } from './git-promotion.js';
 import { createDelegation } from './delegation.js';
@@ -60,7 +62,14 @@ export async function buildApp(
     app.addHook('onListen', async () => runs.recoverIntegrations());
     const delegation = createDelegation(db, store, runs, generateProposal);
     app.addHook('onListen', async () => delegation.start());
-    const monitor = createFailureMonitor(db, store, runs, delegation);
+    const agents = agentAccess(db);
+    const monitor = createFailureMonitor(
+      db,
+      store,
+      runs,
+      delegation,
+      agents.owns,
+    );
     app.addHook('onListen', async () => monitor.start());
     const scheduler = createScheduler(db, store, runs, dirname(databasePath));
     app.addHook('onListen', async () => scheduler.start());
@@ -70,6 +79,19 @@ export async function buildApp(
       await scheduler.close();
       await runs.close();
     });
+    await app.register(
+      async (routes) =>
+        registerAgentRoutes(
+          routes,
+          agents,
+          store,
+          runs,
+          () => skillDestination?.port ?? 4310,
+          history.expired,
+          (id) => delegation.assessmentWait(id)?.retry_at,
+        ),
+      { prefix: '/api/agent/v1' },
+    );
     await app.register(
       async (routes) =>
         registerStudioRoutes(
@@ -83,6 +105,7 @@ export async function buildApp(
           history,
           delegation,
           promotions,
+          agents,
           skillDestination,
         ),
       {

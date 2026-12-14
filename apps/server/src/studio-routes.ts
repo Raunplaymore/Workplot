@@ -1,3 +1,5 @@
+import { registerAgentSettings } from './agent-settings.js';
+import type { agentAccess } from './agent-access.js';
 import {
   SkillUpdateConflict,
   projectSkillText,
@@ -133,6 +135,7 @@ export function registerStudioRoutes(
   history: ReturnType<typeof createSessionHistory>,
   delegation: ReturnType<typeof createDelegation>,
   promotions: ReturnType<typeof createGitPromotions>,
+  agents: ReturnType<typeof agentAccess>,
   skillDestination?: { root: string; port: number },
 ) {
   function developmentView(id: string) {
@@ -198,6 +201,13 @@ export function registerStudioRoutes(
       }
     });
 
+    registerAgentSettings(
+      protectedRoutes,
+      db,
+      store,
+      agents,
+      () => skillDestination?.port ?? 4310,
+    );
     protectedRoutes.get('/development-slots', async () => runs.slotSettings());
     protectedRoutes.put('/development-slots', async (_req, reply) =>
       reply.code(410).send({ error: 'slot_limit_removed' }),
@@ -1473,7 +1483,10 @@ export function registerStudioRoutes(
     );
     protectedRoutes.get('/runs', async () => {
       const summaries = history.list();
-      return runs.list().map((item) => {
+      const labels = agents.initiators();
+      return runs.list().map((run) => {
+        const label = labels.get(run.id);
+        const item = label ? { ...run, requestedByAgent: label } : run;
         const row =
           item.status === 'waiting'
             ? {

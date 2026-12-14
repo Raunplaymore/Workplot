@@ -1,4 +1,6 @@
 // Workplot workspace shell and shared status bar.
+import { AgentContext, AgentActivity, useAgents } from './AgentActivity';
+import { AgentSettings } from './AgentSettings';
 import { useEffect, useRef, useState } from 'react';
 import { healthSchema, toolsSchema, type ToolStatus } from '@studio/contracts';
 import { CircleAlert, CodeXml, RotateCw, Terminal } from 'lucide-react';
@@ -26,6 +28,7 @@ export function App() {
   );
   const [panelWidthRevision, setPanelWidthRevision] = useState(0);
   const connected = connection === 'connected';
+  const agents = useAgents(connected);
   const [tools, setTools] = useState<ToolStatus[] | null>(null);
   const [toolsError, setToolsError] = useState(false);
   useEffect(() => {
@@ -80,74 +83,83 @@ export function App() {
   }, [attempt]);
 
   return (
-    <div className={styles.app}>
-      <WorkflowStudio
-        connected={connected}
-        runList={runList}
-        setRunList={setRunList}
-        settings={
-          <div className={styles.settingsPage}>
-            <EditorSettings
-              preferences={editorPreferences}
-              change={(next) => {
-                persistEditorPreferences(next);
-                setEditorPreferences(next);
-              }}
-              resetWidth={() => {
-                resetEditorPanelWidth();
-                setPanelWidthRevision((value) => value + 1);
-              }}
-            />
-            <AgentTools
-              tools={tools}
-              unavailable={toolsError || connection === 'offline'}
-            />
-          </div>
-        }
-        editorPreferences={editorPreferences}
-        panelWidthRevision={panelWidthRevision}
-        codexAvailable={
-          tools?.some(
-            (tool) => tool.id === 'codex' && tool.status === 'detected',
-          ) ?? false
-        }
-      />
-      <footer className={styles.footer} data-action={connection === 'offline'}>
-        <div className={styles.statusBar}>
-          <span
-            className={styles.connection}
-            data-state={connection}
-            role="status"
-          >
-            {connection === 'offline' ? (
-              <CircleAlert size={15} aria-hidden="true" />
-            ) : (
-              <span className={styles.dot} aria-hidden="true" />
-            )}
-            {retrying
-              ? '로컬 서버 다시 확인 중…'
-              : {
-                  checking: '로컬 서버 확인 중',
-                  connected: '로컬 서버 연결됨',
-                  offline: '로컬 서버에 연결할 수 없음',
-                }[connection]}
-          </span>
-          {connection === 'offline' && (
-            <button
-              type="button"
-              className={styles.statusAction}
-              disabled={retrying}
-              onClick={() => {
-                setRetrying(true);
-                setAttempt((previous) => previous + 1);
-              }}
+    <AgentContext.Provider value={agents}>
+      <div className={styles.app}>
+        <WorkflowStudio
+          connected={connected}
+          runList={runList}
+          setRunList={setRunList}
+          settings={
+            <div className={styles.settingsPage}>
+              <EditorSettings
+                preferences={editorPreferences}
+                change={(next) => {
+                  persistEditorPreferences(next);
+                  setEditorPreferences(next);
+                }}
+                resetWidth={() => {
+                  resetEditorPanelWidth();
+                  setPanelWidthRevision((value) => value + 1);
+                }}
+              />
+              <AgentSettings />
+              <AgentTools
+                tools={tools}
+                unavailable={toolsError || connection === 'offline'}
+              />
+            </div>
+          }
+          editorPreferences={editorPreferences}
+          panelWidthRevision={panelWidthRevision}
+          codexAvailable={
+            tools?.some(
+              (tool) => tool.id === 'codex' && tool.status === 'detected',
+            ) ?? false
+          }
+        />
+        <footer
+          className={styles.footer}
+          data-action={connection === 'offline'}
+        >
+          <div className={styles.statusBar}>
+            <span
+              className={styles.connection}
+              data-state={connection}
+              role="status"
             >
-              <RotateCw size={15} aria-hidden="true" /> Reconnect
-            </button>
-          )}
-        </div>
-      </footer>
-    </div>
+              {connection === 'offline' ? (
+                <CircleAlert size={15} aria-hidden="true" />
+              ) : (
+                <span className={styles.dot} aria-hidden="true" />
+              )}
+              {retrying
+                ? '로컬 서버 다시 확인 중…'
+                : {
+                    checking: '로컬 서버 확인 중',
+                    connected: '로컬 서버 연결됨',
+                    offline: '로컬 서버에 연결할 수 없음',
+                  }[connection]}
+            </span>
+            {connected && (
+              <AgentActivity rows={runList.error ? null : runList.rows} />
+            )}
+            {connection === 'offline' && (
+              <button
+                type="button"
+                className={styles.statusAction}
+                disabled={retrying}
+                onClick={() => {
+                  setRetrying(true);
+                  setAttempt((previous) => previous + 1);
+                }}
+              >
+                <RotateCw size={15} aria-hidden="true" /> Reconnect
+              </button>
+            )}
+          </div>
+        </footer>
+      </div>
+    </AgentContext.Provider>
   );
 }
 

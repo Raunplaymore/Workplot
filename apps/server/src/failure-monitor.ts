@@ -112,6 +112,7 @@ export function createFailureMonitor(
   store: StudioStore,
   runs: ReturnType<typeof createRunService>,
   delegation: ReturnType<typeof createDelegation>,
+  agentRun: (id: string) => boolean = () => false,
 ) {
   prepareFailureMonitor(db);
   const update = db.prepare(
@@ -148,6 +149,10 @@ export function createFailureMonitor(
       return;
     }
     if (row.state === '접수') {
+      if (agentRun(row.source)) {
+        change('에이전트 실행 · 직접 검토 필요');
+        return;
+      }
       if (!runs.hasRetrySlot(source.summary)) return;
       const evidence = await runs.failureEvidence(row.source, row.step);
       const text = [

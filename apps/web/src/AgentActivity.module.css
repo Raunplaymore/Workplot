@@ -1,0 +1,98 @@
+.mark,
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.mark span {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trigger,
+.dialog button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: inherit;
+}
+.trigger:hover,
+.dialog a:hover {
+  background: var(--wash);
+}
+.trigger[data-state='recent'],
+.mark svg {
+  color: var(--success);
+}
+.trigger[data-state='pending'] {
+  color: var(--warning, #e1af71);
+}
+.dialog {
+  background: var(--panel);
+  color: var(--text);
+  width: min(460px, 92vw);
+  max-height: 80dvh;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.dialog::backdrop {
+  background: #0008;
+}
+.dialog header,
+.dialog a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.dialog header,
+.dialog button {
+  font-size: 18px;
+}
+.dialog h3,
+.dialog small,
+.dialog p {
+  font-size: var(--type-caption);
+  color: var(--muted);
+}
+.dialog a,
+.dialog section {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+  line-height: 1.65;
+  color: inherit;
+}
+.dialog a small {
+  flex: none;
+}
+.trigger span {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dialog a {
+  text-decoration: none;
+  border-radius: 4px;
+}
+.dialog a:last-child {
+  color: var(--success);
+  padding-bottom: 2px;
+}
+.dialog a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 480px) {
+  .trigger span {
+    max-width: 7ch;
+  }
+}

@@ -34,6 +34,10 @@ Editor 하단에서 **Flow**는 단계와 연결의 변경안을, **Flow review*
 
 **Flows → Flow settings → Add schedule**에서 버전을 고정하고 매일 또는 매주 실행할 서울 시각을 정합니다. 등록한 고정 자료 또는 `.local/schedule-inputs/` 안의 지정한 텍스트 파일 한 개를 사용합니다. 파일은 매 회차 새로 읽습니다. 로컬 서버가 꺼져 있거나 Mac이 잠든 동안 놓친 회차는 소급 실행하지 않습니다. 최근 예약 상태와 실행 링크는 Flow settings에서 확인합니다. Codex에서 `$workplot shop-intro 예약 보여줘`처럼 요청해 조회·등록·변경·일시정지·재개·삭제할 수도 있습니다.
 
+## 로컬 에이전트 연결
+
+**Settings → Agents → Connect**에서 허용할 문서형 Flow 버전과 실행 횟수를 선택하고 로컬 MCP 또는 HTTP로 연결할 수 있습니다. [에이전트 연결 가이드](docs/agent-access.md) 에이전트는 해당 권한으로 시작한 실행만 조회하고, 사용자가 결정할 때는 Workplot 검토 링크를 전달합니다.
+
 ## 팀과 워크플롯 공유하기
 
 1. Editor의 **Flow settings**에서 **Project**와 **Tags**를 지정하고 저장합니다. 동료는 Flows 검색창에 프로젝트명이나 `#태그`를 입력해 흐름을 찾을 수 있습니다.

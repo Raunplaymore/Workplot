@@ -37,3 +37,4 @@ export * from './workflow-package.js';
 export * from './workflow-plugin.js';
 export * from './project-structure.js';
 export * from './skill-comparisons.js';
+export * from './agent-settings.js';

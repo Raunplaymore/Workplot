@@ -1,4 +1,5 @@
 // Flow editor and run details workspace.
+import { AgentMark, agentStepLabels } from './AgentActivity';
 import * as Dialog from '@radix-ui/react-dialog';
 import { WorkspaceDialogSurface } from './WorkspaceDialogSurface';
 import { NativeDialog } from './NativeDialog';
@@ -899,6 +900,7 @@ export function WorkflowStudio({
     if (!runQuery.trim()) return true;
     const text = [
       row.name,
+      row.requestedByAgent,
       row.flowName,
       row.projectName,
       row.projectBranch,
@@ -1929,6 +1931,11 @@ export function WorkflowStudio({
           <StepIcon item={item} first={index === 0} />
           <div>
             <strong>{item.title || 'Untitled'}</strong>
+            {saved && !dirty && connected && !dashboardError && (
+              <AgentMark
+                labels={agentStepLabels(rows, saved.id, saved.version, item.id)}
+              />
+            )}
             {item.kind === 'review' ? (
               <code>User review</code>
             ) : (
@@ -3674,7 +3681,12 @@ export function WorkflowStudio({
                                       <FlowIcon
                                         name={row.flowName ?? row.name}
                                       />
-                                      <strong>{row.name}</strong>{' '}
+                                      <strong>{row.name}</strong>
+                                      {row.requestedByAgent && (
+                                        <AgentMark
+                                          labels={[row.requestedByAgent]}
+                                        />
+                                      )}
                                       <small className={listStyles.version}>
                                         v{row.workflowVersion}
                                       </small>

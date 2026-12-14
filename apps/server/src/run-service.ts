@@ -2081,6 +2081,10 @@ export function createRunService(
           return {
             ...row,
             occupiesSlot: !!active && occupied(active),
+            activeStepId:
+              active?.view.summary.id === row.id
+                ? (active.view.stepId ?? undefined)
+                : undefined,
             writeFolder: active?.writeScope?.path,
             ...(active?.view.summary.id === row.id &&
               active.view.gate && {
@@ -2255,6 +2259,7 @@ export function createRunService(
       taskRequest?: string,
       requestFiles?: RequestFiles,
       modelSettings?: RunView['summary']['modelSettings'],
+      beforeRecord?: () => void,
     ) {
       function existing() {
         try {
@@ -2351,6 +2356,7 @@ export function createRunService(
         process: null,
         results: [],
       };
+      beforeRecord?.();
       const summary = snapshot
         ? store.recordWithSnapshot(record, id, snapshot)
         : store.recordRun(record, id);
