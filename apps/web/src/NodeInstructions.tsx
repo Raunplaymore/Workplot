@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Maximize } from 'lucide-react';
 import { WorkspaceDialogSurface } from './WorkspaceDialogSurface';
@@ -13,7 +13,6 @@ export function NodeInstructions({
   value,
   change,
   available,
-  actions,
 }: {
   title: string;
   context: string;
@@ -21,7 +20,6 @@ export function NodeInstructions({
   value: string;
   change: (text: string) => void;
   available: boolean;
-  actions: ReactNode;
 }) {
   const [refining, setRefining] = useState(false);
   const refineId = useId();
@@ -76,7 +74,7 @@ export function NodeInstructions({
   const prompt = (
     <textarea
       aria-label="Prompt"
-      placeholder="AI가 어떤 자료로 무엇을 하고, 어떤 결과를 내야 하는지 적어 주세요."
+      placeholder="예시  회의록에서 결정 사항과 담당자를 찾아 마감일 순으로 표를 만들어 주세요."
       rows={5}
       maxLength={8000}
       value={value}
@@ -100,13 +98,13 @@ export function NodeInstructions({
       <label>{prompt}</label>
       <div className={styles.promptActions}>
         <ActionButton
+          title="현재 단계의 지침을 AI와 다듬기"
           aria-expanded={refining}
           aria-controls={refineId}
           onClick={() => setRefining(!refining)}
         >
           Refine
         </ActionButton>
-        {actions}
       </div>
       <div id={refineId} className={styles.refinePanel} hidden={!refining}>
         {proposal && (

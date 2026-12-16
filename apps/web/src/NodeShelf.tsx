@@ -300,6 +300,7 @@ export function NodeShelf({
       )}
       {(panel === 'custom' || (panel === 'save' && !preparingLegacy)) && (
         <>
+          <p>My nodes에 보관하고 다른 플로우에서도 꺼내 쓰는 단계입니다.</p>
           <label>
             노드 이름
             <input
@@ -317,6 +318,7 @@ export function NodeShelf({
                 <textarea
                   rows={4}
                   maxLength={8000}
+                  placeholder="예시  회의록에서 결정 사항과 후속 작업을 구분한다."
                   value={template.instructions}
                   onChange={(e) =>
                     setTemplate({ ...template, instructions: e.target.value })
@@ -327,6 +329,7 @@ export function NodeShelf({
                 필요한 자료 · 한 줄에 하나
                 <textarea
                   rows={2}
+                  placeholder="예시  회의록"
                   value={template.needs.join('\n')}
                   onChange={(e) =>
                     setTemplate({
@@ -340,6 +343,7 @@ export function NodeShelf({
                 결과 문서
                 <input
                   maxLength={100}
+                  placeholder="예시  담당자별 후속 작업 목록"
                   value={template.output}
                   onChange={(e) =>
                     setTemplate({ ...template, output: e.target.value })
@@ -352,17 +356,18 @@ export function NodeShelf({
             <footer>
               {selectedStep.templateOrigin && (
                 <button disabled={busy} onClick={() => save(true)}>
-                  Update existing slot
+                  Update my node
                 </button>
               )}
               <button disabled={busy} onClick={() => save(false)}>
                 {selectedStep.templateOrigin
-                  ? 'Save to a new slot'
-                  : 'Save to slot'}
+                  ? 'Save as new'
+                  : 'Save to my nodes'}
               </button>
             </footer>
           ) : (
             <footer>
+              <small>현재 플로우에 맞춘 제안을 확인한 뒤 적용합니다.</small>
               <button disabled={busy} onClick={() => void propose(template)}>
                 Adapt to flow
               </button>

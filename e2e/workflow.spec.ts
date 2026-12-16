@@ -163,6 +163,10 @@ test('edits a saved flow by keyboard and passes that version through review to t
       page.getByRole('button', { name: 'Connections', exact: true }),
     ).toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('button', { name: 'Delete step' }).press('Enter');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
     await expect(page.getByLabel('편집할 단계').locator('option')).toHaveCount(
       3,
     );
@@ -233,6 +237,11 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await expect(page.getByLabel('Prompt')).toHaveValue('검증된 지침');
     await page.getByLabel('Prompt').fill('브라우저에서 편집한 지침');
     await page.getByRole('button', { name: 'Tools', exact: true }).click();
+    await page.getByLabel('담당 도구').selectOption('claude');
+    await expect(page.getByLabel('담당 도구')).toHaveValue('claude');
+    await expect(
+      page.getByText('AI task · Claude Code', { exact: true }).first(),
+    ).toBeVisible();
     await page.getByLabel('담당 도구').selectOption('unassigned');
     await page
       .getByRole('button', { name: 'Save', exact: true })
@@ -264,7 +273,6 @@ test('edits a saved flow by keyboard and passes that version through review to t
     await page.keyboard.press('Escape');
     await expect(briefButton).toBeFocused();
     await page.getByLabel('추가할 단계 유형').selectOption('ai-review');
-    await page.getByRole('button', { name: 'Add', exact: true }).press('Enter');
     const steps = page.getByLabel('편집할 단계');
     await briefButton.click();
     await expect(plan.getByRole('listitem').nth(1)).toContainText('AI 검토');
@@ -299,6 +307,10 @@ test('edits a saved flow by keyboard and passes that version through review to t
       .getByRole('button', { name: 'Connections', exact: true })
       .click();
     await page.getByRole('button', { name: 'Delete step' }).press('Enter');
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click();
     await page
       .getByRole('button', { name: 'Save', exact: true })
       .press('Enter');

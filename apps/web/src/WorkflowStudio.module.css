@@ -2841,3 +2841,94 @@
   min-height: 0;
   margin: 2px 0 0;
 }
+
+.guide {
+  margin: 0 0 10px;
+  font-size: var(--type-caption);
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.settings .agentChoice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+.settings .flowGroup {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-block-start: 16px;
+}
+.guide[role='status'] {
+  padding-inline-end: 40px;
+  margin: 0 0 12px;
+}
+.runInspectorStatus small {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+.runOptions .guide {
+  max-inline-size: 26ch;
+}
+
+.inputNote {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--focus);
+  font-size: 11px;
+  max-width: 100%;
+}
+.graph .targetReady :global(.react-flow__handle.target),
+.graph .sourceReady :global(.react-flow__handle.source),
+.graph :global(.react-flow__handle:hover) {
+  background: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.insertHint {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -60px;
+  z-index: 3;
+  background: var(--surface);
+  padding: 8px 12px;
+  max-width: min(60vw, 320px);
+  width: max-content;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--type-caption);
+  pointer-events: none;
+}
+.addRow > div:is(:hover, :focus-within) .insertHint {
+  display: block;
+}
+
+.workspace .guide .exampleAction {
+  display: block;
+  margin-top: 4px;
+  min-height: 32px;
+  background: transparent;
+  color: var(--focus);
+  border: none;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.nodeIO > .formEntry {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.formEntry small {
+  font-size: inherit;
+}

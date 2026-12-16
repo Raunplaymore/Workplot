@@ -7,7 +7,7 @@ import { NativeDialog } from './NativeDialog';
 import { DocumentWorksheet } from './DocumentWorksheet';
 import { readWorksheet } from './worksheet';
 import { ReviewSuggestions } from './ReviewSuggestions';
-import { NewFlowChat } from './NewFlowChat';
+import { NewFlowChat, meetingPrompt } from './NewFlowChat';
 import { IconButton } from './IconButton';
 import { ActionButton } from './ActionButton';
 import { X } from 'lucide-react';
@@ -96,6 +96,7 @@ import {
   CodeXml,
   ArrowRight,
   ChevronDown,
+  Map as MapIcon,
   FileClock,
   NotebookPen,
   FilePlus,
@@ -139,6 +140,7 @@ import {
 } from 'react';
 import {
   Background,
+  MiniMap,
   Controls,
   useViewport,
   MarkerType,
@@ -230,14 +232,25 @@ function message(error: unknown) {
 function stepType(step: Step) {
   if (step.kind === 'review') return 'User review';
   if (step.workflowRef) return 'Linked flow · v' + step.workflowRef.version;
-  const role = step.agent === 'codex' ? 'Codex' : '담당 미지정';
+  const role =
+    step.agent === 'claude'
+      ? 'Claude Code'
+      : step.agent === 'unassigned'
+        ? '담당 미지정'
+        : 'Codex';
   const tool =
     step.tool === 'market-calendar'
       ? ' · 공식 웹 조회'
       : step.tool === 'workplot-ui'
         ? ' · 화면 작업본'
         : '';
-  return 'AI task · ' + role + tool;
+  return (
+    (step.aiReview || step.title === 'AI 검토'
+      ? 'AI review · '
+      : 'AI task · ') +
+    role +
+    tool
+  );
 }
 
 function StepIcon({ item, first }: { item: Step; first: boolean }) {
@@ -461,8 +474,23 @@ export function WorkflowStudio({
     null,
   );
   const [selectedWire, setSelectedWire] = useState('');
+  const [connecting, setConnecting] = useState<{
+    id: string;
+    source: boolean;
+  } | null>(null);
+  const [overview, setOverview] = useState(false);
+  const [promptTarget, setPromptTarget] = useState(0);
+  useEffect(() => {
+    if (!promptTarget) return;
+    const frame = requestAnimationFrame(() =>
+      stepPanel.current
+        ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Prompt"]')
+        ?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [promptTarget]);
   const [editSession, setEditSession] = useState(0);
-  const [newKind, setNewKind] = useState<Step['kind'] | 'ai-review'>('task');
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [properties, setProperties] = useState(() =>
     initialProperties(editorPreferences.properties),
   );
@@ -604,6 +632,7 @@ export function WorkflowStudio({
   const requestedStart = useRef<{ id: string; key: string } | null>(null);
   const [error, setError] = useState('');
   const [handoffFlow, setHandoffFlow] = useState('');
+
   const [modelOptionsOpen, setModelOptionsOpen] = useState(false);
   const modelOptions = useRef<HTMLDivElement>(null);
   const modelOptionsId = useId();
@@ -811,7 +840,7 @@ export function WorkflowStudio({
     const dx = pan(position.x * zoom + x, size.width, container.clientWidth);
     const dy = pan(position.y * zoom + y, size.height, container.clientHeight);
     if (dx || dy) void flow.current.setViewport({ x: x + dx, y: y + dy, zoom });
-  }, [draft, nodeSizes, vertical]);
+  }, [draft, nodeSizes, vertical, selected, properties]);
   const mobileSelection = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     mobileSelection.current?.scrollIntoView({
@@ -820,6 +849,14 @@ export function WorkflowStudio({
     });
   }, [surface, selected, properties, flowSettings]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
+  const confirmedRoute = useRef<string | null>(null);
+  function finishEdit(destination: string) {
+    if (location.hash === destination) return;
+    confirmedRoute.current = destination;
+    location.hash = destination;
+  }
+  const flowsUrl = saved ? '#/library/' + saved.id : '#/library';
   useLayoutEffect(() => {
     if (designTarget() && designTarget() !== saved?.id) return;
     try {
@@ -891,7 +928,25 @@ export function WorkflowStudio({
     ReturnType<typeof listLocation>['filter']
   >(() => listLocation().filter);
   useEffect(() => {
-    function route() {
+    function route(event: HashChangeEvent) {
+      const from = new URL(event.oldURL);
+      const destination = new URL(event.newURL).hash;
+      const path = destination.split('?')[0]!;
+      const confirmed = confirmedRoute.current === destination;
+      confirmedRoute.current = null;
+      if (
+        dirty &&
+        !confirmed &&
+        path !== from.hash.split('?')[0] &&
+        (path === '#/new' ||
+          path === '#/library' ||
+          path.startsWith('#/library/') ||
+          (path.startsWith('#/design/') && path !== designUrl(saved?.id)))
+      ) {
+        window.history.replaceState(window.history.state, '', from);
+        setLeaveTo(destination);
+        return;
+      }
       if (location.hash.split('?')[0] === '#/runs') {
         const next = listLocation();
         setRunQuery(next.query);
@@ -931,7 +986,7 @@ export function WorkflowStudio({
     }
     window.addEventListener('hashchange', route);
     return () => window.removeEventListener('hashchange', route);
-  }, [runId]);
+  }, [runId, dirty, saved?.id]);
   const running = (status: RunView['summary']['status']) =>
     status === 'queued' || status === 'running';
   const byId = new Map(rows?.map((row) => [row.id, row]));
@@ -1521,13 +1576,9 @@ export function WorkflowStudio({
         link.to !== to &&
         !(previous?.source === link.from && previous.target === link.to),
     );
-    let cursor: string | undefined = to;
-    while (cursor) {
-      if (cursor === from) {
-        setError('이 연결은 순환합니다. 기존 연결을 먼저 해제하세요.');
-        return;
-      }
-      cursor = links.find((link) => link.from === cursor)?.to;
+    if (cycle(from, to, links)) {
+      setError('이 연결은 순환합니다. 기존 연결을 먼저 해제하세요.');
+      return;
     }
     change({ ...draft, links: to ? [...links, { from, to }] : links });
     setSelectedWire(previous && to ? from + ':' + to : '');
@@ -1578,6 +1629,7 @@ export function WorkflowStudio({
                   '기능이 없거나 동작이 잘못된 경우, 필요한 변경과 검사 방법을 제안한다.',
               },
             }),
+            ...(kind === 'ai-review' && { aiReview: true as const }),
             instructions:
               kind === 'router'
                 ? '앞 단계의 계획을 읽고 필요한 개선 경로를 선택한다. 선택한 경로의 개선안을 다음 단계에 전달한다.'
@@ -1663,11 +1715,22 @@ export function WorkflowStudio({
         setPerforming(false);
       });
   }
-  function save() {
+  function save(destination?: string) {
     perform(async () => {
       setSaving(true);
       try {
         if (!joined) throw new Error('모든 단계를 하나의 흐름으로 연결하세요.');
+        const empty = steps.find(
+          (s) => s.kind === 'task' && !s.workflowRef && !s.instructions.trim(),
+        );
+        if (empty) {
+          setPromptTarget((t) => t + 1);
+          reveal.current = empty.id;
+          inspect(empty.id);
+          throw new Error(
+            '‘' + titleFor(empty.id) + '’의 Prompt에 할 일을 적어 주세요.',
+          );
+        }
         const parsed = workflowDefinitionSchema.safeParse(draft);
         if (!parsed.success) {
           const connection = parsed.error.issues.find(
@@ -1694,14 +1757,20 @@ export function WorkflowStudio({
           : await localRequest('/workflows', 'POST', parsed.data);
         const record = workflowVersionSchema.parse(await response.json());
         if (!saved) sessionStorage.removeItem(recoveryKey());
-        if (screen() === 'design' && designTarget() !== record.id)
-          location.hash =
-            designUrl(record.id) + (skillSetup ? skillSetupQuery : '');
+        if (
+          !destination &&
+          screen() === 'design' &&
+          designTarget() !== record.id
+        )
+          finishEdit(
+            designUrl(record.id) + (skillSetup ? skillSetupQuery : ''),
+          );
         setSaved(record);
         setLastSaved({ id: record.id, version: record.version });
         setDraft(record.definition);
         setBaseline(record.definition);
         setChoice(record.id);
+        if (destination) finishEdit(destination);
         await updateList();
       } finally {
         setSaving(false);
@@ -1751,11 +1820,17 @@ export function WorkflowStudio({
           return;
         }
       }
+      const usesCodex = version.definition.steps.some(
+        (s) =>
+          s.kind === 'task' &&
+          !s.workflowRef &&
+          (s.agent ?? 'codex') === 'codex',
+      );
       const model = modelChoice === 'custom' ? customModel.trim() : modelChoice;
-      if (modelChoice === 'custom' && !model)
+      if (usesCodex && modelChoice === 'custom' && !model)
         throw Error('실행할 모델 ID를 입력하세요.');
       const modelSettings =
-        model || effort
+        usesCodex && (model || effort)
           ? { model: model || undefined, effort, execution }
           : undefined;
       if (
@@ -1962,7 +2037,17 @@ export function WorkflowStudio({
           }
         }}
       >
-        <span>{item.id}.md</span>
+        <span>
+          {item.kind === 'task' &&
+            !item.workflowRef &&
+            steps.some((s) => s.kind === 'task' && s.agent === 'claude') &&
+            (item.agent === 'claude'
+              ? 'Claude Code · '
+              : item.agent === 'unassigned'
+                ? ''
+                : 'Codex · ')}
+          {item.id.startsWith('step-') ? '결과 문서' : item.id + '.md'}
+        </span>
         <small>{status}</small>
       </button>
     );
@@ -1973,9 +2058,42 @@ export function WorkflowStudio({
   };
   const sourcePosition = vertical ? Position.Bottom : Position.Right;
   const targetPosition = vertical ? Position.Top : Position.Left;
+  function cycle(from: string, to: string, links = draft.links) {
+    let id: string | undefined = to;
+    const seen = new Set<string>();
+    while (id && !seen.has(id)) {
+      if (id === from) return true;
+      seen.add(id);
+      id = links.find((link) => link.from === id)?.to;
+    }
+    return false;
+  }
+  function connectionClass(id: string) {
+    if (!connecting || connecting.id === id) return '';
+    const from = connecting.source ? connecting.id : id,
+      to = connecting.source ? id : connecting.id;
+    return cycle(from, to) ||
+      draft.links.some((l) => l.from === from && l.to === to)
+      ? ''
+      : connecting.source
+        ? styles.targetReady
+        : styles.sourceReady;
+  }
+  function inputNote(item: Step) {
+    if (item.kind !== 'task' || !item.inputFrom) return null;
+    const names = item.inputFrom.map(titleFor).join(', ');
+    return (
+      <small className={styles.inputNote} title={names || '선행 문서 없음'}>
+        {names ? '↳ ' + names : '선행 문서 없음'}
+      </small>
+    );
+  }
   const nodes = steps.map((item, index) => ({
     id: item.id,
-    className: vertical && isRouter(item) ? styles.routerNode : undefined,
+    className: [
+      vertical && isRouter(item) ? styles.routerNode : '',
+      connectionClass(item.id),
+    ].join(' '),
     style: vertical
       ? { width: isRouter(item) ? cardWidth * 2 : cardWidth }
       : undefined,
@@ -2000,13 +2118,18 @@ export function WorkflowStudio({
               />
             )}
             {item.kind === 'review' ? (
-              <code>User review</code>
+              <code>
+                {item.startNextSession
+                  ? '↩ 승인 → 1단계 · 종료 → 끝'
+                  : '사용자 승인 대기'}
+              </code>
             ) : (
               <>
                 <small className={styles.srOnly}>
                   {stepType(item)} · Role ·{' '}
                   {instructionPreview(item.instructions)}
                 </small>
+                {inputNote(item)}
                 {documentButton(item)}
               </>
             )}
@@ -2101,6 +2224,21 @@ export function WorkflowStudio({
     };
   });
   const chosenWire = edges.find((edge) => edge.id === selectedWire);
+  const insertAfter = chosenWire?.source ?? step?.id;
+  const insertBefore = draft.links.find((l) => l.from === insertAfter)?.to;
+  const insertion = insertAfter
+    ? titleFor(insertAfter) +
+      ' → 새 단계 → ' +
+      (insertBefore ? titleFor(insertBefore) : '끝')
+    : '단계 선택 필요';
+  const codexTasks = steps.filter(
+    (s) =>
+      s.kind === 'task' && !s.workflowRef && (s.agent ?? 'codex') === 'codex',
+  );
+  const codexCount = codexTasks.length;
+  const overrides = codexTasks.filter(
+    (s) => s.kind === 'task' && s.modelSettings,
+  );
   function disconnect(id: string) {
     const edge = edges.find((item) => item.id === id);
     if (!edge || busy) return;
@@ -2180,10 +2318,24 @@ export function WorkflowStudio({
   );
   function startDisabledReason(development = false): string {
     if (starting) return 'Starting the run.';
+    if (!saved || dirty) {
+      const empty = steps.find(
+        (s) => s.kind === 'task' && !s.workflowRef && !s.instructions.trim(),
+      );
+      return empty
+        ? '‘' + titleFor(empty.id) + '’의 Prompt를 작성하고 저장하세요.'
+        : '먼저 Save로 변경 사항을 저장하세요.';
+    }
     if (!connected) return 'Check the local server connection.';
     if (development && !runListReady) return 'Checking active runs.';
-    if (!codexAvailable) return 'Check the Codex connection in Agent tools.';
-    if (!saved || dirty) return 'Save the flow first.';
+    if (
+      !codexAvailable &&
+      steps.some(
+        (s) => s.kind === 'task' && !s.workflowRef && s.agent !== 'claude',
+      )
+    )
+      return 'Check the Codex connection in Agent tools.';
+
     if (invalidAgent) return 'Assign a tool to each task.';
     if (checkingRun || busy) return 'Processing the current request.';
     return '';
@@ -2345,7 +2497,7 @@ export function WorkflowStudio({
             ? run.gate.startNextSession
               ? '이번 세션을 마칠까요, 다음 세션을 시작할까요?'
               : '검토 후 계속할까요?'
-            : 'Codex가 확인을 요청했습니다'}
+            : 'AI가 확인을 요청했습니다'}
         </strong>
         {reviewFile &&
         !run.gate.startNextSession &&
@@ -2705,7 +2857,6 @@ export function WorkflowStudio({
         }),
       busy ||
         !connected ||
-        !codexAvailable ||
         rows === null ||
         rows.some((r) => activeStatuses.has(r.status)),
     );
@@ -2755,7 +2906,12 @@ export function WorkflowStudio({
         />
       )}
       {run?.retention && (
-        <div className={styles.fileHint}>
+        <details
+          key={run.summary.id}
+          open={run.retention.expired}
+          className={styles.fileHint}
+        >
+          <summary>{run.retention.expired ? '보관 종료' : '보관 기한'}</summary>
           <p>
             {run.retention.expired
               ? '상세 기록 보관 기간이 끝났습니다.'
@@ -2772,12 +2928,62 @@ export function WorkflowStudio({
                 : '루프 종료 후 30일간 상세 기록을 보관합니다.'}
           </p>
           {run.retention.summary && <p>{run.retention.summary}</p>}
-        </div>
+        </details>
       )}
     </>
   );
   return (
     <>
+      {leaveTo && (
+        <Dialog.Root
+          open
+          onOpenChange={(open) => {
+            if (!open) setLeaveTo(null);
+          }}
+        >
+          <WorkspaceDialogSurface
+            compact
+            closeOnOverlayClick
+            title="편집을 종료할까요?"
+            description={draft.name || '새 Flow'}
+            footer={
+              <>
+                <Dialog.Close asChild>
+                  <ActionButton>Keep editing</ActionButton>
+                </Dialog.Close>
+                <ActionButton
+                  disabled={busy}
+                  onClick={() => {
+                    setLeaveTo(null);
+                    reset(baseline, saved);
+                    finishEdit(leaveTo);
+                  }}
+                >
+                  Discard &amp; leave
+                </ActionButton>
+                <ActionButton
+                  emphasis="primary"
+                  disabled={saveDisabled}
+                  onClick={() => {
+                    setLeaveTo(null);
+                    save(leaveTo);
+                  }}
+                >
+                  Save &amp; leave
+                </ActionButton>
+              </>
+            }
+          >
+            <p>
+              {saved
+                ? '저장하지 않고 나가면 변경 사항이 사라지고 저장된 v' +
+                  saved.version +
+                  '은 유지됩니다.'
+                : '저장하지 않고 나가면 작성 중인 초안이 사라집니다.'}
+            </p>
+          </WorkspaceDialogSurface>
+        </Dialog.Root>
+      )}
       {surface === 'design' &&
         chatTargets.map((target) => {
           const item = draft.steps.find((s) => s.id === target.stepId);
@@ -2941,6 +3147,17 @@ export function WorkflowStudio({
               aria-controls="workspace-navigation"
               onClick={() => setCompactNav(!compactNav)}
             />
+            {surface === 'design' && !waitingForDesign && (
+              <IconButton
+                icon={ArrowLeft}
+                label="Back to Flows"
+                disabled={busy}
+                onClick={() => {
+                  if (dirty) setLeaveTo(flowsUrl);
+                  else location.hash = flowsUrl;
+                }}
+              />
+            )}
             {(surface === 'detail' || surface === 'compare') && (
               <a
                 className={styles.runBack}
@@ -3139,7 +3356,7 @@ export function WorkflowStudio({
                           settings
                         </summary>
                         <div>
-                          {saved && (
+                          {saved && codexCount > 0 && (
                             <button
                               type="button"
                               disabled={!!startDisabledReason(true)}
@@ -3149,31 +3366,52 @@ export function WorkflowStudio({
                               Worktree run
                             </button>
                           )}
-                          <button
-                            type="button"
-                            aria-expanded={modelOptionsOpen}
-                            aria-controls={modelOptionsId}
-                            onClick={() => {
-                              setModelOptionsOpen(!modelOptionsOpen);
-                              if (!modelOptionsOpen) {
-                                requestAnimationFrame(() =>
-                                  modelOptions.current
-                                    ?.querySelector('select')
-                                    ?.focus(),
-                                );
-                              }
-                            }}
-                          >
-                            GPT settings
-                          </button>
-                          <div
-                            id={modelOptionsId}
-                            ref={modelOptions}
-                            className={styles.modelOptions}
-                            hidden={!modelOptionsOpen}
-                          >
-                            {modelFields}
-                          </div>
+                          {codexCount > 0 ? (
+                            <>
+                              <p className={styles.guide}>
+                                Codex {codexCount}개 중{' '}
+                                {codexCount - overrides.length}개 단계에 적용 ·
+                                자동은 도구 기본값
+                                {overrides.length > 0 && (
+                                  <>
+                                    <br />
+                                    별도 설정 ·{' '}
+                                    {overrides.map((s) => s.title).join(', ')}
+                                  </>
+                                )}
+                              </p>
+                              <button
+                                type="button"
+                                aria-expanded={modelOptionsOpen}
+                                aria-controls={modelOptionsId}
+                                onClick={() => {
+                                  setModelOptionsOpen(!modelOptionsOpen);
+                                  if (!modelOptionsOpen) {
+                                    requestAnimationFrame(() =>
+                                      modelOptions.current
+                                        ?.querySelector('select')
+                                        ?.focus(),
+                                    );
+                                  }
+                                }}
+                              >
+                                GPT settings
+                              </button>
+                              <div
+                                id={modelOptionsId}
+                                ref={modelOptions}
+                                className={styles.modelOptions}
+                                hidden={!modelOptionsOpen}
+                              >
+                                {modelFields}
+                              </div>
+                            </>
+                          ) : (
+                            <p className={styles.guide}>
+                              담당 도구는 각 Step에서 선택합니다. Codex 단계가
+                              있을 때만 GPT 설정을 사용합니다.
+                            </p>
+                          )}
                           {saved && slotInfo}
                         </div>
                       </details>
@@ -3587,7 +3825,7 @@ export function WorkflowStudio({
               edit={openWorkflow}
               editSettings={(id) => openWorkflow(id, undefined, true)}
               canEdit={!dirty && !busy && connected}
-              busy={busy || !connected || !codexAvailable || rows === null}
+              busy={busy || !connected || rows === null}
             />
           )}
           {surface === 'compare' && runId && (
@@ -3869,7 +4107,8 @@ export function WorkflowStudio({
                 {connected && !codexAvailable && (
                   <div className={`${styles.buttons} ${styles.codexNotice}`}>
                     <p>
-                      시작하려면 ‘Agent tools’에서 Codex 설치 상태를 확인하세요.
+                      AI 설계 도우미를 쓰려면 Agent tools에서 Codex 설치 상태를
+                      확인하세요.
                     </p>
                     <button
                       type="button"
@@ -3938,39 +4177,56 @@ export function WorkflowStudio({
                         <button
                           type="button"
                           aria-label="Add"
-                          title="선택한 단계 다음에 추가"
+                          title={insertion + ' · AI 작업'}
                           disabled={busy || !joined || steps.length >= 32}
-                          onClick={() => add(newKind, chosenWire?.source)}
+                          onClick={() => add('task', insertAfter)}
                         >
                           <Plus size={16} aria-hidden="true" />
-                          {newKind === 'task'
-                            ? 'Step'
-                            : newKind === 'review'
-                              ? 'Review'
-                              : 'AI review'}
+                          Step
                         </button>
-                        <div title="추가할 단계 유형">
+                        <div title={insertion}>
+                          <span
+                            className={styles.insertHint}
+                            aria-hidden="true"
+                          >
+                            {insertion}
+                          </span>
                           <ChevronDown size={15} aria-hidden="true" />
                           <select
                             aria-label="추가할 단계 유형"
-                            value={newKind}
-                            disabled={busy}
-                            onChange={(event) =>
-                              setNewKind(event.target.value as typeof newKind)
+                            value=""
+                            disabled={busy || !joined || steps.length >= 32}
+                            onChange={(e) =>
+                              add(
+                                e.target.value as Step['kind'] | 'ai-review',
+                                insertAfter,
+                              )
                             }
                           >
-                            <option value="task">작업 단계</option>
-                            <option value="ai-review">AI 검토</option>
-                            <option value="review">사용자 검토</option>
+                            <option disabled value="">
+                              {insertion}
+                            </option>
+                            <optgroup label={insertion}>
+                              <option value="task">AI 작업 · 결과 작성</option>
+                              <option value="ai-review">
+                                AI 검토 · 앞선 결과 점검
+                              </option>
+                              <option value="review">
+                                사용자 검토 · 승인까지 대기
+                              </option>
+                            </optgroup>
                           </select>
                         </div>
                       </div>
-                      <IconButton
-                        icon={FolderOpen}
-                        label="My nodes"
+                      <button
+                        type="button"
+                        aria-label="My nodes"
+                        title="저장한 단계 찾아보기"
                         disabled={busy || !step || !joined}
                         onClick={() => setShelf('browse')}
-                      />
+                      >
+                        <FolderOpen size={16} aria-hidden /> My nodes
+                      </button>
                       {draft.projectFolder && (
                         <ProjectStructure
                           key={draft.projectFolder.folderKey}
@@ -4124,6 +4380,14 @@ export function WorkflowStudio({
                           wire(connection.source, connection.target, edge)
                         }
                         nodesConnectable={!busy}
+                        onConnectStart={(_, params) => {
+                          if (params.nodeId)
+                            setConnecting({
+                              id: params.nodeId,
+                              source: params.handleType === 'source',
+                            });
+                        }}
+                        onConnectEnd={() => setConnecting(null)}
                         onConnect={({ source, target }) => wire(source, target)}
                         nodesFocusable={false}
                         deleteKeyCode={null}
@@ -4170,6 +4434,29 @@ export function WorkflowStudio({
                         }}
                         nodesDraggable={!busy}
                       >
+                        {overview && steps.length > 1 && (
+                          <MiniMap
+                            position="top-right"
+                            style={{
+                              width: 148,
+                              height: 92,
+                              top: 64,
+                              background: 'var(--surface)',
+                            }}
+                            pannable
+                            zoomable
+                            nodeColor={(node) =>
+                              node.id === selected
+                                ? 'var(--focus)'
+                                : 'var(--muted)'
+                            }
+                            maskColor="rgba(120,120,120,.2)"
+                            onNodeClick={(_, node) => {
+                              inspect(node.id);
+                              reveal.current = node.id;
+                            }}
+                          />
+                        )}
                         {editorPreferences.grid && (
                           <Background color="var(--field-border)" gap={20} />
                         )}
@@ -4179,6 +4466,14 @@ export function WorkflowStudio({
                           orientation="horizontal"
                         >
                           <ZoomPercent />
+                          {steps.length > 1 && (
+                            <IconButton
+                              icon={MapIcon}
+                              label="Overview"
+                              aria-pressed={overview}
+                              onClick={() => setOverview(!overview)}
+                            />
+                          )}
                           <IconButton
                             className={styles.direction}
                             alignTip="end"
@@ -4243,7 +4538,9 @@ export function WorkflowStudio({
                                   )}
                                   {item.kind === 'review' && (
                                     <small style={{ display: 'block' }}>
-                                      User review
+                                      {item.startNextSession
+                                        ? '↩ 승인 → 1단계 · 종료 → 끝'
+                                        : '사용자 승인 대기'}
                                     </small>
                                   )}
                                 </span>
@@ -4273,11 +4570,16 @@ export function WorkflowStudio({
                           <AlignLeft size={16} aria-hidden="true" /> Brief
                         </ActionButton>
                       </Dialog.Trigger>
-                      <WorkspaceDialogSurface title="Flow brief" compact>
+                      <WorkspaceDialogSurface
+                        title="Flow brief"
+                        compact
+                        description="플로우 전체의 목표와 완료 기준입니다. 단계별 작업은 Prompt에서 작성합니다."
+                      >
                         <div className={styles.planBody}>
                           <label>
                             업무 목표
                             <textarea
+                              placeholder="예시  매주 회의록을 실행 계획으로 바꾼다."
                               value={draft.goal ?? ''}
                               rows={2}
                               maxLength={1000}
@@ -4290,6 +4592,7 @@ export function WorkflowStudio({
                           <label>
                             완료 기준
                             <textarea
+                              placeholder="예시  모든 할 일에 담당자와 기한이 있거나 미정으로 표시된다."
                               value={draft.doneWhen ?? ''}
                               rows={2}
                               maxLength={2000}
@@ -4391,16 +4694,63 @@ export function WorkflowStudio({
                       </legend>
                       {flowSettings && (
                         <>
-                          {saved && !skillSetup && (
-                            <ActionButton
-                              aria-haspopup="dialog"
-                              disabled={!connected || dirty || busy}
-                              onClick={() => setSkillRegistrationOpen(true)}
-                            >
-                              Codex skill
-                            </ActionButton>
-                          )}
-                          <section aria-label="프로젝트 폴더">
+                          <label>
+                            플로우 이름
+                            <input
+                              value={draft.name}
+                              maxLength={100}
+                              onChange={(event) =>
+                                change({ ...draft, name: event.target.value })
+                              }
+                            />
+                          </label>
+                          <section className={styles.flowGroup}>
+                            <strong>실행 자료</strong>
+                            <label>
+                              새 실행 필수 항목 (쉼표로 구분)
+                              <input
+                                key={JSON.stringify(requiredInputFields(draft))}
+                                defaultValue={requiredInputFields(draft).join(
+                                  ', ',
+                                )}
+                                placeholder="예시  대상, 기한  ·  비우면 필수 항목 없음"
+                                onBlur={(e) => {
+                                  const fields = [
+                                    ...new Set(
+                                      e.target.value
+                                        .split(',')
+                                        .map((f) => f.trim())
+                                        .filter(Boolean),
+                                    ),
+                                  ];
+                                  if (
+                                    JSON.stringify(fields) !==
+                                    JSON.stringify(requiredInputFields(draft))
+                                  )
+                                    change({ ...draft, inputFields: fields });
+                                }}
+                              />
+                            </label>
+                            <label>
+                              입력 자료
+                              <textarea
+                                placeholder="매번 사용할 기본 자료를 적거나 실행할 때 입력하세요."
+                                value={draft.input ?? ''}
+                                maxLength={8000}
+                                rows={3}
+                                onChange={(event) =>
+                                  change({
+                                    ...draft,
+                                    input: event.target.value,
+                                  })
+                                }
+                              />
+                            </label>
+                          </section>
+                          <section
+                            className={styles.flowGroup}
+                            aria-label="프로젝트 폴더"
+                          >
                             <strong>프로젝트 폴더</strong>
                             <p>
                               {draft.projectFolder
@@ -4409,7 +4759,7 @@ export function WorkflowStudio({
                                   draft.projectFolder.folder +
                                   ' · 연결 당시 ' +
                                   draft.projectFolder.branch
-                                : '개발 작업에 사용할 기본 Git 폴더를 선택하세요.'}
+                                : '파일 작업에 사용할 Git 폴더입니다. 문서만 만들 때는 비워 두세요.'}
                             </p>
                             <button
                               type="button"
@@ -4430,7 +4780,10 @@ export function WorkflowStudio({
                               </button>
                             )}
                           </section>
-                          <section aria-label="세션 반복">
+                          <section
+                            className={styles.flowGroup}
+                            aria-label="세션 반복"
+                          >
                             <strong>세션 반복</strong>
                             <p>
                               {sessionGate
@@ -4440,7 +4793,10 @@ export function WorkflowStudio({
                             {sessionGate ? (
                               <button
                                 type="button"
-                                onClick={() => inspect(sessionGate.id)}
+                                onClick={() => {
+                                  reveal.current = sessionGate.id;
+                                  inspect(sessionGate.id);
+                                }}
                               >
                                 View loop step
                               </button>
@@ -4461,58 +4817,30 @@ export function WorkflowStudio({
                               </p>
                             )}
                           </section>
-                          <label>
-                            플로우 이름
-                            <input
-                              value={draft.name}
-                              maxLength={100}
-                              onChange={(event) =>
-                                change({ ...draft, name: event.target.value })
+                          <section className={styles.flowGroup}>
+                            <strong>목록 분류</strong>
+                            <p className={styles.guide}>
+                              Project와 Tags는 목록을 정리하는 분류입니다. 파일
+                              접근 권한에 영향을 주지 않습니다.
+                            </p>
+                            <WorkflowClassification
+                              key={saved?.id ?? canvasSession}
+                              project={draft.project}
+                              tags={draft.tags}
+                              update={(fields) =>
+                                change({ ...draft, ...fields })
                               }
                             />
-                          </label>
-                          <WorkflowClassification
-                            key={saved?.id ?? canvasSession}
-                            project={draft.project}
-                            tags={draft.tags}
-                            update={(fields) => change({ ...draft, ...fields })}
-                          />
-                          <label>
-                            새 실행 필수 항목 (쉼표로 구분)
-                            <input
-                              key={JSON.stringify(requiredInputFields(draft))}
-                              defaultValue={requiredInputFields(draft).join(
-                                ', ',
-                              )}
-                              placeholder="이번 업무에 필요한 항목을 입력하세요"
-                              onBlur={(e) => {
-                                const fields = [
-                                  ...new Set(
-                                    e.target.value
-                                      .split(',')
-                                      .map((f) => f.trim())
-                                      .filter(Boolean),
-                                  ),
-                                ];
-                                if (
-                                  JSON.stringify(fields) !==
-                                  JSON.stringify(requiredInputFields(draft))
-                                )
-                                  change({ ...draft, inputFields: fields });
-                              }}
-                            />
-                          </label>
-                          <label>
-                            입력 자료
-                            <textarea
-                              value={draft.input ?? ''}
-                              maxLength={8000}
-                              rows={3}
-                              onChange={(event) =>
-                                change({ ...draft, input: event.target.value })
-                              }
-                            />
-                          </label>
+                          </section>
+                          {saved && !skillSetup && (
+                            <ActionButton
+                              aria-haspopup="dialog"
+                              disabled={!connected || dirty || busy}
+                              onClick={() => setSkillRegistrationOpen(true)}
+                            >
+                              Codex skill
+                            </ActionButton>
+                          )}
                         </>
                       )}
                       {step && !flowSettings && (
@@ -4522,7 +4850,10 @@ export function WorkflowStudio({
                           title={step.title}
                           icon={<StepIcon item={step} first={index === 0} />}
                           kind={stepType(step)}
-                          select={inspect}
+                          select={(id) => {
+                            reveal.current = id;
+                            inspect(id);
+                          }}
                           rename={(title) => replaceStep({ ...step, title })}
                           save={() => setShelf('save')}
                           canSave={joined}
@@ -4537,81 +4868,71 @@ export function WorkflowStudio({
                       )}
                       {step && !flowSettings && (
                         <StepProperties
-                          key={step.id}
+                          key={step.id + ':' + promptTarget}
                           hasPrompt={step.kind === 'task' && !step.workflowRef}
                           roleContent={
                             <>
                               {step.kind === 'task' && !step.workflowRef && (
-                                <NodeInstructions
-                                  draftKey={
-                                    (saved?.id ?? 'new') + ':' + step.id
-                                  }
-                                  key={canvasSession + ':' + step.id}
-                                  title={step.title}
-                                  context={JSON.stringify({
-                                    workflow: draft.name,
-                                    goal: draft.goal,
-                                    doneWhen: draft.doneWhen,
-                                    inputs: step.inputFrom?.map(titleFor),
-                                    connections: draft.links
-                                      .filter(
-                                        ({ from, to }) =>
-                                          from === step.id || to === step.id,
-                                      )
-                                      .map(({ from, to }) => [
-                                        titleFor(from),
-                                        titleFor(to),
-                                      ]),
-                                    nextRole: steps.find(
-                                      (item) =>
-                                        item.id ===
-                                        draft.links.find(
-                                          (link) => link.from === step.id,
-                                        )?.to,
-                                    )?.kind,
-                                  })}
-                                  value={step.instructions}
-                                  change={(instructions) =>
-                                    replaceStep({ ...step, instructions })
-                                  }
-                                  available={connected && codexAvailable}
-                                  actions={
-                                    <QuestionSetEditor
-                                      fields={step.questionSet ?? []}
-                                      save={(questionSet) =>
-                                        replaceStep({
-                                          ...step,
-                                          questionSet: questionSet.length
-                                            ? questionSet
-                                            : undefined,
-                                        })
-                                      }
-                                    />
-                                  }
-                                />
+                                <>
+                                  {!saved && steps.length === 1 && (
+                                    <p className={styles.guide} role="status">
+                                      {step.instructions.trim()
+                                        ? '단계를 확인한 뒤 Save → Run'
+                                        : '원하는 결과 작성 → 단계 확인 → Save → Run'}
+                                      {step.instructions === '' && (
+                                        <button
+                                          type="button"
+                                          className={styles.exampleAction}
+                                          title="Tips · 회의 메모 정리 지침 불러오기"
+                                          onClick={() => {
+                                            replaceStep({
+                                              ...step,
+                                              instructions: meetingPrompt,
+                                            });
+                                            setPromptTarget((n) => n + 1);
+                                          }}
+                                        >
+                                          Try example
+                                        </button>
+                                      )}
+                                    </p>
+                                  )}
+                                  <NodeInstructions
+                                    draftKey={
+                                      (saved?.id ?? 'new') + ':' + step.id
+                                    }
+                                    key={canvasSession + ':' + step.id}
+                                    title={step.title}
+                                    context={JSON.stringify({
+                                      workflow: draft.name,
+                                      goal: draft.goal,
+                                      doneWhen: draft.doneWhen,
+                                      inputs: step.inputFrom?.map(titleFor),
+                                      connections: draft.links
+                                        .filter(
+                                          ({ from, to }) =>
+                                            from === step.id || to === step.id,
+                                        )
+                                        .map(({ from, to }) => [
+                                          titleFor(from),
+                                          titleFor(to),
+                                        ]),
+                                      nextRole: steps.find(
+                                        (item) =>
+                                          item.id ===
+                                          draft.links.find(
+                                            (link) => link.from === step.id,
+                                          )?.to,
+                                      )?.kind,
+                                    })}
+                                    value={step.instructions}
+                                    change={(instructions) =>
+                                      replaceStep({ ...step, instructions })
+                                    }
+                                    available={connected && codexAvailable}
+                                  />
+                                </>
                               )}
-                              {step.kind === 'task' &&
-                                !step.workflowRef &&
-                                step.tool !== 'verified-commit' &&
-                                (availableAstra || step.modelSettings) && (
-                                  <details key={step.id}>
-                                    <summary>
-                                      AI settings ·{' '}
-                                      {step.modelSettings?.execution
-                                        ? 'Persistent'
-                                        : (step.modelSettings?.model ??
-                                          'Inherit')}
-                                    </summary>
-                                    <AstraSettings
-                                      step
-                                      available={availableAstra}
-                                      value={step.modelSettings}
-                                      change={(modelSettings) =>
-                                        replaceStep({ ...step, modelSettings })
-                                      }
-                                    />
-                                  </details>
-                                )}
                               {step.kind === 'task' &&
                                 step.improvementRoutes && (
                                   <fieldset>
@@ -4647,6 +4968,22 @@ export function WorkflowStudio({
                                   className={styles.nodeIO}
                                   aria-label="실행 결과"
                                 >
+                                  {!step.workflowRef && (
+                                    <div className={styles.formEntry}>
+                                      <small>실행 중 질문</small>
+                                      <QuestionSetEditor
+                                        fields={step.questionSet ?? []}
+                                        save={(questionSet) =>
+                                          replaceStep({
+                                            ...step,
+                                            questionSet: questionSet.length
+                                              ? questionSet
+                                              : undefined,
+                                          })
+                                        }
+                                      />
+                                    </div>
+                                  )}
                                   <span>Input</span>
                                   <div>
                                     {connectedInputs.length
@@ -4654,14 +4991,24 @@ export function WorkflowStudio({
                                           <button
                                             type="button"
                                             key={id}
-                                            onClick={() => inspect(id)}
-                                            title={titleFor(id)}
+                                            onClick={() => {
+                                              reveal.current = id;
+                                              inspect(id);
+                                            }}
+                                            title={
+                                              titleFor(id) + ' · ' + id + '.md'
+                                            }
                                           >
                                             <FileText
                                               size={14}
                                               aria-hidden="true"
                                             />
-                                            <span>{id}.md</span>
+                                            <span>
+                                              {titleFor(id)} →{' '}
+                                              {id.startsWith('step-')
+                                                ? '결과 문서'
+                                                : id + '.md'}
+                                            </span>
                                           </button>
                                         ))
                                       : '원본 자료'}
@@ -4671,7 +5018,18 @@ export function WorkflowStudio({
                                 </section>
                               )}
                               {step.kind === 'review' && (
-                                <p>이 단계에서 사용자의 승인을 기다립니다.</p>
+                                <p>
+                                  {step.startNextSession
+                                    ? '↩ 승인하면 같은 버전의 첫 단계 ‘' +
+                                      titleFor(steps[0]!.id) +
+                                      '’부터 반복합니다. Finish session으로 마칩니다.'
+                                    : '문서를 확인할 때까지 멈춥니다. 승인하면 ' +
+                                      (nextStep
+                                        ? '‘' +
+                                          titleFor(nextStep.id) +
+                                          '’ 단계로 넘어갑니다.'
+                                        : '실행을 마칩니다.')}
+                                </p>
                               )}
                               {step.kind === 'task' && step.workflowRef && (
                                 <p>
@@ -4682,6 +5040,9 @@ export function WorkflowStudio({
                           }
                           connections={
                             <>
+                              <small className={styles.guide}>
+                                연결점을 끌거나 아래에서 다음 단계를 선택하세요.
+                              </small>
                               <label>
                                 다음 단계 연결
                                 <select
@@ -4857,275 +5218,388 @@ export function WorkflowStudio({
                                 )}
                                 {button(
                                   'Delete step',
-                                  () => {
-                                    const next = removeWorkflowStep(
-                                      steps,
-                                      index,
-                                    );
-                                    const neighbor =
-                                      next[Math.min(index, next.length - 1)]!;
-                                    changeOrder(next);
-                                    inspect(neighbor.id);
-                                    reveal.current = neighbor.id;
-                                  },
+                                  () => setDeleting(step.id),
                                   !canDeleteStep,
                                 )}
                               </div>
                               {canDeleteStep && !busy && (
-                                <details className={styles.inputs}>
-                                  <summary>Deletion impact</summary>
-                                  {previousStep && nextStep && (
-                                    <p>
-                                      앞 단계 ‘{titleFor(previousStep.id)}’와 뒤
-                                      단계 ‘{titleFor(nextStep.id)}’가 서로
-                                      재연결됩니다.
-                                    </p>
-                                  )}
-                                  {!previousStep && nextStep && (
-                                    <p>
-                                      ‘{titleFor(nextStep.id)}’가 새 시작 단계가
-                                      됩니다.
-                                    </p>
-                                  )}
-                                  {previousStep && !nextStep && (
-                                    <p>
-                                      ‘{titleFor(previousStep.id)}’가 새 끝
-                                      단계가 됩니다.
-                                    </p>
-                                  )}
-                                  {step.kind === 'review' && (
-                                    <p>
-                                      이 단계의 사용자 승인 대기가 사라집니다.
-                                    </p>
-                                  )}
-                                  {affectedTasks.length > 0 && (
-                                    <>
+                                <Dialog.Root
+                                  open={deleting === step.id}
+                                  onOpenChange={(open) => {
+                                    if (!open) setDeleting(null);
+                                  }}
+                                >
+                                  <WorkspaceDialogSurface
+                                    compact
+                                    closeOnOverlayClick
+                                    title="단계를 삭제할까요?"
+                                    description={titleFor(step.id)}
+                                    footer={
+                                      <>
+                                        <Dialog.Close asChild>
+                                          <ActionButton>Cancel</ActionButton>
+                                        </Dialog.Close>
+                                        <ActionButton
+                                          onClick={() => {
+                                            setDeleting(null);
+                                            const next = removeWorkflowStep(
+                                              steps,
+                                              index,
+                                            );
+                                            const neighbor =
+                                              next[
+                                                Math.min(index, next.length - 1)
+                                              ]!;
+                                            changeOrder(next);
+                                            inspect(neighbor.id);
+                                            reveal.current = neighbor.id;
+                                          }}
+                                        >
+                                          Delete
+                                        </ActionButton>
+                                      </>
+                                    }
+                                  >
+                                    {previousStep && nextStep && (
                                       <p>
-                                        아래 작업의 ‘전달받을 문서’에서 이
-                                        단계의 결과가 빠집니다.
+                                        앞 단계 ‘{titleFor(previousStep.id)}’와
+                                        뒤 단계 ‘{titleFor(nextStep.id)}’가 서로
+                                        재연결됩니다.
                                       </p>
-                                      <ul>
-                                        {affectedTasks.map((item) => (
-                                          <li key={item.id}>
-                                            {titleFor(item.id)}
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    </>
-                                  )}
-                                </details>
+                                    )}
+                                    {!previousStep && nextStep && (
+                                      <p>
+                                        ‘{titleFor(nextStep.id)}’가 새 시작
+                                        단계가 됩니다.
+                                      </p>
+                                    )}
+                                    {previousStep && !nextStep && (
+                                      <p>
+                                        ‘{titleFor(previousStep.id)}’가 새 끝
+                                        단계가 됩니다.
+                                      </p>
+                                    )}
+                                    {step.kind === 'review' && (
+                                      <p>
+                                        이 단계의 사용자 승인 대기가 사라집니다.
+                                      </p>
+                                    )}
+                                    {affectedTasks.length > 0 && (
+                                      <>
+                                        <p>
+                                          아래 작업의 ‘전달받을 문서’에서 이
+                                          단계의 결과가 빠집니다.
+                                        </p>
+                                        <ul>
+                                          {affectedTasks.map((item) => (
+                                            <li key={item.id}>
+                                              {titleFor(item.id)}
+                                            </li>
+                                          ))}
+                                        </ul>
+                                      </>
+                                    )}
+                                  </WorkspaceDialogSurface>
+                                </Dialog.Root>
                               )}
                             </>
+                          }
+                          toolName={
+                            step.kind === 'task'
+                              ? step.agent === 'claude'
+                                ? 'Claude Code'
+                                : step.agent === 'unassigned'
+                                  ? '미지정'
+                                  : 'Codex'
+                              : undefined
                           }
                           execution={
                             step.kind === 'task' && !link ? (
                               <>
+                                <label className={styles.agentChoice}>
+                                  담당 도구
+                                  <select
+                                    value={step.agent ?? 'codex'}
+                                    onChange={(e) =>
+                                      replaceStep({
+                                        ...step,
+                                        agent:
+                                          e.target.value === 'claude'
+                                            ? 'claude'
+                                            : e.target.value === 'codex'
+                                              ? 'codex'
+                                              : 'unassigned',
+                                      })
+                                    }
+                                  >
+                                    <option value="codex">
+                                      Codex
+                                      {codexAvailable ? '' : ' · 설치 미확인'}
+                                    </option>
+                                    <option
+                                      value="claude"
+                                      disabled={
+                                        !!(
+                                          step.tool ||
+                                          step.codexSkill ||
+                                          step.modelSettings ||
+                                          step.workspaceAccess ||
+                                          step.improvementRoutes
+                                        )
+                                      }
+                                    >
+                                      Claude Code
+                                      {step.tool ||
+                                      step.codexSkill ||
+                                      step.modelSettings ||
+                                      step.workspaceAccess ||
+                                      step.improvementRoutes
+                                        ? ' · 전용 설정 해제 필요'
+                                        : ''}
+                                    </option>
+                                    <option value="unassigned">미지정</option>
+                                  </select>
+                                </label>
+                                {step.agent === 'claude' && (
+                                  <small>
+                                    입력 자료와 연결한 문서를 Claude Code에
+                                    전달합니다. 폴더·이미지·도구는 사용할 수
+                                    없습니다.
+                                  </small>
+                                )}
                                 {step.kind === 'task' &&
-                                  !link &&
-                                  !step.improvementRoutes &&
+                                  !step.workflowRef &&
+                                  step.agent !== 'claude' &&
                                   step.tool !== 'verified-commit' &&
-                                  step.tool !== 'market-calendar' && (
-                                    <section aria-label="개발 실행 권한">
-                                      <label>
-                                        Git 작업 폴더 권한
-                                        <select
-                                          value={step.workspaceAccess ?? ''}
-                                          onChange={(e) =>
-                                            replaceStep({
-                                              ...step,
-                                              workspaceAccess:
-                                                e.target.value === 'read-only'
-                                                  ? 'read-only'
-                                                  : e.target.value === 'write'
-                                                    ? 'write'
-                                                    : undefined,
-                                            })
-                                          }
-                                        >
-                                          <option value="">자동</option>
-                                          <option value="read-only">
-                                            읽기 전용
-                                          </option>
-                                          <option value="write">
-                                            파일 수정 허용
-                                          </option>
-                                        </select>
-                                      </label>
-                                      <p>
-                                        Git 개발 실행 시 ·{' '}
-                                        {writableStep(step, steps)
-                                          ? '파일 수정 허용'
-                                          : '읽기 전용'}
-                                      </p>
-                                      {step.workspaceAccess === 'write' && (
-                                        <p>
-                                          변경할 파일과 검증 방법을 지침에
-                                          적으세요. Git 반영이 필요하면 커밋할
-                                          브랜치와 푸시 여부도 명시하세요.
-                                        </p>
-                                      )}
-                                      {!writableStep(step, steps) &&
-                                        /개발|구현|코드 수정|커밋|git 반영/i.test(
-                                          step.title + ' ' + step.instructions,
-                                        ) && (
-                                          <>
+                                  (availableAstra || step.modelSettings) && (
+                                    <details key={step.id}>
+                                      <summary>
+                                        AI settings ·{' '}
+                                        {step.modelSettings?.execution
+                                          ? 'Persistent'
+                                          : (step.modelSettings?.model ??
+                                            '실행 설정 사용 · ' +
+                                              ((modelChoice === 'custom'
+                                                ? customModel
+                                                : modelChoice) || '자동'))}
+                                      </summary>
+                                      <AstraSettings
+                                        step
+                                        available={availableAstra}
+                                        value={step.modelSettings}
+                                        change={(modelSettings) =>
+                                          replaceStep({
+                                            ...step,
+                                            modelSettings,
+                                          })
+                                        }
+                                      />
+                                    </details>
+                                  )}
+                                {step.agent !== 'claude' && (
+                                  <>
+                                    {step.kind === 'task' &&
+                                      !link &&
+                                      !step.improvementRoutes &&
+                                      step.tool !== 'verified-commit' &&
+                                      step.tool !== 'market-calendar' && (
+                                        <section aria-label="개발 실행 권한">
+                                          <label>
+                                            Git 작업 폴더 권한
+                                            <select
+                                              value={step.workspaceAccess ?? ''}
+                                              onChange={(e) =>
+                                                replaceStep({
+                                                  ...step,
+                                                  workspaceAccess:
+                                                    e.target.value ===
+                                                    'read-only'
+                                                      ? 'read-only'
+                                                      : e.target.value ===
+                                                          'write'
+                                                        ? 'write'
+                                                        : undefined,
+                                                })
+                                              }
+                                            >
+                                              <option value="">자동</option>
+                                              <option value="read-only">
+                                                읽기 전용
+                                              </option>
+                                              <option value="write">
+                                                파일 수정 허용
+                                              </option>
+                                            </select>
+                                          </label>
+                                          <p>
+                                            {!step.workspaceAccess && '자동 · '}
+                                            Git 개발 실행 시 ·{' '}
+                                            {writableStep(step, steps)
+                                              ? '파일 수정 허용'
+                                              : '읽기 전용'}
+                                          </p>
+                                          <details>
+                                            <summary>권한 결정 기준</summary>
                                             <p>
-                                              이 단계에서 실제 파일을 수정해야
-                                              한다면 쓰기를 허용하세요.
+                                              {draft.projectFolder?.folder ||
+                                                '실행 전 지정할 Git 작업 폴더'}{' '}
+                                              · 자동은 일반 작업이 하나이거나
+                                              화면 구현 도구를 쓸 때 수정을
+                                              허용합니다. 분기와 전용 조회·커밋
+                                              단계에는 별도 제한이 적용됩니다.
+                                              읽기 전용은 파일을 바꿀 수
+                                              없습니다.
                                             </p>
+                                          </details>
+                                          {step.workspaceAccess === 'write' && (
+                                            <p>
+                                              변경할 파일과 검증 방법을 지침에
+                                              적으세요. Git 반영이 필요하면
+                                              커밋할 브랜치와 푸시 여부도
+                                              명시하세요.
+                                            </p>
+                                          )}
+                                          {!writableStep(step, steps) &&
+                                            /개발|구현|코드 수정|커밋|git 반영/i.test(
+                                              step.title +
+                                                ' ' +
+                                                step.instructions,
+                                            ) && (
+                                              <>
+                                                <p>
+                                                  이 단계에서 실제 파일을
+                                                  수정해야 한다면 쓰기를
+                                                  허용하세요.
+                                                </p>
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    replaceStep({
+                                                      ...step,
+                                                      workspaceAccess: 'write',
+                                                    })
+                                                  }
+                                                >
+                                                  Allow file edits
+                                                </button>
+                                              </>
+                                            )}
+                                        </section>
+                                      )}
+                                    {!link && (
+                                      <>
+                                        {draft.projectFolder && (
+                                          <ProjectSkills
+                                            key={draft.projectFolder.folderKey}
+                                            folder={draft.projectFolder}
+                                            steps={[step]}
+                                            selected={step.id}
+                                            attach={(_id, skill) =>
+                                              replaceStep({
+                                                ...step,
+                                                agent: 'codex',
+                                                codexSkill: skill,
+                                              })
+                                            }
+                                          />
+                                        )}
+                                        {step.codexSkill && (
+                                          <div>
+                                            실행 스킬 · ${step.codexSkill.title}
+                                            {draft.projectFolder &&
+                                            (!step.codexSkill.folderKey ||
+                                              step.codexSkill.folderKey ===
+                                                draft.projectFolder
+                                                  .folderKey) ? (
+                                              <ProjectStructure
+                                                key={
+                                                  step.id +
+                                                  ':' +
+                                                  step.codexSkill.id +
+                                                  ':' +
+                                                  (step.codexSkill.reference
+                                                    ?.file ?? '')
+                                                }
+                                                folder={draft.projectFolder}
+                                                binding={step.codexSkill}
+                                                navigationBlocked={dirty}
+                                                openStep={openWorkflow}
+                                              />
+                                            ) : (
+                                              step.codexSkill.reference &&
+                                              ' · ' +
+                                                step.codexSkill.reference.file
+                                            )}{' '}
                                             <button
                                               type="button"
                                               onClick={() =>
                                                 replaceStep({
                                                   ...step,
-                                                  workspaceAccess: 'write',
+                                                  codexSkill: undefined,
                                                 })
                                               }
                                             >
-                                              Allow file edits
+                                              Disconnect
                                             </button>
-                                          </>
+                                          </div>
                                         )}
-                                    </section>
-                                  )}
-                                {!link && (
-                                  <>
-                                    <label>
-                                      담당 도구
-                                      <select
-                                        value={step.agent ?? 'codex'}
-                                        onChange={(event) =>
-                                          replaceStep({
-                                            ...step,
-                                            agent:
-                                              event.target.value === 'codex'
-                                                ? 'codex'
-                                                : 'unassigned',
-                                          })
-                                        }
-                                      >
-                                        <option value="codex">
-                                          Codex
-                                          {codexAvailable
-                                            ? ''
-                                            : ' · 설치 미확인'}
-                                        </option>
-                                        <option value="unassigned">
-                                          미지정
-                                        </option>
-                                        <option disabled>
-                                          Claude Code · 실행 미연결
-                                        </option>
-                                      </select>
-                                    </label>
-                                    {draft.projectFolder && (
-                                      <ProjectSkills
-                                        key={draft.projectFolder.folderKey}
-                                        folder={draft.projectFolder}
-                                        steps={[step]}
-                                        selected={step.id}
-                                        attach={(_id, skill) =>
-                                          replaceStep({
-                                            ...step,
-                                            agent: 'codex',
-                                            codexSkill: skill,
-                                          })
-                                        }
-                                      />
-                                    )}
-                                    {step.codexSkill && (
-                                      <div>
-                                        실행 스킬 · ${step.codexSkill.title}
-                                        {draft.projectFolder &&
-                                        (!step.codexSkill.folderKey ||
-                                          step.codexSkill.folderKey ===
-                                            draft.projectFolder.folderKey) ? (
-                                          <ProjectStructure
-                                            key={
-                                              step.id +
-                                              ':' +
-                                              step.codexSkill.id +
-                                              ':' +
-                                              (step.codexSkill.reference
-                                                ?.file ?? '')
+                                        <label>
+                                          작업 스킬
+                                          <select
+                                            value={step.skill ?? 'none'}
+                                            onChange={(event) =>
+                                              replaceStep({
+                                                ...step,
+                                                skill:
+                                                  event.target.value ===
+                                                  'source-check'
+                                                    ? 'source-check'
+                                                    : 'none',
+                                              })
                                             }
-                                            folder={draft.projectFolder}
-                                            binding={step.codexSkill}
-                                            navigationBlocked={dirty}
-                                            openStep={openWorkflow}
-                                          />
-                                        ) : (
-                                          step.codexSkill.reference &&
-                                          ' · ' + step.codexSkill.reference.file
-                                        )}{' '}
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            replaceStep({
-                                              ...step,
-                                              codexSkill: undefined,
-                                            })
-                                          }
-                                        >
-                                          Disconnect
-                                        </button>
-                                      </div>
-                                    )}
-                                    <label>
-                                      작업 스킬
-                                      <select
-                                        value={step.skill ?? 'none'}
-                                        onChange={(event) =>
-                                          replaceStep({
-                                            ...step,
-                                            skill:
-                                              event.target.value ===
-                                              'source-check'
-                                                ? 'source-check'
-                                                : 'none',
-                                          })
-                                        }
-                                      >
-                                        <option value="none">없음</option>
-                                        <option value="source-check">
-                                          자료 사실 확인
-                                        </option>
-                                      </select>
-                                    </label>
+                                          >
+                                            <option value="none">없음</option>
+                                            <option value="source-check">
+                                              자료 사실 확인
+                                            </option>
+                                          </select>
+                                        </label>
 
-                                    <label>
-                                      사용 도구
-                                      <select
-                                        value={step.tool ?? ''}
-                                        onChange={(event) =>
-                                          replaceStep({
-                                            ...step,
-                                            tool:
-                                              event.target.value ===
-                                              'market-calendar'
-                                                ? 'market-calendar'
-                                                : event.target.value ===
-                                                    'workplot-ui'
-                                                  ? 'workplot-ui'
-                                                  : event.target.value ===
-                                                      'verified-commit'
-                                                    ? 'verified-commit'
-                                                    : undefined,
-                                          })
-                                        }
-                                      >
-                                        <option value="">없음</option>
-                                        <option value="workplot-ui">
-                                          Workplot 화면 구현·검증
-                                        </option>
-                                        <option value="verified-commit">
-                                          검증 후 Git 커밋
-                                        </option>
-                                        <option value="market-calendar">
-                                          공식 웹 조회 · 츠키지 달력
-                                        </option>
-                                      </select>
-                                    </label>
+                                        <label>
+                                          사용 도구
+                                          <select
+                                            value={step.tool ?? ''}
+                                            onChange={(event) =>
+                                              replaceStep({
+                                                ...step,
+                                                tool:
+                                                  event.target.value ===
+                                                  'market-calendar'
+                                                    ? 'market-calendar'
+                                                    : event.target.value ===
+                                                        'workplot-ui'
+                                                      ? 'workplot-ui'
+                                                      : event.target.value ===
+                                                          'verified-commit'
+                                                        ? 'verified-commit'
+                                                        : undefined,
+                                              })
+                                            }
+                                          >
+                                            <option value="">없음</option>
+                                            <option value="workplot-ui">
+                                              Workplot 화면 구현·검증
+                                            </option>
+                                            <option value="verified-commit">
+                                              검증 후 Git 커밋
+                                            </option>
+                                            <option value="market-calendar">
+                                              공식 웹 조회 · 츠키지 달력
+                                            </option>
+                                          </select>
+                                        </label>
+                                      </>
+                                    )}
                                   </>
                                 )}
                               </>
@@ -5257,7 +5731,7 @@ export function WorkflowStudio({
 
                               setPreviewedGate('');
                             }),
-                          busy || !connected || !codexAvailable,
+                          busy || !connected,
                         )}
                       {!run.retention?.expired && (
                         <a href={'#/runs/' + run.summary.id + '/log'}>
@@ -5583,6 +6057,19 @@ export function WorkflowStudio({
                             ? '실행 기록을 불러오는 중…'
                             : '선택한 실행이 없습니다.'}
                       </p>
+                      {run && (
+                        <small>
+                          {new Date(run.summary.recordedAt).toLocaleString(
+                            'ko-KR',
+                          )}{' '}
+                          ·{' '}
+                          {run.summary.provider === 'mixed'
+                            ? 'Codex + Claude Code'
+                            : run.summary.provider === 'claude'
+                              ? 'Claude Code'
+                              : 'Codex'}
+                        </small>
+                      )}
                     </div>
                     {run?.uiOutcomes?.map(({ file, status }) => (
                       <div
@@ -5804,7 +6291,7 @@ export function WorkflowStudio({
                   openLog={logRoute}
                   onCloseLog={() => setLogRoute(false)}
                   run={run}
-                  disabled={busy || !connected || !codexAvailable}
+                  disabled={busy || !connected}
                   editDisabled={busy || dirty || !connected}
                   editStep={(stepId) => {
                     if (run && routeRun() === run.summary.id)
@@ -6320,6 +6807,12 @@ function RunHistory({
                       close={() => setSelectedStage(undefined)}
                     >
                       <dl>
+                        {item.kind === 'task' && (
+                          <>
+                            <dt>담당 도구</dt>
+                            <dd>{stepType(item)}</dd>
+                          </>
+                        )}
                         <dt>실행 당시 지침</dt>
                         <dd style={{ whiteSpace: 'pre-wrap' }}>
                           {item.kind === 'task'

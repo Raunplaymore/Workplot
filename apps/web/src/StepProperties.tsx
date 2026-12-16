@@ -127,11 +127,13 @@ export function StepProperties({
   hasPrompt,
   connections,
   execution,
+  toolName,
 }: {
   roleContent: ReactNode;
   hasPrompt: boolean;
   connections: ReactNode;
   execution?: ReactNode;
+  toolName?: string;
 }) {
   const sections = [
     {
@@ -157,6 +159,9 @@ export function StepProperties({
             {id === 'connections' && <Cable size={16} aria-hidden="true" />}
             {id === 'tools' && <Terminal size={16} aria-hidden="true" />}
             {title}
+            {id === 'tools' && toolName && (
+              <small aria-hidden="true">· {toolName}</small>
+            )}
             {active !== id && <ChevronRight size={15} aria-hidden="true" />}
           </button>
           <div

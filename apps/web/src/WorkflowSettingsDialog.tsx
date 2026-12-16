@@ -43,7 +43,14 @@ export function WorkflowSettingsDialog({
       }
       description={
         <>
-          {definition?.name} · 실행 버전 v{summary.workflowVersion}
+          실행 당시 설정 · 읽기 전용 · {definition?.name} · 실행 버전 v
+          {summary.workflowVersion} ·{' '}
+          {summary.provider === 'mixed'
+            ? 'Codex / Claude Code'
+            : summary.provider === 'claude'
+              ? 'Claude Code'
+              : 'Codex'}{' '}
+          {summary.cliVersion}
         </>
       }
       onOpenChange={(open) => {

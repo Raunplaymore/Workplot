@@ -97,6 +97,16 @@ export function ChatDialog(
       </div>
       <div className={styles.thread}>
         <div role="log" aria-label="Conversation" className={styles.messages}>
+          {!messages.length &&
+            (title === 'Step chat' || title === 'Flow chat') && (
+              <p>
+                {title === 'Step chat'
+                  ? '선택한 단계의 지침'
+                  : '플로우 전체 구성'}
+                에 대해 질문하거나 수정을 요청하세요. 제안을 직접 적용해야
+                초안이 바뀝니다.
+              </p>
+            )}
           {messages.map((message, index) => (
             <div
               className={styles.message}

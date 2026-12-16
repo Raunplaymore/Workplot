@@ -217,6 +217,10 @@ test('wire editing keeps order, nearby selection and zoom through insertion, mov
   expect(await position(added)).toBe('translate(135px, 320px)');
   expect(await position('review')).toBe('translate(135px, 160px)');
   await button('Delete step').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Delete', exact: true })
+    .click();
   await expect(step).toHaveValue('revision');
   expect(await position('revision')).toBe('translate(135px, 320px)');
   await button('Undo').click();
@@ -501,7 +505,6 @@ test('an added AI review stays put after a missed mouse release', async ({
 }) => {
   await page.goto('/#/design');
   await page.getByLabel('추가할 단계 유형').selectOption('ai-review');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
   const id = await page.getByLabel('편집할 단계').inputValue();
   const node = page.locator('.react-flow__node[data-id="' + id + '"]');
   const position = () =>
@@ -605,7 +608,7 @@ test('a new flow starts with one AI task and an empty instruction field', async 
   await expect(nodes).toContainText('AI 작업');
   const field = page.getByRole('textbox', { name: 'Prompt', exact: true });
   await expect(field).toHaveValue('');
-  await expect(field).toHaveAttribute('placeholder', /어떤 결과/);
+  await expect(field).toHaveAttribute('placeholder', /회의록.*담당자.*표/);
   await page.route('**/api/editor-chat', (route) => {
     expect(route.request().postDataJSON().prompt).toBeNull();
     return route.fulfill({
@@ -665,9 +668,7 @@ test('keeps each node’s refinement request and restores discarded edits in one
   await refine.click();
   const request = page.getByLabel('AI에게 지침 수정 요청');
   await request.fill('Keep the original wording');
-  const prompt = page.getByPlaceholder(
-    'AI가 어떤 자료로 무엇을 하고, 어떤 결과를 내야 하는지 적어 주세요.',
-  );
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
   await prompt.fill('Draft A');
   await picker.selectOption('revision');
   await refine.click();
@@ -815,3 +816,129 @@ test('asks, clarifies, revises and applies a flow change in one chat', async ({
   expect(workflowWrites).toBe(0);
   await expect(graph.locator('.react-flow__node')).toHaveCount(3);
 });
+
+test('leaves the editor only after saving or explicitly discarding', async ({
+  page,
+}) => {
+  await prepareThreeStepDraft(page);
+  await page.goto('/#/design');
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  const back = page.getByRole('button', { name: 'Back to Flows' });
+  const dialog = page.getByRole('dialog', { name: '편집을 종료할까요?' });
+  await prompt.fill('보존할 초안');
+  await back.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(prompt).toHaveValue('보존할 초안');
+  await page.getByRole('link', { name: 'Flows', exact: true }).click();
+  await dialog.getByText('Keep editing').click();
+  await expect(prompt).toHaveValue('보존할 초안');
+  await back.click();
+  await dialog.getByText('Save & leave').click();
+  await expect(page).toHaveURL(/#\/library/);
+  await page.getByRole('link', { name: 'Editor', exact: true }).click();
+  await expect(prompt).toHaveValue('보존할 초안');
+  await prompt.fill('버릴 변경');
+  await page.route(
+    '**/api/workflows/*',
+    (route) => route.fulfill({ status: 500, json: { error: 'storage_error' } }),
+    { times: 1 },
+  );
+  await back.click();
+  await dialog.getByText('Save & leave').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(prompt).toHaveValue('버릴 변경');
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(dialog).toBeHidden();
+  await expect(prompt).toHaveValue('버릴 변경');
+  await back.click();
+  await dialog.getByText('Discard & leave').click();
+  await expect(page).toHaveURL(/#\/library\//);
+  await page.getByRole('link', { name: 'Editor', exact: true }).click();
+  await page.reload();
+  await expect(prompt).toHaveValue('보존할 초안');
+  await expect(page.getByText('Saved · v1', { exact: true })).toBeVisible();
+});
+
+test('review insertion, selection, and cancelling deletion preserve the draft', async ({
+  page,
+}) => {
+  await page.goto('/#/design');
+  const add = page.getByLabel('추가할 단계 유형');
+  await add.selectOption('ai-review');
+  const nodes = page.locator('.react-flow__node');
+  await expect(nodes).toHaveCount(2);
+  await expect(nodes.last()).not.toContainText('step-');
+  await expect(
+    page.getByText('AI review · Codex', { exact: true }).first(),
+  ).toBeVisible();
+  await add.selectOption('review');
+  await expect(nodes).toHaveCount(3);
+  await page.getByRole('button', { name: 'Connections', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete step', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('사용자 승인 대기');
+  await page.keyboard.press('Escape');
+  await expect(nodes).toHaveCount(3);
+});
+test('a Claude-only draft has no GPT run controls', async ({ page }) => {
+  await page.goto('/#/design');
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await page.getByLabel('담당 도구').selectOption('claude');
+  await page.getByText('Run settings', { exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'GPT settings' })).toHaveCount(
+    0,
+  );
+  await page.getByLabel('추가할 단계 유형').selectOption('task');
+  await expect(
+    page.getByRole('button', { name: 'GPT settings' }),
+  ).toBeVisible();
+});
+
+for (const width of [390, 1440])
+  test(
+    'first instruction, validation and preview stay local at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
+      await page.goto('/#/design');
+      const button = (name: string) =>
+        page.getByRole('button', { name, exact: true });
+      const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+      await button('Tools').click();
+      await button('Save').press('Enter');
+      await expect(prompt).toBeFocused();
+      await button('Try example').press('Enter');
+      await expect(prompt).toHaveValue(/회의 메모/);
+      await expect(button('Try example')).toHaveCount(0);
+      await button('Undo').click();
+      await expect(prompt).toHaveValue('');
+      await prompt.fill('기존 지침 유지');
+      await button('Edit form').press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Question set' });
+      await expect(button('Preview')).toBeDisabled();
+      await dialog.getByRole('textbox').first().fill('이번 주 결정할 일은?');
+      await button('Add question').click();
+      await dialog.getByRole('textbox').last().fill('무엇이 필요한가요?');
+      await dialog.getByLabel('Adapt to previous answers').last().check();
+      await button('Preview').press('Enter');
+      await dialog.getByLabel('Your answer').fill('preview-only');
+      await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+      await expect(dialog).toContainText('앞 답변');
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBeTruthy();
+      await button('Back to edit').click();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      expect(
+        await page.evaluate(() => JSON.stringify(sessionStorage)),
+      ).not.toContain('preview-only');
+      await expect(prompt).toHaveValue('기존 지침 유지');
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBeTruthy();
+    },
+  );
