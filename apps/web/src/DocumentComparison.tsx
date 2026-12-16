@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   applyParts,
   comparisonSchema,
-  facts,
-  factLabels,
+  evidenceRows,
   type Comparison,
 } from '@studio/contracts';
 import { ArrowLeft } from 'lucide-react';
@@ -151,6 +150,10 @@ export function DocumentComparison({
     }
   }
   const review = data?.review;
+  const sameRun = original?.runId === revision?.runId;
+  const headings = sameRun
+    ? ['첫 결과', '마지막 결과']
+    : ['원본 실행', '재실행'];
   const preview = review ? applyParts(review.parts, selected) : '';
   const dirty =
     !!data &&
@@ -158,32 +161,58 @@ export function DocumentComparison({
       data.selected.length !== selected.length ||
       selected.some((i) => !data.selected.includes(i)));
   return (
-    <section className={styles.page} aria-label="원안과 수정안 비교">
+    <section className={styles.page} aria-label="실행 결과 비교">
       <div className={styles.back}>
         <a href={'#/runs/' + runId}>
           <ArrowLeft size={16} aria-hidden="true" />
           실행 상세
         </a>
         <strong>{name}</strong>
+        {data && (
+          <small>
+            {sameRun
+              ? '같은 실행에서 생성한 첫 문서와 마지막 문서'
+              : '원본 실행과 재실행의 마지막 문서'}
+          </small>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
       {!data && !error && <p role="status">문서를 불러오는 중…</p>}
       {data && (
         <>
+          <p className={styles.difference}>
+            {data.original.text === data.revision.text
+              ? '본문 변경 없음'
+              : '본문 차이 있음'}
+          </p>
           <div className={styles.columns}>
             {(['original', 'revision'] as const).map((key, i) => (
               <article key={key}>
                 <header>
-                  <h2>{i ? '수정안' : '원안'}</h2>
-                  <small>v{data[key].version}</small>
-                  <code>{data[key].filename}</code>
+                  <h2>{headings[i]}</h2>
+                  <small>
+                    v{data[key].version}
+                    {data[key].runNumber &&
+                      ' · ' + data[key].runNumber + '회차'}
+                  </small>
+                  <code title={data[key].filename}>
+                    {data[key].stepTitle || data[key].filename}
+                  </code>
                 </header>
                 <div className={styles.content}>
+                  <small>
+                    실행 {data[key].runId.slice(0, 8)}{' '}
+                    {data[key].recordedAt &&
+                      ' · ' +
+                        new Date(data[key].recordedAt!).toLocaleString(
+                          'ko-KR',
+                        )}{' '}
+                    · {data[key].filename}
+                  </small>
                   <MarkdownDocument text={data[key].text} as="section" />
                   <a href={'#/runs/' + data[key].runId}>
-                    Run details · Codex {data[key].cliVersion}
+                    Run details · CLI {data[key].cliVersion}
                   </a>
-                  <small>실행 {data[key].runId}</small>
                 </div>
               </article>
             ))}
@@ -193,9 +222,15 @@ export function DocumentComparison({
             <pre>{data.source || '입력한 자료가 없습니다.'}</pre>
           </section>
           <section className={styles.audit}>
-            <h2>주소와 영업시간 대조</h2>
+            <h2>원본 자료와 근거 대조</h2>
+            {!data.source.trim() && !review && (
+              <p>대조할 원본 자료가 없어 근거를 확인할 수 없습니다.</p>
+            )}
             {!review && (
-              <button disabled={busy} onClick={() => void submit('review')}>
+              <button
+                disabled={busy || !data.source.trim()}
+                onClick={() => void submit('review')}
+              >
                 {busy ? 'Checking evidence…' : 'Check evidence with Codex'}
               </button>
             )}
@@ -206,16 +241,15 @@ export function DocumentComparison({
                     <tr>
                       <th>항목</th>
                       <th>원본 근거</th>
-                      <th>원안</th>
-                      <th>수정안</th>
+                      <th>{headings[0]}</th>
+                      <th>{headings[1]}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {facts.map((key) => {
-                      const f = review.facts[key];
+                    {evidenceRows(review.facts).map((f, key) => {
                       return (
                         <tr key={key}>
-                          <th scope="row">{factLabels[key]}</th>
+                          <th scope="row">{f.label}</th>
                           <td>
                             <strong data-verdict={f.status}>
                               {labels[f.status]}
@@ -310,9 +344,9 @@ export function DocumentComparison({
             {previousVisits.map((visit) => (
               <li key={visit.href}>
                 <a href={visit.href}>
-                  원안 {documentIdentity(visit.original)}
+                  기준 {documentIdentity(visit.original)}
                   <br />
-                  수정안 {documentIdentity(visit.revision)}
+                  대상 {documentIdentity(visit.revision)}
                 </a>
               </li>
             ))}

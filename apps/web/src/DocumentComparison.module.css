@@ -187,3 +187,9 @@
 .audit :is([data-verdict='mismatch'], [data-verdict='conflict']) {
   color: light-dark(#943c2c, var(--danger));
 }
+.difference {
+  margin: 0;
+  padding: 8px clamp(14px, 2vw, 30px);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}

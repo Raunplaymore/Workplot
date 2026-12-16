@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyParts, type FactReport } from '@studio/contracts';
+import { applyParts, evidenceRows, type FactReport } from '@studio/contracts';
 import { checkedFacts, comparisonParts } from '../src/comparisons.js';
 const example: FactReport = {
   address: {
@@ -53,8 +53,28 @@ describe('문서 비교', () => {
     f.hours.status = 'conflict';
     f.hours.evidence = ['9시', '11시'];
     expect(
-      checkedFacts(f, '새길 2 9시 11시', '옛길 1 9시', '새길 2 11시').hours
-        .revision.verdict,
+      evidenceRows(
+        checkedFacts(f, '새길 2 9시 11시', '옛길 1 9시', '새길 2 11시'),
+      )[1]!.revision.verdict,
     ).toBe('uncertain');
   });
+});
+
+it('회의록의 기한을 대조하고 원문에 없는 근거를 거부한다', () => {
+  const input = {
+    checks: [
+      {
+        label: '배포 기한',
+        status: 'known',
+        evidence: ['금요일'],
+        original: { quote: '수요일', verdict: 'mismatch' },
+        revision: { quote: '금요일', verdict: 'match' },
+      },
+    ],
+  };
+  const report = checkedFacts(input, '배포는 금요일', '수요일', '금요일');
+  expect(comparisonParts('수요일', '금요일', report)[0]?.label).toBe(
+    '배포 기한',
+  );
+  expect(() => checkedFacts(input, '미정', '수요일', '금요일')).toThrow();
 });

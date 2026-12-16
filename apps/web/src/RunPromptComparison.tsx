@@ -19,11 +19,13 @@ import comparisonStyles from './RunPromptComparison.module.css';
 type Task = Extract<WorkflowDefinition['steps'][number], { kind: 'task' }>;
 
 function SavedPrompt({
+  runText,
   workflowId,
   stepId,
 }: {
   workflowId: string;
   stepId: string;
+  runText?: string;
 }) {
   const [saved, setSaved] = useState<WorkflowVersion | null>();
   useEffect(() => {
@@ -50,7 +52,17 @@ function SavedPrompt({
     <section>
       <h3>Saved Prompt{saved && ' · v' + saved.version}</h3>
       {task?.kind === 'task' && !task.workflowRef ? (
-        <pre>{task.instructions}</pre>
+        runText === task.instructions ? (
+          <details>
+            <summary>변경 없음 · 저장 원문 보기</summary>
+            <pre>{task.instructions}</pre>
+          </details>
+        ) : (
+          <>
+            {runText !== undefined && <p>실행 당시와 지침이 다릅니다.</p>}
+            <pre>{task.instructions}</pre>
+          </>
+        )
       ) : (
         <p role="status">
           {saved === undefined
@@ -257,7 +269,11 @@ export function RunPromptComparison({
           }}
         >
           <header>
-            <h2 id={heading}>{compareRule ? 'Rule comparison' : 'Compare'}</h2>
+            <h2 id={heading}>
+              {compareRule
+                ? 'Rule comparison'
+                : 'Compare · 실행 지침과 최신 저장본'}
+            </h2>
             <button
               type="button"
               className={styles.compareLink}
@@ -297,6 +313,7 @@ export function RunPromptComparison({
                     </section>
                     {(source || sourceKind !== 'linked') && (
                       <SavedPrompt
+                        runText={source?.instructions}
                         workflowId={source?.workflowId ?? workflowId}
                         stepId={source?.stepId ?? step.id}
                       />

@@ -58,10 +58,26 @@ function Wire({ version, label }: { version: WorkflowVersion; label: string }) {
         {steps.map((step) => (
           <li key={step.id}>
             {step.title}
-            {step.kind === 'review' ? ' · 승인' : ''}
+            {step.kind === 'review'
+              ? version.definition.steps.some(
+                  (s) =>
+                    s.id === step.id &&
+                    s.kind === 'review' &&
+                    s.startNextSession,
+                )
+                ? ' · 다음 회차 승인'
+                : ' · 문서 승인'
+              : ''}
             {step.inputs.length > 0 && (
               <small className={styles.wireInput}>
-                입력 · {step.inputs.map((id) => id + '.md').join(', ')}
+                입력 ·{' '}
+                {step.inputs
+                  .map(
+                    (id) =>
+                      steps.find((s) => s.id === id)?.title ||
+                      '알 수 없는 단계',
+                  )
+                  .join(', ')}
               </small>
             )}
           </li>
@@ -79,7 +95,19 @@ export function RunWireComparison({
   saved: WorkflowVersion | null;
   refresh: () => void;
 }) {
-  const changed = saved && saved.version !== record.version;
+  const structure = (r: WorkflowVersion) =>
+    JSON.stringify(
+      workflowPlan(r.definition).steps.map(({ id, title, kind, inputs }) => [
+        id,
+        title,
+        kind,
+        inputs,
+        r.definition.steps.some(
+          (s) => s.id === id && s.kind === 'review' && s.startNextSession,
+        ),
+      ]),
+    );
+  const changed = saved && structure(saved) !== structure(record);
   const [open, setOpen] = useState(false);
   const title =
     'Compare wire · Run v' +
@@ -101,8 +129,8 @@ export function RunWireComparison({
           <p>
             {saved
               ? changed
-                ? '이 실행은 시작 당시의 와이어와 입력을 유지합니다. 저장본 변경은 새 실행부터 적용됩니다.'
-                : '실행본과 최신 저장본의 버전이 같습니다.'
+                ? '단계 구성 또는 자료 연결이 달라졌습니다. 이 실행은 시작 당시의 설정을 유지합니다.'
+                : '단계 순서와 자료 연결 변경 없음'
               : '최신 저장본을 확인할 수 없습니다.'}
           </p>
           <div className={styles.wireComparison}>

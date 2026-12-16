@@ -12,12 +12,24 @@ const field = z.strictObject({
   original: observation,
   revision: observation,
 });
-export const factReportSchema = z.strictObject({
+const legacyReport = z.strictObject({
   address: field,
   hours: field,
 });
+const evidenceReport = z.strictObject({
+  checks: z
+    .array(field.extend({ label: z.string().trim().min(1).max(80) }))
+    .min(1)
+    .max(8),
+});
+export const factReportSchema = z.union([evidenceReport, legacyReport]);
+export function evidenceRows(report: FactReport) {
+  return 'checks' in report
+    ? report.checks
+    : facts.map((key) => ({ ...report[key], label: factLabels[key] }));
+}
 export type FactReport = z.infer<typeof factReportSchema>;
-export const factOutputSchema = z.toJSONSchema(factReportSchema, {
+export const factOutputSchema = z.toJSONSchema(evidenceReport, {
   target: 'draft-7',
 });
 
@@ -25,6 +37,9 @@ const document = z.strictObject({
   runId: z.uuid(),
   version: z.number().int(),
   filename: z.string(),
+  runNumber: z.number().int().positive().optional(),
+  stepTitle: z.string().optional(),
+  recordedAt: z.string().optional(),
   text: z.string(),
   cliVersion: z.string(),
 });
