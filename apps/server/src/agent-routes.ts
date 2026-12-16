@@ -166,6 +166,7 @@ export function registerAgentRoutes(
                   }
                 : {
                     title: s.title,
+                    agent: s.agent ?? 'codex',
                     output: s.id + '.md',
                     form: !!s.questionSet,
                   },

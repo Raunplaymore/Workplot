@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { buildApp } from './app.js';
@@ -22,6 +22,11 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 try {
   await app.listen({ host: '127.0.0.1', port: 4310 });
+  const instanceId = app.getDecorator<string>('instanceId');
+  const marker = join(dataDir, 'server.instance');
+  const temp = marker + '.' + instanceId;
+  writeFileSync(temp, instanceId, { mode: 0o600, flag: 'wx' });
+  renameSync(temp, marker);
   console.info('Workplot: http://127.0.0.1:4310');
 } catch (error) {
   console.error(error);

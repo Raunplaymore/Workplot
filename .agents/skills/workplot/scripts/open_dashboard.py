@@ -15,7 +15,7 @@ DATA = ROOT / ".local"
 URL = "http://127.0.0.1:4310/"
 
 
-def ready():
+def ready(require_ui=True):
     conn = http.client.HTTPConnection("127.0.0.1", 4310, timeout=3)
     try:
         conn.request("GET", "/api/health")
@@ -23,6 +23,8 @@ def ready():
         if health.status == 200:
             result = json.loads(health.read(4096))
             if isinstance(result, dict) and result.get("status") == "ok" and result.get("database") == "ready":
+                if not require_ui:
+                    return True
                 conn.close()
                 conn.request("GET", "/")
                 home = conn.getresponse()
@@ -37,13 +39,13 @@ def ready():
         conn.close()
 
 
-def start():
-    if ready():
+def start(require_ui=True):
+    if ready(require_ui):
         return "실행 중"
     DATA.mkdir(mode=0o700, exist_ok=True)
     with (DATA / "dashboard-start.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if ready():
+        if ready(require_ui):
             return "실행 중"
         pinned = (ROOT / ".nvmrc").read_text().strip()
         nvm_dir = Path(os.environ.get("NVM_DIR", Path.home() / ".nvm"))
@@ -55,10 +57,13 @@ def start():
             node = Path(found)
         env = {**os.environ, "PATH": str(node.parent) + os.pathsep + os.environ.get("PATH", "")}
         server = ROOT / "apps/server/dist/index.js"
-        if not server.is_file() or not (ROOT / "apps/web/dist/index.html").is_file():
+        if not server.is_file() or (require_ui and not (ROOT / "apps/web/dist/index.html").is_file()):
+            if not require_ui:
+                raise RuntimeError("Workplot 서버 빌드가 필요합니다. 프로젝트에서 npm run build를 실행하세요.")
             if not (ROOT / "node_modules").is_dir():
                 raise RuntimeError("프로젝트 의존성이 없습니다. Workplot 폴더에서 npm ci가 필요합니다.")
             subprocess.run(["npm", "run", "build"], cwd=ROOT, env=env, check=True)
+        env.pop("WORKPLOT_GRANT", None)
         log = DATA / "dashboard-server.log"
         with log.open("ab") as output:
             child = subprocess.Popen(
@@ -66,7 +71,7 @@ def start():
                 stdout=output, stderr=subprocess.STDOUT, start_new_session=True,
             )
         for _ in range(80):
-            if ready():
+            if ready(require_ui):
                 return "시작 완료"
             if child.poll() is not None:
                 break

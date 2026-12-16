@@ -18,12 +18,12 @@ export const agentTools = {
   },
   prepare_run: {
     description:
-      'Validate source and check remaining starts without calling Codex. Does not reserve a run.',
+      'Validate source and check remaining starts without invoking the step agents. Does not reserve a run.',
     schema: z.strictObject({ ...pin, source }),
   },
   start_run: {
     description:
-      'Start one authorized document run using local Codex. Reuse the same requestId and input on retry. Never approve on behalf of the user.',
+      'Start one authorized document run using the configured local step agents. Reuse the same requestId and input on retry. Never approve on behalf of the user.',
     schema: z.strictObject({
       ...pin,
       source,

@@ -45,7 +45,9 @@ Editor 하단에서 **Flow**는 단계와 연결의 변경안을, **Flow review*
 
 ## 로컬 에이전트 연결
 
-**Settings → Agents → Connect**에서 허용할 문서형 Flow 버전과 실행 횟수를 선택하고 로컬 MCP 또는 HTTP로 연결할 수 있습니다. [에이전트 연결 가이드](docs/agent-access.md) 에이전트는 해당 권한으로 시작한 실행만 조회하고, 사용자가 결정할 때는 Workplot 검토 링크를 전달합니다.
+터미널과 로컬 AI 도구에서 [Workplot CLI](docs/agent-access.md#workplot-cli)를 사용할 수 있습니다. 접근 권한을 지정한 뒤 `workplot search "회의"`로 찾고, `inspect`, `prepare`, `run`, `result`로 문서를 읽습니다. 첫 요청이 같은 저장소의 로컬 서버를 필요할 때 시작합니다.
+
+**Settings → External access → Connect**에서 허용할 문서형 Flow 버전과 실행 횟수를 선택하고 로컬 MCP 또는 HTTP로 연결할 수 있습니다. [에이전트 연결 가이드](docs/agent-access.md) 에이전트는 해당 권한으로 시작한 실행만 조회하고, 사용자가 결정할 때는 Workplot 검토 링크를 전달합니다.
 
 ## 팀과 워크플롯 공유하기
 

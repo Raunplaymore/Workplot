@@ -133,7 +133,12 @@ test('agent catalog is scoped, read-only and version pinned', async () => {
     expect((await call('find_flows', { query: 'new' })).json().flows).toEqual(
       [],
     );
-    expect((await call('describe_flow', pin)).body).not.toContain('비공개');
+    const description = await call('describe_flow', pin);
+    expect(description.body).not.toContain('비공개');
+    expect(description.json().steps[0]).toMatchObject({
+      agent: 'codex',
+      output: 'draft.md',
+    });
     expect(
       (await call('prepare_run', { ...pin, source: '주소' })).json(),
     ).toMatchObject({ valid: false, missing: ['메모'] });

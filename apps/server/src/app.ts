@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { agentAccess } from './agent-access.js';
 import { registerAgentRoutes } from './agent-routes.js';
 import { createFailureMonitor } from './failure-monitor.js';
@@ -26,7 +27,8 @@ export async function buildApp(
   evaluateDocuments = runCodexJson,
   skillDestination?: { root: string; port: number },
 ) {
-  const app = Fastify();
+  const instanceId = randomUUID();
+  const app = Fastify().decorate('instanceId', instanceId);
   const db = new Database(databasePath);
   app.addHook('onClose', async () => {
     db.close();
@@ -113,7 +115,8 @@ export async function buildApp(
       },
     );
 
-    app.get('/api/health', async () => {
+    app.get('/api/health', async (_request, reply) => {
+      reply.header('X-Workplot-Instance', instanceId);
       db.prepare('SELECT 1').get();
       return healthSchema.parse({
         status: 'ok',
