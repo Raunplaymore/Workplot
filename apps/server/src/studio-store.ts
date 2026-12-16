@@ -215,6 +215,7 @@ export function openStudioStore(db: Database.Database) {
       coalesce(nullif(json_extract(r.record,'$.material.name'),''),json_extract(w.definition, '$.name')) AS name,
       json_extract(w.definition, '$.name') AS flowName,
       json_extract(r.record, '$.retry.stepId') AS retryStep,
+      CASE WHEN json_extract(r.record,'$.summary.status')='failed' THEN json_extract(r.record,'$.retry.failureNote') END AS failureNote,
       coalesce(json_extract(r.record,'$.summary.requestFiles.gitTarget.service'),json_extract(w.definition,'$.projectFolder.service'),json_extract(w.definition,'$.project')) AS projectName,
       coalesce(json_extract(r.record,'$.summary.requestFiles.gitTarget.branch'),json_extract(w.definition,'$.projectFolder.branch')) AS projectBranch,
       json_extract(r.record, '$.summary.recordedAt') AS recordedAt,
@@ -228,7 +229,7 @@ export function openStudioStore(db: Database.Database) {
     FROM runs r JOIN workflow_versions w ON w.id = r.workflow_id AND w.version = r.workflow_version
     ORDER BY recordedAt DESC, r.rowid DESC
   `);
-  const stepIds = new Map<string, string[]>();
+  const stepIds = new Map<string, { id: string; title: string }[]>();
   const runVersions = db.prepare(`
     WITH selected AS (
       SELECT w.id, w.version, w.definition FROM json_each(?) k
@@ -246,6 +247,7 @@ export function openStudioStore(db: Database.Database) {
       workflowVersion: number;
       status: string;
       retryStep: string | null;
+      failureNote: string | null;
     }[];
     const missing = new Map<string, [string, number]>();
     for (const row of rows) {
@@ -281,7 +283,7 @@ export function openStudioStore(db: Database.Database) {
           });
           stepIds.set(
             key,
-            orderedSteps(expanded).map((step) => step.id),
+            orderedSteps(expanded).map(({ id, title }) => ({ id, title })),
           );
         } catch (error) {
           if (!(error instanceof InvalidWorkflowLink)) throw error;
@@ -289,7 +291,7 @@ export function openStudioStore(db: Database.Database) {
       }
     }
     return runListSchema.parse(
-      rows.map(({ retryStep, ...row }) => {
+      rows.map(({ retryStep, failureNote, ...row }) => {
         const steps = stepIds.get(row.workflowId + '/' + row.workflowVersion);
         if (!steps || row.status === 'unknown') return row;
         const step =
@@ -298,10 +300,22 @@ export function openStudioStore(db: Database.Database) {
           row.status === 'completed'
             ? steps.length
             : step
-              ? steps.indexOf(step)
+              ? steps.findIndex((s) => s.id === step)
               : -1;
         return {
           ...row,
+          ...(row.status === 'failed' && {
+            failureStep: steps[completed]?.title,
+            failureHint: failureNote?.includes('응답 제한 시간')
+              ? '응답 시간 초과'
+              : failureNote?.includes('설치와 로그인')
+                ? '설치·로그인 확인 필요'
+                : failureNote?.includes('작업 폴더 내용이 변경')
+                  ? '작업 폴더 변경됨'
+                  : failureNote?.includes('검증을 통과하지')
+                    ? '검증 미통과'
+                    : undefined,
+          }),
           ...(completed >= 0 && {
             progress: { total: steps.length, completed },
           }),

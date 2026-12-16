@@ -7,7 +7,10 @@ test('grant scoped MCP access, reopen the configuration, cancel and confirm revo
   const name = 'Dot ' + randomUUID().slice(0, 8);
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto('/#/settings');
-  const section = page.getByRole('region', { name: 'Agents', exact: true });
+  const section = page.getByRole('region', {
+    name: 'External access',
+    exact: true,
+  });
   const button = (name: string) =>
     page.getByRole('button', { name, exact: true });
   await section.getByRole('button', { name: 'Connect' }).click();

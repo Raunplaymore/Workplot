@@ -91,6 +91,10 @@ export function App() {
           setRunList={setRunList}
           settings={
             <div className={styles.settingsPage}>
+              <AgentTools
+                tools={tools}
+                unavailable={toolsError || connection === 'offline'}
+              />
               <EditorSettings
                 preferences={editorPreferences}
                 change={(next) => {
@@ -103,10 +107,6 @@ export function App() {
                 }}
               />
               <AgentSettings />
-              <AgentTools
-                tools={tools}
-                unavailable={toolsError || connection === 'offline'}
-              />
             </div>
           }
           editorPreferences={editorPreferences}
@@ -196,7 +196,7 @@ function AgentTools({
   return (
     <section className={styles.tools} aria-labelledby="tools-title">
       <h2 id="tools-title" ref={heading} tabIndex={-1}>
-        Agent tools
+        AI tools
       </h2>
       {unavailable ? (
         <p role="alert">
@@ -231,7 +231,8 @@ function AgentTools({
         </ul>
       )}
       <p>
-        도구를 설치했는데 목록에 표시되지 않으면 로컬 서버를 다시 시작하세요.
+        설치 여부만 확인합니다. 로그인 상태는 각 도구를 직접 열어 확인하세요.
+        새로 설치했다면 로컬 서버를 다시 시작하세요.
       </p>
     </section>
   );

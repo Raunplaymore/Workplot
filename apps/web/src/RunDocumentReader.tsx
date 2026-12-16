@@ -23,7 +23,6 @@ export function RunDocumentReader({
   tools,
   onReview,
   children,
-  handoff,
 }: {
   runId?: string;
   file: string;
@@ -33,7 +32,6 @@ export function RunDocumentReader({
   tools: ReactNode;
   onReview?: () => void;
   children: ReactNode;
-  handoff?: ReactNode;
 }) {
   const [source, setSource] = useState(false);
   const content = useRef<HTMLDivElement>(null);
@@ -121,7 +119,6 @@ export function RunDocumentReader({
         {!source && children}
         <MarkdownDocument text={text} view={source ? 'source' : 'preview'} />
       </div>
-      {handoff && <footer className={styles.handoff}>{handoff}</footer>}
     </section>
   );
 }

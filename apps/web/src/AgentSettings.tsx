@@ -36,7 +36,7 @@ export function AgentSettings() {
   return (
     <section className={styles.section} aria-labelledby="agents-title">
       <header className={styles.header}>
-        <h2 id="agents-title">Agents</h2>
+        <h2 id="agents-title">External access</h2>
         <button
           type="button"
           className={styles.connect}
@@ -46,6 +46,10 @@ export function AgentSettings() {
           <Plus size={16} /> Connect
         </button>
       </header>
+      <p>
+        외부 앱이 접근할 수 있는 플로우를 관리합니다. 단계를 실행할 AI는
+        Editor의 Tools에서 선택합니다.
+      </p>
       <div className={styles.list}>
         {failed ? (
           <div className={styles.row} role="alert">
@@ -59,7 +63,8 @@ export function AgentSettings() {
         ) : agents.length === 0 ? (
           <div className={styles.row}>
             <Plug size={18} />
-            로컬 에이전트가 사용할 Flow와 실행 횟수를 지정하세요.
+            연결된 앱이 없습니다. Connect에서 허용할 Flow와 실행 횟수를
+            정하세요.
           </div>
         ) : (
           agents.map((agent) => (
@@ -132,6 +137,11 @@ function AccessDialog({
   const [choices, setChoices] = useState<AgentChoice[]>();
   const [label, setLabel] = useState('');
   const [limit, setLimit] = useState('1');
+  const [expiry, setExpiry] = useState(() => Date.now() + 86400000);
+  useEffect(() => {
+    const timer = setInterval(() => setExpiry(Date.now() + 86400000), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Record<string, number>>({});
   const [config, setConfig] = useState('');
@@ -343,23 +353,46 @@ function AccessDialog({
                   )}
                 </div>
               </div>
-              <p>
-                선택한 버전에 24시간 동안 접근할 수 있습니다.{' '}
-                {limit !== '' &&
-                (Number(limit) < 0 ||
-                  Number(limit) > 100 ||
-                  !Number.isInteger(Number(limit)))
-                  ? '실행 횟수는 0~100 사이의 정수로 지정하세요.'
-                  : limit === '0'
-                    ? '0회는 탐색과 입력 확인만 가능합니다.'
-                    : '실행과 결과 조회를 허용하며 승인은 직접 처리합니다.'}
-              </p>
+              <div aria-label="외부 접근 범위">
+                <strong>외부 접근 · {pins.length}개 플로우</strong>
+                {pins.length > 0 && (
+                  <ul>
+                    {pins.map((pin) => (
+                      <li key={pin.flowId}>
+                        {choices?.find((f) => f.flowId === pin.flowId)?.name} ·
+                        v{pin.version}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p>
+                  연결부터 24시간 · 지금 연결하면{' '}
+                  {new Date(expiry).toLocaleString('ko-KR', {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                  경 만료
+                </p>
+                <p>
+                  {limit === '' ||
+                  !agentGrantSchema.shape.maxRuns.safeParse(Number(limit))
+                    .success
+                    ? '실행 횟수는 0~100 사이의 정수로 지정하세요.'
+                    : Number(limit) === 0
+                      ? '탐색과 입력 확인만 허용 · 실행 불가'
+                      : '최대 ' +
+                        Number(limit) +
+                        '회 실행 · 결과 조회 허용 · 승인은 직접 처리합니다.'}
+                </p>
+              </div>
             </>
           ) : mode.kind === 'config' ? (
             <>
               <p>
                 로컬 MCP 클라이언트에 아래 설정을 등록하세요. 첫 도구 호출 후
-                Agents에 호출 시각이 표시됩니다.
+                External access에 호출 시각이 표시됩니다.
               </p>
               {config && (
                 <textarea

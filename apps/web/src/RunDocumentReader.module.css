@@ -74,8 +74,7 @@
   background: var(--selection);
 }
 
-.content,
-.handoff {
+.content {
   min-width: 0;
   margin-inline: auto;
   padding: clamp(20px, 6cqw, 46px) clamp(18px, 6.4cqw, 52px);
@@ -87,10 +86,6 @@
 
 .content article > :first-child {
   margin-top: 0;
-}
-
-.handoff {
-  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 480px) {

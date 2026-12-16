@@ -52,7 +52,7 @@ import { DesignDocument } from './DesignDocument';
 import { MasterRun, MasterLinks, routeMaster } from './MasterRun';
 import { RunWireComparison, useSavedVersion } from './RunWireComparison';
 import { RunPromptComparison } from './RunPromptComparison';
-import { SessionTrail } from './SessionTrail';
+import { SessionTrail, sessionHeadline } from './SessionTrail';
 import {
   FlowIcon,
   ProjectName,
@@ -203,6 +203,7 @@ const blank: WorkflowDefinition = {
 const runClock = new Intl.DateTimeFormat('ko-KR', {
   hour: '2-digit',
   minute: '2-digit',
+  second: '2-digit',
   hourCycle: 'h23',
 });
 function runDay(date: Date) {
@@ -793,6 +794,9 @@ export function WorkflowStudio({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [reviewDirty]);
+  useEffect(() => {
+    setHandoffFlow('');
+  }, [runId, preview?.name]);
   const [previewedGate, setPreviewedGate] = useState('');
   const [nodeSizes, setNodeSizes] = useState<Record<string, Dimensions>>({});
   const mouseNodeDrag = useRef(false);
@@ -913,6 +917,8 @@ export function WorkflowStudio({
       filter:
         f === 'waiting' ||
         f === 'running' ||
+        f === 'stopped' ||
+        f === 'other' ||
         f === 'failed' ||
         f === 'completed'
           ? f
@@ -1015,6 +1021,9 @@ export function WorkflowStudio({
       row.flowName,
       row.projectName,
       row.projectBranch,
+      row.failureStep,
+      row.failureHint,
+      row.sessionSummary,
       row.id,
     ]
       .join(' ')
@@ -1028,6 +1037,15 @@ export function WorkflowStudio({
     waiting: searchedRows?.filter(needsInput),
     failed: searchedRows?.filter(
       (row) => row.status === 'failed' && !row.quotaRetryAt,
+    ),
+    stopped: searchedRows?.filter((row) => row.status === 'stopped'),
+    other: searchedRows?.filter(
+      (row) =>
+        !running(row.status) &&
+        !needsInput(row) &&
+        row.status !== 'completed' &&
+        row.status !== 'stopped' &&
+        (row.status !== 'failed' || !!row.quotaRetryAt),
     ),
     completed: searchedRows?.filter((row) => row.status === 'completed'),
   };
@@ -2270,7 +2288,7 @@ export function WorkflowStudio({
             ? `Active runs · ${activeRows.length}`
             : 'Checking active runs…'
         }
-        indicator={runListReady ? String(activeRows.length) : '—'}
+        indicator={runListReady ? 'Active ' + activeRows.length : '—'}
       />
       <NativeDialog
         ref={slotDialog}
@@ -3889,7 +3907,11 @@ export function WorkflowStudio({
                           ['running', 'Running'],
                           ['waiting', 'Awaiting input'],
                           ['failed', 'Failed'],
+                          ['stopped', 'Stopped'],
                           ['completed', 'Completed'],
+                          ...(groupedRows.other?.length || filter === 'other'
+                            ? [['other', 'Other'] as const]
+                            : []),
                         ] as const
                       ).map(([id, label]) => (
                         <button
@@ -4010,7 +4032,11 @@ export function WorkflowStudio({
                                     <a
                                       className={styles.runTitleLink}
                                       href={'#/runs/' + row.id}
-                                      title={row.name}
+                                      title={
+                                        row.status === 'completed'
+                                          ? '결과 열기 · ' + row.name
+                                          : row.name
+                                      }
                                     >
                                       <FlowIcon
                                         name={row.flowName ?? row.name}
@@ -4021,10 +4047,42 @@ export function WorkflowStudio({
                                           labels={[row.requestedByAgent]}
                                         />
                                       )}
+                                      {row.status === 'completed' && (
+                                        <FileText
+                                          size={14}
+                                          aria-hidden="true"
+                                        />
+                                      )}
                                       <small className={listStyles.version}>
                                         v{row.workflowVersion}
                                       </small>
                                     </a>
+                                    {row.status === 'failed' &&
+                                      !row.quotaRetryAt && (
+                                        <small className={styles.runNote}>
+                                          {[
+                                            row.failureStep ??
+                                              (row.progress &&
+                                              row.progress.completed <
+                                                row.progress.total
+                                                ? row.progress.completed +
+                                                  1 +
+                                                  '단계'
+                                                : null),
+                                            row.failureHint ??
+                                              '실행 기록에서 원인 확인',
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                        </small>
+                                      )}
+                                    {row.previousSessionId &&
+                                      row.status === 'completed' &&
+                                      row.sessionSummary && (
+                                        <small className={styles.runNote}>
+                                          {sessionHeadline(row.sessionSummary)}
+                                        </small>
+                                      )}
                                     {row.previousSessionId && (
                                       <SessionTrail
                                         rows={earlierSessions(row)}
@@ -5654,6 +5712,13 @@ export function WorkflowStudio({
                           <small>
                             <GateIcon size={14} aria-hidden="true" />
                             {pendingStatus(row)} · v{row.workflowVersion}
+                            {row.gateKind === 'review'
+                              ? row.gateStartsNextSession
+                                ? ' · 계속 또는 종료'
+                                : ' · 문서 확인'
+                              : row.gateKind === 'question'
+                                ? ' · 답변 작성'
+                                : ''}
                           </small>
                         </a>
                       </li>
@@ -5662,13 +5727,18 @@ export function WorkflowStudio({
                 </ul>
               ) : (
                 <p role="status">
-                  {!connected
-                    ? '서버에 연결되면 대기 건을 확인할 수 있습니다.'
-                    : dashboardError
-                      ? '대기 건을 확인할 수 없습니다.'
-                      : pending
-                        ? '답변하거나 검토할 항목이 없습니다.'
-                        : '대기 건 확인 중…'}
+                  {!connected ? (
+                    '서버에 연결되면 대기 건을 확인할 수 있습니다.'
+                  ) : dashboardError ? (
+                    '대기 건을 확인할 수 없습니다.'
+                  ) : pending ? (
+                    <>
+                      답변하거나 검토할 항목이 없습니다.{' '}
+                      <a href="#/runs">View runs</a>
+                    </>
+                  ) : (
+                    '대기 건 확인 중…'
+                  )}
                 </p>
               )}
             </nav>
@@ -5882,67 +5952,6 @@ export function WorkflowStudio({
                             visibleReviewAction !== reviewAction)
                             ? goToReview
                             : undefined
-                        }
-                        handoff={
-                          run?.summary.status === 'completed' &&
-                          !run.retention?.expired &&
-                          /인계|handoff/i.test(
-                            preview.name + ' ' + preview.text.split('\n', 1)[0],
-                          ) && (
-                            <div>
-                              <label>
-                                개발 흐름{' '}
-                                <select
-                                  value={handoffFlow}
-                                  onChange={(e) =>
-                                    setHandoffFlow(e.target.value)
-                                  }
-                                >
-                                  <option value="">흐름 선택</option>
-                                  {list.map((flow) => (
-                                    <option key={flow.id} value={flow.id}>
-                                      {flow.name} · v{flow.version}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <button
-                                disabled={busy || !handoffFlow}
-                                onClick={() =>
-                                  perform(async () => {
-                                    const version = await localJson(
-                                      workflowVersionSchema,
-                                      '/workflows/' + handoffFlow,
-                                    );
-                                    prepareGit(
-                                      version,
-                                      '인계 문서의 과제와 합격 기준에 따라 개발하고 검증한다.',
-                                      {
-                                        references: [],
-                                        workspace:
-                                          run.summary.requestFiles?.workspace,
-                                        handoff: {
-                                          runId: run.summary.id,
-                                          file: preview.name,
-                                        },
-                                      },
-                                      {
-                                        name: preview.name,
-                                        source: (
-                                          '개발 과제: ' +
-                                          preview.name +
-                                          ' 문서의 과제 및 합격 기준\n\n' +
-                                          preview.text
-                                        ).slice(0, 8000),
-                                      },
-                                    );
-                                  })
-                                }
-                              >
-                                Start worktree run
-                              </button>
-                            </div>
-                          )
                         }
                       >
                         {run && (
@@ -6316,6 +6325,75 @@ export function WorkflowStudio({
                     });
                   }}
                 />
+                {!worksheet &&
+                  preview &&
+                  run?.summary.status === 'completed' &&
+                  !run.retention?.expired &&
+                  (run.worktree ||
+                    run.summary.developmentTaskId ||
+                    run.summary.requestFiles?.gitTarget) &&
+                  /인계|handoff/i.test(
+                    preview.name + ' ' + preview.text.split('\n', 1)[0],
+                  ) && (
+                    <details
+                      className={styles.nextWork}
+                      key={run.summary.id + preview.name}
+                    >
+                      <summary>Worktree run</summary>
+                      <p>
+                        {preview.name} 문서를 별도 작업 폴더에서 수행할 개발
+                        과제로 전달합니다.
+                      </p>
+                      <label>
+                        개발 Flow{' '}
+                        <select
+                          value={handoffFlow}
+                          onChange={(e) => setHandoffFlow(e.target.value)}
+                        >
+                          <option value="">흐름 선택</option>
+                          {list.map((flow) => (
+                            <option key={flow.id} value={flow.id}>
+                              {flow.name} · v{flow.version}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        disabled={busy || !handoffFlow}
+                        onClick={() =>
+                          perform(async () => {
+                            const version = await localJson(
+                              workflowVersionSchema,
+                              '/workflows/' + handoffFlow,
+                            );
+                            prepareGit(
+                              version,
+                              '인계 문서의 과제와 합격 기준에 따라 개발하고 검증한다.',
+                              {
+                                references: [],
+                                workspace: run.summary.requestFiles?.workspace,
+                                handoff: {
+                                  runId: run.summary.id,
+                                  file: preview.name,
+                                },
+                              },
+                              {
+                                name: preview.name,
+                                source: (
+                                  '개발 과제: ' +
+                                  preview.name +
+                                  ' 문서의 과제 및 합격 기준\n\n' +
+                                  preview.text
+                                ).slice(0, 8000),
+                              },
+                            );
+                          })
+                        }
+                      >
+                        Start worktree run
+                      </button>
+                    </details>
+                  )}
                 {run && (
                   <div className={styles.buttons}>
                     {button(
@@ -6340,6 +6418,12 @@ export function WorkflowStudio({
                       busy || dirty || !connected,
                     )}
                     {reuseRunVersion}
+                    {reuseRunVersion && (
+                      <small>
+                        편집은 최신 저장본을 엽니다. 재사용은 실행 당시 v
+                        {run.summary.workflowVersion}에 새 자료를 넣습니다.
+                      </small>
+                    )}
                     {dirty && (
                       <p>
                         단계 편집을 열려면 편집 중인 흐름을 저장하거나 변경을

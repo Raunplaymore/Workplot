@@ -546,6 +546,14 @@
   min-width: 0;
   text-align: start;
 }
+.inputExcerpt {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.45;
+}
 .selector span {
   flex: 1;
 }
@@ -816,6 +824,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+}
+.detailTools button[aria-label='Flow steps']:not(:first-child) {
+  margin-inline-start: 8px;
+  position: relative;
+}
+.detailTools button[aria-label='Flow steps']:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  inset: 25% auto 25% -6px;
+  border-left: 1px solid var(--border);
 }
 .detailTools {
   margin-inline-start: auto;

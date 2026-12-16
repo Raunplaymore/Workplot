@@ -63,7 +63,7 @@ for (const width of [1440, 390]) {
     await expect(
       page.getByRole('button', { name: 'Start with a goal' }),
     ).toHaveCount(0);
-    const panel = page.getByRole('region', { name: 'Agent tools' });
+    const panel = page.getByRole('region', { name: 'AI tools' });
     await expect(panel).toBeHidden();
     const shortcut = page.getByRole('button', { name: 'Check Codex setup' });
     if (width === 390) {
@@ -834,6 +834,9 @@ test('Library links Run blockers to the right action and ignores non-occupying r
   });
   await page.reload();
   await expect(run).toBeEnabled();
+  await expect(development).toHaveCount(0);
+  await setFolder(workFolder);
+  await expect(run).toBeEnabled();
   await expect(development).toBeEnabled();
   await expect(development).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.getByRole('button', { name: 'Active runs · 10' }).click();
@@ -1090,4 +1093,38 @@ test('Inbox badge counts actionable items and leads to the only pending queue', 
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test('finds stopped runs, restores filters and keeps failure hints visible at 390px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/runs', (route) =>
+    route.fulfill({
+      json: ['stopped', 'failed', 'completed'].map((status, i) => ({
+        id: '00000000-0000-4000-8000-00000000000' + i,
+        workflowId: '00000000-0000-4000-8000-000000000009',
+        name: '회차 점검',
+        workflowVersion: 2,
+        recordedAt: '2026-01-01T00:00:00.000Z',
+        status,
+        ...(status === 'failed'
+          ? { failureStep: '자료 정리', failureHint: '응답 시간 초과' }
+          : {}),
+      })),
+    }),
+  );
+  await page.goto('/#/runs');
+  for (const name of ['Stopped 1', 'Failed 1', 'Completed 1'])
+    await expect(
+      page.getByRole('button', { name, exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  const stopped = page.getByRole('button', { name: 'Stopped 1' });
+  await stopped.press('Enter');
+  await expect(page).toHaveURL(/filter=stopped/);
+  await page.reload();
+  await expect(stopped).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('중단됨', { exact: true })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Failed 1' }).click();
+  await expect(page.getByText('자료 정리 · 응답 시간 초과')).toBeVisible();
 });

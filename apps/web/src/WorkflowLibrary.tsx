@@ -606,7 +606,7 @@ export function WorkflowLibrary({
               {(!plugin || currentFolder !== 'active') && (
                 <IconButton
                   icon={Workflow}
-                  indicator="Editor"
+                  indicator="Edit"
                   label={'Edit saved v' + version.version}
                   onClick={() => edit(version.id)}
                   disabled={!canEdit || currentFolder === 'trash'}
@@ -738,6 +738,15 @@ export function WorkflowLibrary({
               version={version}
               busy={busy || !hasAssignedTools}
               starting={starting}
+              canWorktree={
+                !!(attached?.workspace || version.definition.projectFolder) &&
+                version.definition.steps.some(
+                  (s) =>
+                    s.kind === 'task' &&
+                    !s.workflowRef &&
+                    (s.agent ?? 'codex') === 'codex',
+                )
+              }
               developmentBusy={developmentBusy || !hasAssignedTools}
               start={(material) =>
                 startSaved(
@@ -1216,7 +1225,7 @@ export function WorkflowLibrary({
                           )}
                           {item.version !== latest.workflowVersion && (
                             <small>
-                              v{latest.workflowVersion}
+                              실행 v{latest.workflowVersion}
                               {!history?.some(
                                 (row) => row.workflowVersion === item.version,
                               ) && ' · 최신 버전 실행 전'}
@@ -1563,6 +1572,7 @@ function RunBlockers({ id, runs }: { id: string; runs: RunList }) {
 }
 
 function LibraryInputs({
+  canWorktree,
   version,
   busy,
   starting,
@@ -1579,6 +1589,7 @@ function LibraryInputs({
   busy: boolean;
   starting: boolean;
   developmentBusy: boolean;
+  canWorktree: boolean;
   blockingRuns: RunList;
   start: (material?: RunMaterial) => void;
   develop: (material?: RunMaterial) => void;
@@ -1617,7 +1628,9 @@ function LibraryInputs({
     <section className={styles.controls} aria-label="New run">
       {(!version.definition.plugin || saved) && (
         <div role="group" aria-label="Input" className={styles.inputBar}>
-          <span className={styles.sectionLabel}>Input</span>
+          <span className={styles.sectionLabel}>
+            Input · v{version.version}
+          </span>
           <div className={styles.inputField}>
             {source && (
               <button
@@ -1628,7 +1641,12 @@ function LibraryInputs({
                 disabled={!source}
               >
                 <FileText size={16} aria-hidden="true" />
-                <span>{selected}</span>
+                <span>
+                  {selected}
+                  <small className={styles.inputExcerpt}>
+                    {source.trim().replace(/\s+/g, ' ').slice(0, 120)}
+                  </small>
+                </span>
                 <ChevronDown size={15} aria-hidden="true" />
               </button>
             )}
@@ -1710,14 +1728,16 @@ function LibraryInputs({
           onClick={() => setOptionsOpen(!optionsOpen)}
         />
         <div className={styles.capacity}>{slotInfo}</div>
-        <IconButton
-          icon={GitBranch}
-          label="Worktree run"
-          indicator="Worktree run"
-          className={styles.devLaunch}
-          disabled={developmentBusy}
-          onClick={() => develop(material)}
-        />
+        {canWorktree && (
+          <IconButton
+            icon={GitBranch}
+            label="Worktree run"
+            indicator="Worktree run"
+            className={styles.devLaunch}
+            disabled={developmentBusy}
+            onClick={() => develop(material)}
+          />
+        )}
         {(!version.definition.plugin || saved) && (
           <IconButton
             icon={Play}

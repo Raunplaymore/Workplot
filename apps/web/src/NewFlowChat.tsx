@@ -471,7 +471,7 @@ export function NewFlowChat({
             placeholder={
               latestResult
                 ? '이번에 고칠 점이나 다음에도 지킬 규칙을 적어 주세요…'
-                : '매번 하는 일과 원하는 결과를 알려 주세요.'
+                : '매번 하는 일과 원하는 결과를 적거나 아래 예시를 골라 수정하세요.'
             }
             value={input}
             maxLength={8000}
@@ -533,6 +533,8 @@ export function NewFlowChat({
             !selection &&
             starters.some((item) => item.text === input) ? (
             '예시를 내 말로 고친 뒤 보내도 좋아요.'
+          ) : !messages.length && !selection && !input.trim() ? (
+            '폴더의 자료가 필요할 때만 프로젝트를 선택하세요.'
           ) : (
             ''
           )}
@@ -604,6 +606,7 @@ export function NewFlowChat({
             .map(({ icon: Icon, title, hint, text }) => (
               <button
                 key={title}
+                title="입력창에 예시 넣기"
                 type="button"
                 onClick={() => {
                   updateInput(text);

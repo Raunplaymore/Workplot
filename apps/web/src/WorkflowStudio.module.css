@@ -191,7 +191,7 @@
   width: 206px;
 }
 .runTable th.runStartedAt {
-  width: 78px;
+  width: 94px;
 }
 .runTable .runStartedAt {
   text-align: right;
@@ -211,6 +211,35 @@
 .runTable button:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.nextWork {
+  border-top: 1px solid var(--border);
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.nextWork summary {
+  cursor: pointer;
+}
+.nextWork select {
+  width: 100%;
+  margin-block: 6px;
+}
+.nextWork p,
+.runInspector .buttons > small {
+  color: var(--muted);
+  flex-basis: 100%;
+  line-height: 1.55;
+}
+details.fileHint summary {
+  cursor: pointer;
+}
+.runNote {
+  display: block;
+  margin: 4px 0 0 1.6rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--type-caption);
 }
 .runTitleLink {
   display: flex;
@@ -236,7 +265,7 @@
 .runTitleLink:is(:hover, :focus-visible) strong {
   color: var(--focus);
 }
-.runTitleLink + details {
+.runTitleLink ~ details {
   position: relative;
   margin-inline-start: 44px;
 }
@@ -251,7 +280,7 @@
     width: 82px;
   }
   .runTable th.runStartedAt {
-    width: 64px;
+    width: 84px;
   }
 }
 @container (max-width: 720px) {
