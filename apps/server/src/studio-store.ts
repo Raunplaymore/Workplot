@@ -6,6 +6,7 @@ import { openTimeoutHistory } from './timeout-history.js';
 import { prepareFailureMonitor } from './failure-monitor.js';
 import { openGitQueue } from './git-queue-store.js';
 import type { Reference } from './request-files.js';
+import { providerFor } from './agents.js';
 import { expandWorkflow, InvalidWorkflowLink } from './linked-workflow.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
@@ -390,11 +391,18 @@ export function openStudioStore(db: Database.Database) {
     const { sessionId, process, results, material, ...summaryFields } =
       runInputSchema.parse(input);
     if (!summaryFields.previousSessionId) allowUse(summaryFields.workflowId);
-    workflow(summaryFields.workflowId, summaryFields.workflowVersion);
+    const flow = workflow(
+      summaryFields.workflowId,
+      summaryFields.workflowVersion,
+    ).definition;
     const summary = runSummarySchema.parse({
       ...summaryFields,
       id,
-      provider: 'codex',
+      provider: providerFor(
+        flow.steps.some((s) => s.kind === 'task' && s.workflowRef)
+          ? expandWorkflow(summaryFields.workflowId, flow, workflow)
+          : flow,
+      ),
       recordedAt: new Date().toISOString(),
     });
     insertRun.run(
@@ -807,7 +815,7 @@ export function openStudioStore(db: Database.Database) {
       (
         id: string,
         planId: string,
-        cliVersion: string,
+        versions: string[],
         branches: {
           taskId: string;
           workflowId: string;
@@ -817,7 +825,7 @@ export function openStudioStore(db: Database.Database) {
         baseline?: Record<string, string>,
         gitTarget?: GitTarget,
       ) => {
-        const children = branches.map((b) => {
+        const children = branches.map((b, index) => {
           const childId = randomUUID();
           const summary = recordRun(
             {
@@ -833,7 +841,7 @@ export function openStudioStore(db: Database.Database) {
               master: { runId: id, planId, taskId: b.taskId },
               workflowId: b.workflowId,
               workflowVersion: b.version,
-              cliVersion,
+              cliVersion: versions[index]!,
               status: 'queued',
               material: b.material,
               sessionId: null,

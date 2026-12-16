@@ -54,6 +54,14 @@ const errorText: Record<string, string> = {
     '다른 변경이 먼저 저장됐습니다. 작업 목록에서 최신 버전을 다시 여세요.',
   missing_material: '이번 실행에 필요한 자료를 입력하세요.',
   quota: '한도 대기 · Codex 사용 한도에 도달했습니다.',
+  claude_login:
+    'Claude Code 로그인이 필요합니다. claude auth login 후 다시 실행하세요.',
+  claude_cli:
+    'Claude Code CLI를 실행할 수 없습니다. 설치와 연결 상태를 확인하세요.',
+  claude_output: 'Claude Code 응답을 문서로 확인할 수 없습니다.',
+  claude_timeout: 'Claude Code 응답 제한 시간에 도달했습니다.',
+  claude_scope:
+    'Claude Code 단계가 있는 Flow는 텍스트 자료만 지원합니다. 작업 폴더, 이미지, 화면 작업을 제외하세요.',
   login: '터미널에서 Codex의 ChatGPT 로그인을 확인하세요.',
   mode_unavailable:
     '이 Codex에서는 선택한 OpenAI 실행 모드를 확인할 수 없습니다.',

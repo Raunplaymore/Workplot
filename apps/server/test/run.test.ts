@@ -2375,3 +2375,65 @@ test('an unconfirmed process termination cannot be replayed as a failed step aft
     },
   );
 });
+
+test('Claude Code uses the approved document after a review, without a Codex fallback', async () => {
+  const write = vi.fn(async () => ({
+    kind: 'document' as const,
+    text: 'original WP-701',
+  }));
+  const ready = vi.fn(async () => '1.2.3');
+  await withStudio({ ready, write }, async ({ inject, path }) => {
+    const cli = join(path, 'claude');
+    await writeFile(
+      cli,
+      `#!/usr/bin/env node
+const a=process.argv.slice(2)
+if(a[0]==='--version')console.log('2.1.293 (Claude Code)')
+else if(a[0]==='auth')console.log(JSON.stringify({loggedIn:true,authMethod:'claude.ai'}))
+else{
+ const p=JSON.parse(require('node:fs').readFileSync(0,'utf8'))
+ if(!p.workplotPolicy||!a.includes('--strict-mcp-config')||a[a.indexOf('--tools')+1]!==''||a.some(x=>x.includes('WP-701')))process.exit(1)
+ console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,modelUsage:{'claude-test':{}},structured_output:{kind:'document',text:JSON.stringify(p.inputDocuments??p.priorDocument)}}))
+}`,
+      { mode: 0o700 },
+    );
+    vi.stubEnv('PATH', path + ':' + process.env.PATH);
+    try {
+      for (const only of [false, true]) {
+        const steps = definition.steps.map((s) =>
+          s.kind === 'task' && (only || s.id === 'revision')
+            ? { ...s, agent: 'claude' }
+            : s,
+        );
+        const f = await inject('POST', '/workflows', { ...definition, steps });
+        expect(f.statusCode).toBe(201);
+        const id = randomUUID();
+        const start = await inject('POST', '/runs', {
+          id,
+          workflowId: (f.json() as { id: string }).id,
+          workflowVersion: 1,
+        });
+        expect(start.statusCode).toBe(200);
+        const waiting = await until(inject, id, 'waiting');
+        expect(waiting.summary.provider).toBe(only ? 'claude' : 'mixed');
+        expect(waiting.summary.cliVersion).toBe(
+          only ? '2.1.293' : '1.2.3 / 2.1.293',
+        );
+        await inject('POST', '/runs/' + id + '/decision', {
+          gateId: waiting.gate?.id,
+          decision: 'accept',
+        });
+        const done = await until(inject, id, 'completed');
+        expect(done.modelCalls?.at(-1)?.model).toBe('claude-test');
+        if (!only)
+          expect(
+            (await inject('GET', '/runs/' + id + '/results/revision.md')).body,
+          ).toContain('WP-701');
+      }
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

@@ -279,7 +279,11 @@ function ImportDialog({
                   if (s.kind === 'task') {
                     if (!s.workflowRef)
                       capabilities.add(
-                        s.agent === 'unassigned' ? 'Unassigned agent' : 'Codex',
+                        s.agent === 'claude'
+                          ? 'Claude Code'
+                          : s.agent === 'unassigned'
+                            ? 'Unassigned agent'
+                            : 'Codex',
                       );
                     if (s.tool) capabilities.add(s.tool);
                     if (s.codexSkill) capabilities.add(s.codexSkill.title);

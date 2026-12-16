@@ -147,6 +147,7 @@ export const workflowDefinitionSchema = z
           z.strictObject({
             ...stepFields,
             kind: z.literal('task'),
+            aiReview: z.literal(true).optional(),
             modelSettings: modelSettingsSchema.optional(),
             workflowRef: z
               .strictObject({ id: workflowIdSchema, version: versionSchema })
@@ -165,7 +166,7 @@ export const workflowDefinitionSchema = z
               .refine((text) => text.trim().length > 0),
             inputFrom: z.array(stepId).max(4).optional(),
             workspaceAccess: z.enum(['read-only', 'write']).optional(),
-            agent: z.enum(['codex', 'unassigned']).optional(),
+            agent: z.enum(['codex', 'claude', 'unassigned']).optional(),
             codexSkill: taskSkillSchema.optional(),
             tool: z
               .enum(['market-calendar', 'workplot-ui', 'verified-commit'])
@@ -184,6 +185,24 @@ export const workflowDefinitionSchema = z
     links: z.array(z.strictObject({ from: stepId, to: stepId })).max(31),
   })
   .superRefine(({ steps, links, plugin }, ctx) => {
+    steps.forEach((s, i) => {
+      if (
+        s.kind === 'task' &&
+        s.agent === 'claude' &&
+        (s.codexSkill ||
+          s.tool ||
+          s.workspaceAccess ||
+          s.modelSettings ||
+          s.improvementRoutes ||
+          s.workflowRef)
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'agent'],
+          message:
+            'Claude Code는 텍스트 문서 작업만 지원합니다. 전용 도구와 모델 설정을 해제하세요.',
+        });
+    });
     const ids = new Set(steps.map((step) => step.id));
     const next = new Map<string, string>();
     const incoming = new Set<string>();
@@ -463,11 +482,13 @@ export const runSummarySchema = z.strictObject({
     'stopped',
     'unknown',
   ]),
-  provider: z.literal('codex'),
+  provider: z.enum(['codex', 'claude', 'mixed']),
   cliVersion: z
     .string()
-    .regex(/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/i)
-    .max(64),
+    .regex(
+      /^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?(?: \/ \d+\.\d+\.\d+(?:-[a-z0-9.-]+)?)?$/i,
+    )
+    .max(131),
 });
 
 export const slotSettingsSchema = z.object({

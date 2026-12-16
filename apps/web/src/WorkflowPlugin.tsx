@@ -409,7 +409,11 @@ function PluginDialog({
                       ))}
                       <small>
                         {[
-                          s.agent === 'unassigned' ? 'Unassigned' : 'Codex',
+                          s.agent === 'claude'
+                            ? 'Claude Code'
+                            : s.agent === 'unassigned'
+                              ? 'Unassigned'
+                              : 'Codex',
                           s.tool,
                           s.codexSkill?.title,
                           s.skill !== 'none' && s.skill,

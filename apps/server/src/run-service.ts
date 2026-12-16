@@ -70,10 +70,11 @@ import {
   skillFolder,
 } from './design-skills.js';
 import {
-  codexCallContext,
+  callContext,
   RunnerError,
   type DocumentRunner,
-} from './codex-runner.js';
+} from './document-runner.js';
+import { agents } from './agents.js';
 import {
   StoreConflict,
   RetrySlotBusy,
@@ -135,6 +136,14 @@ const failureText = {
   ui_check: '화면 작업본의 타입 검사 또는 빌드가 실패했습니다.',
   review_changed:
     '승인 대기 당시의 문서와 일치하지 않아 검토를 복원할 수 없습니다.',
+  claude_login:
+    'Claude Code 로그인이 필요합니다. claude auth login 후 다시 실행하세요.',
+  claude_cli:
+    'Claude Code CLI를 실행할 수 없습니다. 설치와 연결 상태를 확인하세요.',
+  claude_output: 'Claude Code 응답을 문서로 확인할 수 없습니다.',
+  claude_timeout: 'Claude Code 응답 제한 시간에 도달했습니다.',
+  claude_scope:
+    'Claude Code 단계가 있는 Flow는 텍스트 자료만 지원합니다. 작업 폴더, 이미지, 화면 작업을 제외하세요.',
   login: '터미널에서 Codex의 ChatGPT 로그인을 확인하세요.',
   cli: 'Codex를 실행하지 못했습니다. 설치와 로그인 상태를 확인하세요.',
   output: 'Codex가 유효한 문서 또는 질문을 반환하지 않았습니다.',
@@ -149,6 +158,7 @@ export function createRunService(
   root: string,
   expired: (id: string) => boolean,
 ) {
+  const providers = agents(runner);
   const ownerId = randomUUID();
   const executions = new Map<string, Execution>();
   let closing = false;
@@ -736,7 +746,7 @@ export function createRunService(
   }
   function run(...args: Parameters<typeof executeRun>) {
     const { view } = args[0];
-    return codexCallContext.run(
+    return callContext.run(
       {
         useAstraCli: needsAstra(args[1], view.summary.modelSettings),
         get settings() {
@@ -1370,6 +1380,7 @@ export function createRunService(
             };
             return observe;
           };
+          const runner = providers.forStep(step);
           const observe = observer();
           const source =
             evidence?.text ?? material?.source ?? definition.input ?? '';
@@ -2332,8 +2343,10 @@ export function createRunService(
       }
       if (target && !snapshot?.workspace)
         throw new AttachmentError('등록한 대상 폴더를 확인하세요.');
-      const cliVersion = await runner.ready(
-        needsAstra(definition, modelSettings),
+      const cliVersion = await providers.ready(
+        definition,
+        modelSettings,
+        !!snapshot?.workspace || !!snapshot?.refs.some((r) => r.image),
       );
       if (snapshot?.workspace) {
         if (target) {
@@ -2473,8 +2486,8 @@ export function createRunService(
         )
           ? await readUiSources()
           : undefined;
-      const version = await runner.ready(
-        branches.some((b) => needsAstra(b.definition)),
+      const version = await Promise.all(
+        branches.map((b) => providers.ready(b.definition, undefined, !!target)),
       );
       const duplicate = existing();
       if (duplicate) return duplicate;
@@ -2529,8 +2542,9 @@ export function createRunService(
           throw new StoreConflict();
         documents.set(step.id, { file, text });
       }
-      const cliVersion = await runner.ready(
-        needsAstra(expanded, source.summary.modelSettings),
+      const cliVersion = await providers.ready(
+        expanded,
+        source.summary.modelSettings,
       );
       if (blocked(writeScope(source.summary), source.summary))
         throw new RetrySlotBusy();
@@ -2606,7 +2620,7 @@ export function createRunService(
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
       if (
-        (await runner.ready(needsAstra(definition, summary.modelSettings))) !==
+        (await providers.ready(definition, summary.modelSettings)) !==
           summary.cliVersion ||
         !eligible()
       )

@@ -4,7 +4,7 @@ import {
   type CliItemEvent,
   type DeadlineReason,
 } from './codex-deadline.js';
-import { commandCheck, type CommandCheck } from './timeout-history.js';
+import { commandCheck } from './timeout-history.js';
 import { quotaRetryTime } from './quota-classifier.js';
 import { execFile, spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -12,21 +12,14 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { astraCommand, codexProfile } from './codex-modes.js';
+import { persistentModel, callUsageSchema } from '@studio/contracts';
 import {
-  persistentModel,
-  callUsageSchema,
-  type CallUsage,
-  type ModelSettings,
-} from '@studio/contracts';
-export const codexCallContext = new AsyncLocalStorage<{
-  settings?: ModelSettings;
-  useAstraCli?: boolean;
-  skillTrial?: { projectRoot: string };
-  check?: (value: CommandCheck) => void;
-  record: (model: string, effort: string, usage?: CallUsage) => void;
-}>();
+  callContext as codexCallContext,
+  RunnerError,
+  type DocumentRunner,
+} from './document-runner.js';
+export { codexCallContext, RunnerError, type DocumentRunner };
 const exec = promisify(execFile);
 const env = {
   HOME: process.env.HOME,
@@ -34,45 +27,6 @@ const env = {
   LANG: 'en_US.UTF-8',
 };
 const login = 'forced_login_method="chatgpt"';
-
-export class RunnerError extends Error {
-  constructor(
-    public readonly reason:
-      | 'quota'
-      | 'login'
-      | 'mode_unavailable'
-      | 'cli'
-      | 'output'
-      | 'workspace_blocked'
-      | 'timeout'
-      | 'termination'
-      | 'task_skill'
-      | 'review_changed'
-      | 'ui_edit'
-      | 'ui_check'
-      | 'ui_browser',
-    public readonly exitSignal?: string,
-    public readonly quotaRetryAt?: number,
-    public readonly deadline?: DeadlineReason,
-    public readonly detail?: string,
-  ) {
-    super(reason);
-  }
-}
-
-export interface DocumentRunner {
-  ready(astra?: boolean): Promise<string>;
-  write(
-    prompt: string,
-    signal: AbortSignal,
-    observe: (info: { pid?: number; sessionId?: string }) => void,
-    tool?: 'market-calendar',
-    documentOnly?: boolean,
-    images?: readonly string[],
-    workspace?: string,
-    readOnlyWorkspace?: boolean,
-  ): Promise<{ kind: 'document' | 'question'; text: string }>;
-}
 
 export const codexRunner: DocumentRunner = {
   async ready(astra = false) {

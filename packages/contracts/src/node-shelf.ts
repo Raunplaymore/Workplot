@@ -17,7 +17,7 @@ export const nodeTemplateSchema = z.discriminatedUnion('kind', [
     title,
     instructions: z.string().trim().min(1).max(8000),
     ...nodeDocumentsSchema.shape,
-    agent: z.enum(['codex', 'unassigned']).optional(),
+    agent: z.enum(['codex', 'claude', 'unassigned']).optional(),
     tool: z
       .enum(['market-calendar', 'workplot-ui', 'verified-commit'])
       .optional(),

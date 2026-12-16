@@ -1,6 +1,6 @@
 # Workplot
 
-Workplot은 반복할 업무를 와이어로 설계하고 로컬 Codex로 실행하는 작업실입니다. 예를 들어 화면 개선 흐름을 한 번 만들어 두면, 매 회차 다른 불편을 골라 수정하고 전후 화면을 비교한 뒤 다음 과제를 인계할 수 있습니다. [제품 요구사항(PRD)](https://chatgpt.com/space/page_61bc38060bb88191b00f1fdf8fd6edaf)
+Workplot은 반복할 업무를 와이어로 설계하고 노드별로 Codex와 Claude Code를 선택해 실행하는 작업실입니다. 예를 들어 화면 개선 흐름을 한 번 만들어 두면, 매 회차 다른 불편을 골라 수정하고 전후 화면을 비교한 뒤 다음 과제를 인계할 수 있습니다. [제품 요구사항(PRD)](https://chatgpt.com/space/page_61bc38060bb88191b00f1fdf8fd6edaf)
 
 ## 첫 Flow 만들고 실행하기
 
@@ -105,7 +105,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-앱의 모델 API 직접 호출·API 키 설정·SDK 기반 실행을 사용하지 않습니다. 사용자가 선택한 기존 Claude Code·Codex 도구를 연결하는 방향입니다. [AGENTS.md](AGENTS.md)의 규칙을 따릅니다. 기존 API 연결 계획은 중단했고 실제 호출 경로를 제거했습니다.
+앱의 모델 API 직접 호출·API 키 설정·SDK 기반 실행을 사용하지 않습니다. Editor에서 작업 노드를 선택하고 **담당 도구**에서 Codex 또는 Claude Code를 선택한 뒤 저장하세요. 예를 들어 Codex 초안 → 사용자 승인 → Claude Code 검토로 연결하면 승인된 문서를 다음 단계에 전달합니다. 각 도구에는 해당 단계의 입력 자료와 지침, 연결된 문서, 실행 맥락이 전달됩니다. 새로 실행할 때 필요한 공식 CLI와 로그인 상태를 먼저 확인합니다. Claude Code는 `claude auth login`을 사용하며 인증 실패 시 다른 도구로 대체하지 않습니다.
+
+기존 Flow의 담당 도구 생략은 Codex로 유지됩니다. Claude Code를 포함하는 Flow는 현재 텍스트 실행만 지원합니다. 작업 폴더 실행, 이미지 첨부, 화면 작업은 제외됩니다. Claude Code 단계에는 Codex 모델 설정이나 스킬이 적용되지 않습니다. 대화로 Flow 설계, 지침 다듬기와 문서 요약은 여전히 Codex가 필요합니다. [AGENTS.md](AGENTS.md)의 규칙을 따릅니다. 기존 API 연결 계획은 중단했고 실제 호출 경로를 제거했습니다.
 
 [T01 로컬 검증](apps/server/T01.md)의 준비 명령은 외부 호출 없이 실행됩니다. `--live`는 차단됩니다. API 키·모델·예산 설정을 요구하지 않습니다. 기존 도구의 로그인은 공식 도구에서 처리하며, 내부 서비스 통신과 계정 사용 한도는 해당 도구에 따릅니다.
 

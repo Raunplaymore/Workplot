@@ -185,7 +185,9 @@ export function WorkflowProposalPreview({
                         ? '사용자 승인'
                         : task?.kind === 'task' && task.improvementRoutes
                           ? '개선 분기'
-                          : 'Codex 작업'}
+                          : task?.kind === 'task' && task.agent === 'claude'
+                            ? 'Claude Code 작업'
+                            : 'Codex 작업'}
                     </small>
                     <strong>{s.title}</strong>
                     {bound && (
