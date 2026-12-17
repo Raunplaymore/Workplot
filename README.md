@@ -137,6 +137,8 @@ JSON 응답에서 `runId`와 `nextAction`을 확인하세요. 아래 `RUN_ID`는
 
 ## 자료와 작업 방식 재사용
 
+AI 작업이 작성한 문서를 검토할 때는 이번 결과만 고치는 것이 기본입니다. 예를 들어 출시 공지에서 날짜를 한 번 고쳤다면 그 날짜는 이번 문서에만 남기세요. 매번 같은 문제가 생긴다면 **다음 실행에도 규칙 적용**에서 “시험 공개일을 전체 출시일로 쓰지 않는다”처럼 다시 쓸 기준만 적습니다. **Preview node instructions**로 확인한 뒤 **Save rule and approve**를 누르면 현재 문서를 승인하고 새 버전을 저장합니다. 다른 프로젝트에서도 이 버전으로 시작하는 실행에 적용됩니다. 진행 중인 실행은 원래 버전을 유지합니다.
+
 ### 프로젝트와 이전 문서
 
 **Select project**에서 Git이 없는 폴더도 선택할 수 있습니다. 폴더 안의 파일명과 확장자로 작업을 추천합니다. 메시지를 보내거나 플로우를 만들 때 폴더명, 입력한 설명, 선택한 문서 최대 4개의 이름과 각 문서의 첫 3,000자를 공유합니다. 폴더 선택만으로 파일 수정 권한이 생기지는 않습니다.
@@ -184,4 +186,4 @@ python3 -B -m unittest discover -s qa -p 'test_*.py'
 
 브라우저 검사는 `npx playwright install chromium` 후 `npm run test:e2e`로 실행합니다. `npm run qa`는 격리한 서버에서 브라우저 검사와 **실제 Codex 실행**을 함께 진행합니다. 실행 전에 [QA 항목과 조건](docs/phase-1/qa.md)을 확인하세요.
 
-[프로젝트 지침](AGENTS.md) · [디자인 가이드](docs/design/workplot.md) · [도구 연결 검증](apps/server/T01.md) · [제품 요구사항](https://chatgpt.com/space/page_61bc38060bb88191b00f1fdf8fd6edaf) · [기술 스택](https://chatgpt.com/space/page_f5d0380c832c81918ec26c4524328de3) · [과제 목록](https://chatgpt.com/space/page_4c85afd5a6a88191ad27f94aa9b68940)
+[현재 개발 범위](docs/quality-plan.md#현재-개발-범위) · [프로젝트 지침](AGENTS.md) · [디자인 가이드](docs/design/workplot.md) · [도구 연결 검증](apps/server/T01.md) · [제품 요구사항](https://chatgpt.com/space/page_61bc38060bb88191b00f1fdf8fd6edaf) · [기술 스택](https://chatgpt.com/space/page_f5d0380c832c81918ec26c4524328de3) · [과제 목록](https://chatgpt.com/space/page_4c85afd5a6a88191ad27f94aa9b68940)
