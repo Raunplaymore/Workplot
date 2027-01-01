@@ -748,6 +748,8 @@ export function createRunService(
     const { view } = args[0];
     return callContext.run(
       {
+        isolatedGit: view.summary.isolatedGit,
+        npmAttempts: new Set<string>(),
         useAstraCli: needsAstra(args[1], view.summary.modelSettings),
         get settings() {
           const step = args[1].steps.find((s) => s.id === view.stepId);

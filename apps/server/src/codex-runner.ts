@@ -1,3 +1,4 @@
+import { isolatedNpm, installLimit } from './offline-npm.js';
 import { governedPrompt } from './product-policy.js';
 import {
   codexDeadline,
@@ -78,6 +79,10 @@ export const codexRunner: DocumentRunner = {
       workspace
         ? JSON.stringify({
             ...JSON.parse(prompt),
+            ...(codexCallContext.getStore()?.isolatedGit && {
+              dependencyPolicy:
+                '공용 npm 캐시 전체 복사 금지. 기존 의존성을 재사용한다. 필요 시 제공된 잠금 파일용 캐시로 npm ci --offline --ignore-scripts 한 번만 실행한다. 캐시 설정 변경, 우회 설치나 재시도 금지. ENOTCACHED 등 실패 시 누락 항목과 미검증 범위를 보고한다.',
+            }),
             ...(process.platform === 'darwin' && {
               browserValidation:
                 'macOS Workplot 작업에서는 브라우저 검사를 Workplot 호스트에서 수행한다. 이 Codex 작업에서 Playwright·Chrome·Chromium을 직접 시작하거나 설치하지 않는다. 기존 호스트 결과는 출처를 밝혀 인용한다. 현재 수정에 대한 호스트 결과가 없으면 브라우저 검증은 대기로 기록하고 가능한 타입 검사·단위 검사를 수행한다.',
@@ -218,6 +223,12 @@ export async function runCodexJson(
     ];
     const context = codexCallContext.getStore();
     const restricted = workspace && context?.skillTrial;
+    const npm =
+      workspace && context?.isolatedGit && !restricted
+        ? await isolatedNpm(workspace, cwd, !readOnlyWorkspace)
+        : undefined;
+    const repeatedInstall = installLimit(context?.npmAttempts, npm?.lockKey);
+    let installBlocked = false;
     const settings = context?.settings;
     const command =
       context?.useAstraCli || settings?.model === persistentModel
@@ -239,12 +250,12 @@ export async function runCodexJson(
         '--skip-git-repo-check',
         ...(restricted
           ? skillTrialPermissions(workspace, restricted.projectRoot)
-          : [
+          : (npm?.args ?? [
               '--sandbox',
               workspace && !readOnlyWorkspace ? 'workspace-write' : 'read-only',
-            ]),
+            ])),
         ...(workspace ? ['--cd', workspace] : []),
-        ...(workspace && !restricted
+        ...(workspace && !restricted && !npm
           ? [
               '-c',
               'sandbox_workspace_write.network_access=false',
@@ -304,6 +315,7 @@ export async function runCodexJson(
         cwd,
         env: {
           ...env,
+          ...npm?.env,
           WORKPLOT_CODEX_BIN: command,
           ...(context && { RUST_LOG: 'feedback_tags=info' }),
           ...(process.platform === 'darwin' &&
@@ -409,6 +421,11 @@ export async function runCodexJson(
               } catch {
                 continue;
               }
+              if (npm && repeatedInstall(event)) {
+                installBlocked = true;
+                terminate();
+                break;
+              }
               deadline?.observe(event);
               if (context?.check) {
                 const check = commandCheck(event);
@@ -443,6 +460,10 @@ export async function runCodexJson(
     if (signal.aborted) throw new RunnerError('cli');
     if (timedOut)
       throw new RunnerError('timeout', undefined, undefined, timedOut);
+    if (installBlocked)
+      throw invalidOutput(
+        '오프라인 설치 반복을 중단했습니다. 잠금 파일과 공용 캐시의 누락 항목을 확인하세요.',
+      );
     if (overflow)
       throw invalidOutput(
         'Codex가 반환한 이벤트가 응답 크기 제한을 초과했습니다.',

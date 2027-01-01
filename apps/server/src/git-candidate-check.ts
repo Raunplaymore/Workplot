@@ -1,3 +1,4 @@
+import { seedLockedPackages } from './offline-npm.js';
 import { reserveQaPort } from './qa-port.js';
 import { promisify } from 'node:util';
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -171,41 +172,7 @@ async function seedOfflineCache(
   ).catch(() => {
     throw Error('의존성을 재현할 package-lock.json이 없습니다.');
   });
-  const lock = JSON.parse(content) as {
-    packages?: Record<string, { integrity?: string }>;
-  };
-  const digests = new Set(
-    Object.values(lock.packages ?? {}).map((p) => p.integrity),
-  );
-  for (const integrity of digests) {
-    const m = /^(sha512|sha256|sha1)-([A-Za-z0-9+/]+=*)$/.exec(integrity ?? '');
-    if (!m) continue;
-    const hex = Buffer.from(m[2]!, 'base64').toString('hex');
-    if (
-      hex.length !==
-      ({ sha512: 128, sha256: 64, sha1: 40 } as Record<string, number>)[m[1]!]
-    )
-      continue;
-    const path = join(
-      '_cacache',
-      'content-v2',
-      m[1]!,
-      hex.slice(0, 2),
-      hex.slice(2, 4),
-      hex.slice(4),
-    );
-    const target = join(scratch, 'home', '.npm', path);
-    await mkdir(dirname(target), { recursive: true });
-    try {
-      await copyFile(
-        join(homedir(), '.npm', path),
-        target,
-        constants.COPYFILE_FICLONE,
-      );
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
-  }
+  await seedLockedPackages(content, join(scratch,'home','.npm'));
 }
 export async function checkTeamPolicy(
   common: string,

@@ -5,6 +5,8 @@ import type { DeadlineReason } from './codex-deadline.js';
 export const callContext = new AsyncLocalStorage<{
   settings?: ModelSettings;
   useAstraCli?: boolean;
+  isolatedGit?: boolean;
+  npmAttempts?: Set<string>;
   skillTrial?: { projectRoot: string };
   check?: (value: CommandCheck) => void;
   record: (model: string, effort: string, usage?: CallUsage) => void;
