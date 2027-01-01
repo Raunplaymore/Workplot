@@ -11,6 +11,7 @@
     "packages/*"
   ],
   "scripts": {
+    "storage": "python3 -I scripts/workplot-storage.py",
     "dev": "npm run build -w @studio/contracts && concurrently -k -n contracts,server,web \"npm run dev -w @studio/contracts\" \"npm run dev -w @studio/server\" \"npm run dev -w @studio/web\"",
     "build": "npm run build -w @studio/contracts && npm run build -w @studio/server && npm run build -w @studio/web",
     "start": "npm run start -w @studio/server",
