@@ -563,9 +563,12 @@ test('handoff delegation preserves a manual gate and accepts only the verified f
 });
 
 test('isolated Git reports continue under the existing budget with unverified criteria', async () => {
-  const { id, v, d, config, runs, generate } = fixture();
+  const { id, v, d, config, runs, generate, db } = fixture();
   v.summary.isolatedGit = true;
   d.enable(id, config);
+  db.prepare(
+    "INSERT INTO delegation_goal_switches SELECT revision,?,'' FROM session_delegations WHERE root=?",
+  ).run(randomUUID(), id);
   await d.tick();
   expect(generate).not.toHaveBeenCalled();
   expect(d.status(id)).toMatchObject({
@@ -576,8 +579,8 @@ test('isolated Git reports continue under the existing budget with unverified cr
   expect(runs.decide).toHaveBeenCalledWith(
     id,
     { gateId: v.gate!.id, decision: 'accept' },
-    expect.any(String),
-    true,
+    expect.not.stringContaining('이전 과제는 보류'),
+    false,
   );
 });
 
@@ -650,3 +653,45 @@ test.each(['held', 'unchanged'] as const)(
     expect(generate).not.toHaveBeenCalled();
   },
 );
+
+test('twelve ordinary handoffs reuse the checkpoint and a real direction change forks it', () => {
+  const { store, v, db } = fixture();
+  const task = randomUUID(),
+    head = '1'.repeat(40),
+    base = '2'.repeat(40);
+  const waiting = {
+    status: 'waiting' as const,
+    process: null,
+    sessionId: null,
+    results: [],
+  };
+  let parent = store.recordRun({
+    ...waiting,
+    workflowId: v.summary.workflowId,
+    workflowVersion: 1,
+    cliVersion: '1.0.0',
+    isolatedGit: true,
+    developmentTaskId: task,
+  });
+  store.planWorktree(task, {
+    base,
+    path: '/qa',
+    directory: '/qa',
+    branch: 'workplot/' + task,
+  });
+  store.finishWorktree(task, head);
+  for (let i = 0; i < 12; i++) {
+    const child = store.recordNextSession(parent.id, 'keep', () => {});
+    expect(child.developmentTaskId).toBe(task);
+    expect(child.sessionGit).toEqual({ sourceRun: parent.id, base, head });
+    store.updateRun(child.id, waiting);
+    parent = child;
+  }
+  expect(
+    db.prepare('SELECT count(*) FROM development_worktrees').pluck().get(),
+  ).toBe(1);
+  expect(
+    store.recordNextSession(parent.id, 'pivot', () => {}, true)
+      .developmentTaskId,
+  ).not.toBe(task);
+});

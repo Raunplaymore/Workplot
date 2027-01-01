@@ -713,11 +713,10 @@ export function createDelegation(
       .pluck()
       .all(row.revision) as string[];
     const explore =
-      unmeasuredGitWork ||
       requestedExploration ||
       !!v.gate?.repeatsSession ||
       !!lastFinding ||
-      history.length > 0 ||
+      (!v.summary.isolatedGit && history.length > 0) ||
       evidence.some(
         (line) =>
           line.startsWith('브라우저 실측:') && line.includes('선택 상태 /,'),
