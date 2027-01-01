@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { agentAccess } from './agent-access.js';
 import { registerAgentRoutes } from './agent-routes.js';
@@ -7,7 +9,7 @@ import { createDelegation } from './delegation.js';
 import { createSessionHistory } from './session-history.js';
 import { createScheduler } from './scheduler.js';
 import { createComparisons } from './comparisons.js';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { codexRunner, runCodexJson } from './codex-runner.js';
 import { createRunService } from './run-service.js';
 import Fastify from 'fastify';
@@ -46,11 +48,48 @@ export async function buildApp(
       dirname(databasePath),
       history.expired,
     );
+    const scheduled =
+      process.env.WORKPLOT_STORAGE_SCHEDULE === '1' &&
+      resolve(databasePath) ===
+        fileURLToPath(
+          new URL('../../../.local/studio.sqlite', import.meta.url),
+        );
+    let nextCheck = 0;
+    let processing = false;
+    const approvedStorage = () => {
+      if (!scheduled || processing || Date.now() < nextCheck) return;
+      nextCheck = Date.now() + 3600000;
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='storage_approvals'",
+          )
+          .get() ||
+        !db.prepare('SELECT 1 FROM storage_approvals LIMIT 1').get()
+      )
+        return;
+      processing = true;
+      const script = fileURLToPath(
+        new URL('../../../scripts/workplot-storage.py', import.meta.url),
+      );
+      execFile(
+        process.platform === 'darwin' ? '/usr/bin/python3' : 'python3',
+        ['-I', script, '--sweep'],
+        { timeout: 600000 },
+        (err, out) => {
+          processing = false;
+          if (err)
+            app.log.error({ code: err.code }, '승인된 저장 공간 정리 보류');
+          else app.log.info(out.trim());
+        },
+      );
+    };
     let cleanupTimer: ReturnType<typeof setInterval> | undefined;
     app.addHook('onListen', async () => {
       const clean = () => {
         try {
           history.sweep();
+          approvedStorage();
         } catch (err) {
           app.log.error({ err }, '세션 기록 정리 실패');
         }
